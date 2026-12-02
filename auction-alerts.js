@@ -28,6 +28,10 @@
   const HEALTH_DROP_RATIO = 0.25;
   const HEALTH_MIN_ROOTS = 10;
 
+  // "gemini-flash-lite-latest" luôn trỏ tới bản Flash-Lite mới nhất nên không hỏng khi Google ngừng bản cũ.
+  const DEFAULT_AI_MODEL = 'gemini-flash-lite-latest';
+  const MODEL_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
   const REMIND_MODES = ['off', 'watched', 'all'];
   const SWEEP_MODES = ['off', 'watched', 'all'];
   // Tốc độ quét: khoảng nghỉ ngẫu nhiên (ms) giữa hai bước quét và số lượt tự quét tối đa mỗi giờ.
@@ -85,6 +89,17 @@
     return Math.round(min + random() * (max - min));
   }
 
+  /** Gemini nhận bài khớp tên khác: tắt mặc định, khoá API chỉ nằm trong máy (không vào file sao lưu). */
+  function readAiSettings(source) {
+    const stored = source.auctionAi && typeof source.auctionAi === 'object' ? source.auctionAi : {};
+    const model = typeof stored.model === 'string' ? stored.model.trim() : '';
+    return {
+      enabled: stored.enabled === true,
+      apiKey: typeof source.auctionAiKey === 'string' ? source.auctionAiKey.trim() : '',
+      model: MODEL_PATTERN.test(model) ? model : DEFAULT_AI_MODEL,
+    };
+  }
+
   function readAlertSettings(stored) {
     const source = stored || {};
     return {
@@ -94,6 +109,7 @@
       deals: cleanDeals(source.auctionDeals),
       pace: pickMode(source.auctionPace, PACES, 'fast'),
       quietHours: readQuietHours(source.auctionQuietHours),
+      ai: readAiSettings(source),
     };
   }
 
@@ -141,18 +157,20 @@
     return cleanDeals([{ keyword, maxPrice: parseAmount(price), aliases: list }])[0] || null;
   }
 
-  function matchesDeal(record, deal) {
-    return [deal.keyword, ...(deal.aliases || [])].some((name) => matchesKeyword(record, name));
+  /** Khớp bằng từ khoá / tên khác, hoặc Gemini đã xác nhận (aiMatches: { [khoá bài]: { [tên món chuẩn hoá]: bool } }). */
+  function matchesDeal(record, deal, aiMatches) {
+    const byAi = aiMatches && aiMatches[record.key] && aiMatches[record.key][normalize(deal.keyword)] === true;
+    return byAi || [deal.keyword, ...(deal.aliases || [])].some((name) => matchesKeyword(record, name));
   }
 
   /**
    * Bài có khớp một mục săn kèo và giá (hiện tại hoặc mua đứt) không vượt giá trần?
    * Trả về { deal, price, kind: 'current' | 'buyNow', ratio } của mục có mức rẻ nhất, hoặc null.
    */
-  function findDeal(record, deals) {
+  function findDeal(record, deals, aiMatches) {
     const current = highestPrice(record) || record.startPrice;
     const found = (deals || []).flatMap((deal) => {
-      if (!matchesDeal(record, deal)) return [];
+      if (!matchesDeal(record, deal, aiMatches)) return [];
       const offers = [
         { price: current, kind: 'current' },
         { price: record.buyNowPrice, kind: 'buyNow' },
@@ -287,13 +305,13 @@
    * Bài còn đấu được, khớp mục săn kèo và có giá không quá giá trần. Mỗi bài báo một lần; mỗi lượt
    * tối đa MAX_DEAL_ALERTS bài, bài rẻ so với giá trần nhất báo trước, phần còn lại để lượt sau.
    */
-  function dealAlerts({ records, deals, sent, now }) {
+  function dealAlerts({ records, deals, sent, now, aiMatches }) {
     const nextSent = { ...(sent || {}) };
     if (!deals || deals.length === 0) return { alerts: [], sent: nextSent };
     const hits = records
       .filter((record) => !nextSent[record.key] && !isEnded(record, now) && !isFinished(record, now))
       .flatMap((record) => {
-        const hit = findDeal(record, deals);
+        const hit = findDeal(record, deals, aiMatches);
         return hit ? [{ record, hit }] : [];
       })
       .sort((a, b) => a.hit.ratio - b.hit.ratio)
@@ -371,7 +389,9 @@
 
   const api = {
     REMINDER_LEADS_MIN,
+    DEFAULT_AI_MODEL,
     readAlertSettings,
+    normalizeName: normalize,
     cleanKeywords,
     matchesKeyword,
     matchedKeywords,

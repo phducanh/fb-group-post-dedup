@@ -150,7 +150,7 @@ pre { margin: 0; }
 .menu-item:hover { background: var(--accent); color: var(--on-accent); }
 .field-row { display: flex; gap: 8px; margin-bottom: 10px; }
 .field { display: flex; flex-direction: column; gap: 3px; flex: 1; font-size: 12px; color: var(--text-2); }
-input[type='text'], input[type='url'], input[type='number'], input[type='datetime-local'], select {
+input[type='text'], input[type='password'], input[type='url'], input[type='number'], input[type='datetime-local'], select {
   height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--fill); color: var(--text); user-select: text; width: 100%;
 }
 input[aria-invalid='true'] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 55%, transparent); }
@@ -291,6 +291,8 @@ input[aria-invalid='true'] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dang
 .sheet {
   opacity: 0; transform: translateY(-18px) scale(0.985);
   transition: opacity 200ms var(--ease-out), transform 300ms var(--ease-out), overlay 300ms allow-discrete, display 300ms allow-discrete;
+.ai-key { width: 220px; }
+.ai-model { width: 200px; }
   padding: 0; border: 0; border-radius: 12px; width: 400px; max-width: calc(100vw - 40px); max-height: calc(100vh - 60px);
   background: var(--bg-card); color: var(--text); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4), 0 0 0 0.5px var(--separator);
 }

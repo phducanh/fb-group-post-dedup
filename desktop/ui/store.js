@@ -9,8 +9,8 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'desktopSession'];
-  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'desktopSession'];
+  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey'];
   const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643'];
   const NOTIFY_DELAY_MS = 40;
 
@@ -26,6 +26,9 @@
     hiddenAuthors: [],
     health: [],
     sweep: {},
+    aiMatches: {},
+    aiUsage: {},
+    aiStatus: null,
     groups: DEFAULT_GROUPS,
     scanSettings: readSettings({}),
     alertSettings: readAlertSettings({}),
@@ -52,6 +55,9 @@
     state.hiddenAuthors = raw.local.auctionHiddenAuthors || [];
     state.health = raw.local.auctionHealth || [];
     state.sweep = raw.local.auctionSweepStatus || {};
+    state.aiMatches = raw.local.auctionAiCache || {};
+    state.aiUsage = raw.local.auctionAiUsage || {};
+    state.aiStatus = raw.local.auctionAiStatus || null;
     const groups = raw.sync.auctionGroups;
     state.groups = Array.isArray(groups) && groups.length > 0 ? groups.map(String) : DEFAULT_GROUPS;
     state.scanSettings = readSettings(raw.sync);
@@ -145,6 +151,8 @@
     addGroup: (text) => setSync({ auctionGroups: actions.addGroup(state.groups, text) }),
     saveSetting: (key, value) => setSync({ [key]: value }),
     saveKeywords: (keywords) => setSync({ auctionKeywords: root.AuctionAlerts.cleanKeywords(keywords) }),
+    saveAi: (patch) => setSync({ auctionAi: { enabled: state.alertSettings.ai.enabled, model: state.alertSettings.ai.model, ...patch } }),
+    saveAiKey: (key) => setSync({ auctionAiKey: String(key || '').trim() }),
     saveDeals: (deals) => setSync({ auctionDeals: root.AuctionAlerts.cleanDeals(deals) }),
     startSweep: (options) => send({ type: 'startAuctionSweep', ...options }),
     stopSweep: () => send({ type: 'stopAuctionSweep' }),

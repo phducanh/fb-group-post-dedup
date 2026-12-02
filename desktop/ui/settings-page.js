@@ -64,6 +64,36 @@
     return h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Săn kèo rẻ' }), h('small', { class: 'hint', text: 'Báo khi bài còn đấu được khớp từ khoá (hoặc tên khác) và giá hiện tại hoặc giá mua đứt không quá giá trần.' })), list, h('div', { class: 'deal-form' }, keyword, price, aliases, h('button', { type: 'button', class: 'btn', onClick: submit }, 'Thêm')));
   }
 
+  // Gemini: nhận ra bài bán món trong "Săn kèo rẻ" dù tên viết tắt / viết lái. Mặc định tắt; khoá chỉ nằm trong máy.
+  function aiGroup(ctx) {
+    const { store, sheets, state } = ctx;
+    const { ai } = state.alertSettings;
+    const { dayOf, DAILY_LIMIT } = root.AuctionAiMatch;
+    const keyInput = h('input', { type: 'password', class: 'ai-key', placeholder: ai.apiKey ? 'Đã lưu khoá (dán khoá mới để thay)' : 'Dán khoá API Gemini', autocomplete: 'off', spellcheck: false, 'aria-label': 'Khoá API Gemini' });
+    const saveKey = async () => {
+      if (!keyInput.value.trim()) return;
+      await store.saveAiKey(keyInput.value);
+      keyInput.value = '';
+      sheets.toast('Đã lưu khoá Gemini');
+    };
+    keyInput.addEventListener('keydown', (event) => event.key === 'Enter' && saveKey());
+    const model = h('input', { type: 'text', class: 'ai-model', value: ai.model, autocomplete: 'off', spellcheck: false, 'aria-label': 'Tên model Gemini' });
+    model.addEventListener('change', () => store.saveAi({ model: model.value.trim() }));
+    const used = state.aiUsage.day === dayOf(Date.now()) ? state.aiUsage.count : 0;
+    const status = state.aiStatus;
+    const statusText = !status ? 'Chưa gọi lần nào.' : status.ok ? `Lần gần nhất: thành công, ${root.AppFormat.formatAgo(Date.now() - status.at)} trước.` : `Lần gần nhất lỗi: ${status.error}.`;
+    return group(
+      'Gemini (tên viết tắt, viết lái)',
+      [
+        row('Nhờ Gemini nhận ra món', toggle(ai.enabled, (enabled) => store.saveAi({ enabled }), 'Nhờ Gemini nhận ra món'), 'Chỉ hỏi bài còn đấu được, giá không quá giá trần và chưa khớp bằng từ khoá. Gửi tên món và đoạn đầu bài tới Google, không gửi tên người bán.'),
+        row('Khoá API', h('span', { class: 'inline' }, keyInput, h('button', { type: 'button', class: 'btn', onClick: saveKey }, 'Lưu'), ai.apiKey ? h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveAiKey('') }, 'Xoá') : null), 'Lấy miễn phí ở Google AI Studio. Khoá chỉ lưu trong máy này và không nằm trong file sao lưu.'),
+        row('Model', model, 'Mặc định luôn trỏ tới bản Flash-Lite mới nhất.'),
+        row('Hôm nay', h('span', { class: 'secondary', text: `${used}/${DAILY_LIMIT} lượt` }), statusText),
+      ],
+      'Mỗi cặp (bài, món) chỉ hỏi một lần. Lỗi hoặc hết hạn mức thì app tạm nghỉ rồi tự thử lại.'
+    );
+  }
+
   // Giờ yên lặng: trong khoảng này app không tự quét nền (nhắc giờ và thông báo vẫn hoạt động).
   function quietRow(ctx) {
     const quiet = ctx.state.alertSettings.quietHours;
@@ -142,6 +172,7 @@
             dealsBlock(ctx),
           ]
         ),
+        aiGroup(ctx),
         group('Nhóm theo dõi', [
           ...state.groups.map((key) => row(groupName(state, key) || key, h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveGroups(state.groups.filter((item) => item !== key)) }, 'Bỏ'), groupName(state, key) ? key : '')),
           h('div', { class: 'prefs-row stack' }, addField('Dán link nhóm hoặc id', 'Thêm nhóm', (value) => store.addGroup(value))),

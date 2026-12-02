@@ -1,0 +1,95 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const SCRIPTS = ['auction-core.js', 'auction-records.js', 'auction-alerts.js', 'auction-ai-match.js', 'auction-history.js', 'auction-monitor.js'];
+const NOW = new Date(2024, 9, 31, 20, 0).getTime();
+const MIN = 60 * 1000;
+const DEAL = { keyword: 'gạo gấu', maxPrice: 300000, aliases: [] };
+
+function post(key, product, currentPrice) {
+  return {
+    key,
+    postId: key,
+    url: `https://www.facebook.com/groups/1/posts/${key}/`,
+    product,
+    currentPrice,
+    deadlineAt: NOW + 60 * MIN,
+    firstSeenAt: NOW - MIN,
+    updatedAt: NOW,
+  };
+}
+
+function setup({ ai, replies }) {
+  const local = { auctions: { 1: post('1', 'Gạo ú đặc sản', 200000), 2: post('2', 'Gạo ST25', 200000) } };
+  const sync = { auctionDeals: [DEAL], auctionReminders: 'off', auctionAi: ai, auctionAiKey: 'KEY' };
+  const notifications = [];
+  const requests = [];
+  const area = (bucket) => ({
+    get: async (keys) => Object.fromEntries([].concat(keys).filter((key) => key in bucket).map((key) => [key, structuredClone(bucket[key])])),
+    set: async (values) => Object.assign(bucket, structuredClone(values)),
+  });
+  const chrome = {
+    storage: { local: area(local), sync: area(sync) },
+    notifications: { create: async (id, options) => notifications.push({ id, ...options }) },
+  };
+  const fetchImpl = async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body) });
+    return replies.shift();
+  };
+  const context = vm.createContext({ chrome, console, URL, setTimeout, clearTimeout, fetch: fetchImpl, AbortSignal });
+  SCRIPTS.forEach((file) => vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file }));
+  return { context, local, notifications, requests };
+}
+
+const answer = (text) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
+
+test('a check asks Gemini about posts the keywords miss and announces the ones it confirms', async () => {
+  const env = setup({ ai: { enabled: true }, replies: [answer('[{"id":0,"matches":[0]},{"id":1,"matches":[]}]')] });
+
+  await env.context.AuctionMonitor.check(NOW);
+
+  assert.equal(env.requests.length, 1);
+  assert.equal(env.notifications.length, 1);
+  assert.match(env.notifications[0].title, /gạo gấu/);
+  assert.equal(env.local.auctionAiCache['1']['gao gau'], true);
+  assert.equal(env.local.auctionAiUsage.count, 1);
+  assert.equal(env.local.auctionAiStatus.ok, true);
+  assert.ok(!JSON.stringify(env.requests[0].body).includes('KEY'));
+});
+
+test('a second check does not ask again for the same post', async () => {
+  const env = setup({ ai: { enabled: true }, replies: [answer('[{"id":0,"matches":[]},{"id":1,"matches":[]}]')] });
+
+  await env.context.AuctionMonitor.check(NOW);
+  await env.context.AuctionMonitor.check(NOW + 5 * MIN);
+
+  assert.equal(env.requests.length, 1);
+  assert.equal(env.notifications.length, 0);
+  assert.equal(env.local.auctionAiCache['1']['gao gau'], false);
+});
+
+test('with AI switched off nothing is sent anywhere', async () => {
+  const env = setup({ ai: { enabled: false }, replies: [] });
+
+  await env.context.AuctionMonitor.check(NOW);
+
+  assert.equal(env.requests.length, 0);
+  assert.equal(env.notifications.length, 0);
+});
+
+test('a rejected key is reported in the status and pauses further calls', async () => {
+  const env = setup({ ai: { enabled: true }, replies: [{ ok: false, status: 403, json: async () => ({}) }] });
+
+  await env.context.AuctionMonitor.check(NOW);
+  await env.context.AuctionMonitor.check(NOW + 5 * MIN);
+
+  assert.equal(env.requests.length, 1);
+  assert.equal(env.local.auctionAiStatus.ok, false);
+  assert.match(env.local.auctionAiStatus.error, /403/);
+});

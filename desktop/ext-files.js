@@ -9,6 +9,7 @@ module.exports = [
   'auction-core.js',
   'auction-records.js',
   'auction-alerts.js',
+  'auction-ai-match.js',
   'auction-history.js',
   'auction-sweep.js',
   'auction-monitor.js',

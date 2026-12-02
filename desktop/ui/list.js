@@ -77,7 +77,7 @@
     const selected = ctx.ui.selectedKey === record.key;
     const watched = Boolean(ctx.state.watch[record.key]);
     const keywordHits = matchedKeywords(record, ctx.state.alertSettings.keywords);
-    const dealHit = status.kind !== 'ended' ? findDeal(record, ctx.state.alertSettings.deals) : null;
+    const dealHit = status.kind !== 'ended' ? findDeal(record, ctx.state.alertSettings.deals, ctx.state.aiMatches) : null;
     const bidStatus = root.AppViews.myBidStatus(record, ctx.state.myBids[record.key]);
     const bidTag = bidStatus && status.kind !== 'ended' ? BID_TAGS[bidStatus] : null;
     const price = priceParts(record);

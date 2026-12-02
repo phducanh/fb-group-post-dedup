@@ -19,7 +19,10 @@
   const HOUR_MS = 60 * 60 * 1000;
   const STATE_KEY = 'auctionAlertState';
   const STATUS_KEY = 'auctionSweepStatus';
-  const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours'];
+  const AI_CACHE_KEY = 'auctionAiCache';
+  const AI_USAGE_KEY = 'auctionAiUsage';
+  const AI_STATUS_KEY = 'auctionAiStatus';
+  const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey'];
   const NOTIFICATION_PREFIX = 'auction:';
   const ICON = 'icons/icon128.png';
   const FACEBOOK_ORIGIN = 'https://www.facebook.com/';
@@ -62,6 +65,9 @@
       HEALTH_KEY,
       STATE_KEY,
       STATUS_KEY,
+      AI_CACHE_KEY,
+      AI_USAGE_KEY,
+      AI_STATUS_KEY,
     ]);
     const sync = await chrome.storage.sync.get(SETTINGS_KEYS);
     const { dedupeRecords, applyManual } = root.AuctionCore;
@@ -76,6 +82,9 @@
       health: local[HEALTH_KEY] || [],
       state: local[STATE_KEY] || {},
       status: local[STATUS_KEY] || {},
+      aiCache: local[AI_CACHE_KEY] || {},
+      aiUsage: local[AI_USAGE_KEY] || {},
+      aiStatus: local[AI_STATUS_KEY] || null,
       settings: root.AuctionAlerts.readAlertSettings(sync),
     };
   }
@@ -109,6 +118,24 @@
     return { ...state, healthAlertAt: latest.at };
   }
 
+  // Nhờ Gemini xét những bài săn kèo rẻ mà từ khoá bỏ sót. Lỗi mạng hay hết hạn mức chỉ ghi vào trạng thái.
+  async function runAiPass(data, now) {
+    const idle = { cache: data.aiCache, usage: data.aiUsage, status: data.aiStatus };
+    const fetchImpl = typeof fetch === 'function' ? fetch : null;
+    if (!fetchImpl || !root.AuctionAiMatch) return idle;
+    const pass = await root.AuctionAiMatch.runPass({
+      records: data.records,
+      deals: data.settings.deals,
+      cache: data.aiCache,
+      sent: data.state.deals || {},
+      usage: data.aiUsage,
+      now,
+      settings: data.settings.ai,
+      fetchImpl,
+    });
+    return pass.called ? pass : idle;
+  }
+
   /** Kiểm tra một lượt: nhắc giờ, báo giá, báo từ khoá, săn kèo rẻ, lịch sử giá, cảnh báo bộ đọc hỏng. */
   async function check(now = Date.now()) {
     const data = await readAll();
@@ -131,11 +158,13 @@
       sent: data.state.keywords,
       now,
     });
+    const ai = await runAiPass(data, now);
     const deals = AuctionAlerts.dealAlerts({
       records,
       deals: settings.deals,
       sent: data.state.deals,
       now,
+      aiMatches: ai.cache,
     });
 
     const outgoing = [...reminders.due, ...prices.alerts, ...outbid.alerts, ...keywords.alerts, ...deals.alerts];
@@ -157,6 +186,9 @@
         [PRICE_LOG_KEY]: data.priceLog,
         [HISTORY_KEY]: data.history,
         [STATE_KEY]: data.state,
+        [AI_CACHE_KEY]: data.aiCache,
+        [AI_USAGE_KEY]: data.aiUsage,
+        [AI_STATUS_KEY]: data.aiStatus,
       },
       {
         [WATCH_KEY]: watch.next,
@@ -164,6 +196,9 @@
         [PRICE_LOG_KEY]: AuctionHistory.appendPricePoints(data.priceLog, records, now),
         [HISTORY_KEY]: AuctionHistory.mergeHistory(data.history, records, now),
         [STATE_KEY]: state,
+        [AI_CACHE_KEY]: AuctionAlerts.pruneByKeys(ai.cache, records),
+        [AI_USAGE_KEY]: ai.usage,
+        [AI_STATUS_KEY]: ai.status,
       }
     );
     return { notified: outgoing.length, data };
