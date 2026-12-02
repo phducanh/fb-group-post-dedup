@@ -13,6 +13,7 @@
           <h1>Bài đấu giá</h1>
           <p id="summary" class="muted" aria-live="polite">Đang tải…</p>
           <p id="sweepStatus" class="sweep-status" aria-live="polite"></p>
+          <p id="healthBanner" class="health-banner" role="alert" hidden></p>
           <details id="sweepLogBox" class="sweep-log" hidden>
             <summary>Nhật ký lượt quét</summary>
             <ol id="sweepLog"></ol>
@@ -20,6 +21,7 @@
         </div>
         <div class="actions">
           <button type="button" id="sweepNow" class="primary">Quét ngay</button>
+          <button type="button" id="sweepWatched">Quét bài theo dõi</button>
           <button type="button" id="sweepStop" hidden>Dừng quét</button>
           <label class="row">
             <input type="checkbox" id="autoSweep" />
@@ -41,6 +43,37 @@
         </div>
       </header>
 
+      <section class="groups" aria-labelledby="filterHeading">
+        <h2 id="filterHeading">Lọc và tìm</h2>
+        <div class="filters">
+          <label class="field">
+            <span>Tìm (tên sản phẩm, người bán, nhóm)</span>
+            <input type="search" id="filterQuery" autocomplete="off" placeholder="vd: sony a7" />
+          </label>
+          <label class="field">
+            <span>Giá từ</span>
+            <input type="text" id="filterMin" autocomplete="off" placeholder="vd: 100k" />
+          </label>
+          <label class="field">
+            <span>Giá đến</span>
+            <input type="text" id="filterMax" autocomplete="off" placeholder="vd: 2tr" />
+          </label>
+          <label class="field">
+            <span>Nhóm</span>
+            <select id="filterGroup"></select>
+          </label>
+          <label class="row">
+            <input type="checkbox" id="onlyWatched" />
+            <span>Chỉ bài đang theo dõi</span>
+          </label>
+        </div>
+        <p id="filterSummary" class="muted" aria-live="polite"></p>
+        <div id="hiddenAuthorsBox" hidden>
+          <p class="muted">Người bán đã ẩn (bấm để hiện lại):</p>
+          <div id="hiddenAuthors" class="chips"></div>
+        </div>
+      </section>
+
       <section class="groups">
         <h2>Cài đặt quét</h2>
         <div class="settings">
@@ -53,7 +86,32 @@
             <input type="checkbox" id="skipLocked" />
             <span>Bỏ qua bài đã khoá bình luận</span>
           </label>
+          <label class="row">
+            <span>Nhắc trước giờ kết thúc (30, 10, 2 phút)</span>
+            <select id="reminders">
+              <option value="watched">Chỉ bài đang theo dõi</option>
+              <option value="all">Mọi bài còn hạn</option>
+              <option value="off">Tắt</option>
+            </select>
+          </label>
+          <label class="row">
+            <span>Tự quét nền</span>
+            <select id="backgroundSweep">
+              <option value="off">Tắt</option>
+              <option value="watched">Bài theo dõi khi còn dưới 15 phút</option>
+              <option value="all">Thêm quét đủ mỗi giờ</option>
+            </select>
+          </label>
         </div>
+        <p class="muted">
+          Tự quét nền mở một cửa sổ nhỏ (không giành focus) và chỉ chạy khi Chrome đang mở. Thông báo cần
+          bật quyền thông báo của Chrome.
+        </p>
+        <label class="field">
+          <span>Từ khoá theo dõi (mỗi dòng một cụm; báo khi có bài mới khớp tất cả các từ)</span>
+          <textarea id="keywordsInput" rows="3" spellcheck="false" placeholder="sony a7&#10;leica"></textarea>
+        </label>
+        <button type="button" id="saveKeywords">Lưu từ khoá</button>
       </section>
 
       <section class="groups">
@@ -101,6 +159,41 @@
         </div>
       </section>
 
+      <details id="historySection" class="groups">
+        <summary><h2 class="inline">Lịch sử giá các phiên đã xong (<span id="historyCount">0</span>)</h2></summary>
+        <p class="muted">
+          Giá cuối của các phiên đã kết thúc, giữ tới 1 năm. Ô tìm ở trên cũng lọc bảng này. Bài đang xem
+          có phiên tương tự thì hiện gợi ý ngay dưới giá.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Kết thúc</th>
+                <th scope="col">Giá cuối</th>
+                <th scope="col">Sản phẩm</th>
+                <th scope="col">Nhóm</th>
+              </tr>
+            </thead>
+            <tbody id="historyRows"></tbody>
+          </table>
+        </div>
+      </details>
+
+      <section class="groups" aria-labelledby="backupHeading">
+        <h2 id="backupHeading">Sao lưu</h2>
+        <p class="muted">
+          Lưu danh sách bài, lịch sử giá, bài theo dõi, người bán đã ẩn và cài đặt thành một file JSON để
+          khôi phục khi cài lại extension. Khôi phục sẽ ghi đè các mục có trong file.
+        </p>
+        <div class="actions">
+          <button type="button" id="backupExport">Tải file sao lưu</button>
+          <button type="button" id="backupImport">Khôi phục từ file…</button>
+          <input type="file" id="backupFile" accept="application/json,.json" hidden />
+          <span id="backupStatus" class="muted" aria-live="polite"></span>
+        </div>
+      </section>
+
       <div class="table-wrap">
         <table>
           <thead>
@@ -110,7 +203,7 @@
               <th scope="col">Sản phẩm</th>
               <th scope="col">Bài</th>
               <th scope="col">Nhóm</th>
-              <th scope="col"><span class="visually-hidden">Nhập tay</span></th>
+              <th scope="col"><span class="visually-hidden">Thao tác</span></th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -164,6 +257,12 @@
     </dialog>
 
     <script src="auction-core.js"></script>
+    <script src="auction-records.js"></script>
+    <script src="auction-alerts.js"></script>
+    <script src="auction-history.js"></script>
+    <script src="auction-filter.js"></script>
+    <script src="auction-backup.js"></script>
+    <script src="auctions-extras.js"></script>
     <script src="auctions.js"></script>
   </body>
 </html>

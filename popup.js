@@ -9,8 +9,14 @@
     rememberSeen: true,
     showBlockButton: true,
     blockWithoutConfirm: true,
+    logBlocked: true,
+    authorAllowlist: [],
   };
   const SEEN_STORAGE_KEY = 'seenPosts';
+  const DAILY_STORAGE_KEY = 'dedupDaily';
+  const BLOCKED_LOG_KEY = 'blockedLog';
+  const BLOCKED_SHOWN = 20;
+  const FACEBOOK_URL = /^https:\/\/(?:www|web)\.facebook\.com\//;
 
   const fields = {
     enabled: document.getElementById('enabled'),
@@ -18,6 +24,8 @@
     rememberSeen: document.getElementById('rememberSeen'),
     showBlockButton: document.getElementById('showBlockButton'),
     blockWithoutConfirm: document.getElementById('blockWithoutConfirm'),
+    logBlocked: document.getElementById('logBlocked'),
+    authorAllowlist: document.getElementById('authorAllowlist'),
     mode: document.getElementById('mode'),
     threshold: document.getElementById('threshold'),
   };
@@ -34,6 +42,8 @@
     fields.rememberSeen.checked = settings.rememberSeen;
     fields.showBlockButton.checked = settings.showBlockButton;
     fields.blockWithoutConfirm.checked = settings.blockWithoutConfirm;
+    fields.logBlocked.checked = settings.logBlocked;
+    fields.authorAllowlist.value = settings.authorAllowlist.join('\n');
     fields.mode.value = settings.mode;
     fields.threshold.value = settings.threshold;
     thresholdValue.textContent = formatThreshold(settings.threshold);
@@ -41,6 +51,14 @@
 
   function save(partial) {
     chrome.storage.sync.set(partial);
+  }
+
+  function readAllowlist() {
+    const names = fields.authorAllowlist.value
+      .split('\n')
+      .map((name) => name.trim())
+      .filter(Boolean);
+    return [...new Set(names)];
   }
 
   function bindFields() {
@@ -59,6 +77,8 @@
     fields.blockWithoutConfirm.addEventListener('change', () =>
       save({ blockWithoutConfirm: fields.blockWithoutConfirm.checked })
     );
+    fields.logBlocked.addEventListener('change', () => save({ logBlocked: fields.logBlocked.checked }));
+    fields.authorAllowlist.addEventListener('change', () => save({ authorAllowlist: readAllowlist() }));
     fields.mode.addEventListener('change', () => save({ mode: fields.mode.value }));
     fields.threshold.addEventListener('input', () => {
       thresholdValue.textContent = formatThreshold(fields.threshold.value);
@@ -68,20 +88,58 @@
     );
   }
 
-  function showStats(stats) {
+  function todayKey() {
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+
+  function showStats(stats, dailyHidden = 0) {
+    const today = dailyHidden ? ` Hôm nay đã thu gọn ${dailyHidden} bài trùng.` : '';
     statsNode.textContent = stats
-      ? `Đã quét ${stats.scanned} bài, lọc ${stats.duplicates} bài trùng.`
-      : 'Mở trang Facebook để xem thống kê.';
+      ? `Đã quét ${stats.scanned} bài, lọc ${stats.duplicates} bài trùng.${today}`
+      : `Mở trang Facebook để xem thống kê.${today}`;
   }
 
   function loadStats() {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const tab = tabs && tabs[0];
-      if (!tab || tab.id === undefined) return showStats(null);
-      chrome.tabs.sendMessage(tab.id, { type: 'getStats' }, (stats) => {
-        showStats(chrome.runtime.lastError ? null : stats);
+    chrome.storage.local.get(DAILY_STORAGE_KEY, (stored) => {
+      const daily = stored[DAILY_STORAGE_KEY];
+      const dailyHidden = daily && daily.date === todayKey() ? daily.hidden : 0;
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        const tab = tabs && tabs[0];
+        if (!tab || tab.id === undefined) return showStats(null, dailyHidden);
+        chrome.tabs.sendMessage(tab.id, { type: 'getStats' }, (stats) => {
+          showStats(chrome.runtime.lastError ? null : stats, dailyHidden);
+        });
       });
     });
+  }
+
+  function blockedItem(entry) {
+    const item = document.createElement('li');
+    const when = new Date(entry.at).toLocaleDateString('vi-VN');
+    if (FACEBOOK_URL.test(entry.profileUrl || '')) {
+      const link = document.createElement('a');
+      link.href = entry.profileUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = entry.name;
+      item.append(link);
+    } else {
+      item.append(entry.name);
+    }
+    item.append(` · ${when}`);
+    return item;
+  }
+
+  function renderBlocked(log) {
+    const list = Array.isArray(log) ? log : [];
+    document.getElementById('blockedCount').textContent = String(list.length);
+    document.getElementById('blockedList').replaceChildren(...list.slice(0, BLOCKED_SHOWN).map(blockedItem));
+  }
+
+  function loadBlocked() {
+    chrome.storage.local.get(BLOCKED_LOG_KEY, (stored) => renderBlocked(stored[BLOCKED_LOG_KEY]));
   }
 
   function showReport(text) {
@@ -131,10 +189,14 @@
     chrome.tabs.create({ url: chrome.runtime.getURL('auctions.html') });
   });
   document.getElementById('clearSeen').addEventListener('click', clearSeen);
+  document.getElementById('clearBlocked').addEventListener('click', () => {
+    chrome.storage.local.remove(BLOCKED_LOG_KEY, () => renderBlocked([]));
+  });
 
   chrome.storage.sync.get(DEFAULTS, (stored) => {
     render({ ...DEFAULTS, ...stored });
     bindFields();
     loadStats();
+    loadBlocked();
   });
 })();

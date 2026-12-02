@@ -67,6 +67,7 @@ Hide or collapse duplicate posts (same content from the same author in different
 
 - **Host permission `*://*.facebook.com/*`**: The extension must read the posts on the facebook.com feed (author, group, text) to detect duplicates and must collapse the duplicate posts in the page. It does not run on any other site.
 - **`storage`**: Saves the user's settings (`chrome.storage.sync`) and, if enabled, hashed fingerprints of recently seen posts for up to 24 hours (`chrome.storage.local`) so duplicates are recognised across page reloads.
+- **`alarms`** and **`notifications`**: Once a minute the extension checks the auctions the user follows (data stored locally) and shows a local notification shortly before an auction ends, when a followed auction gets a higher bid, or when a new post matches a keyword the user entered. No data leaves the device.
 - **Remote code**: No. All code is bundled in the package. No `eval`, no external scripts.
 
 ## Data usage disclosure (mục "Privacy practices")

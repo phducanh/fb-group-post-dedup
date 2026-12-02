@@ -21,6 +21,11 @@
   const WATCHDOG_ALARM = 'auctionSweepWatchdog';
   const STEP_TIMEOUT_MIN = { group: 8, post: 4, search: 3 };
   const SAMPLES_KEY = 'auctionSamples';
+  const WATCH_KEY = 'auctionWatch';
+  // Lịch sử các lượt quét nhóm (số bài thấy / số bài nhận) để dò bộ đọc bị hỏng.
+  const HEALTH_KEY = 'auctionHealth';
+  // Quét riêng bài đang theo dõi: bài đã đọc trong chừng này thì không mở lại.
+  const WATCHED_FRESH_MS = 90 * 1000;
   // Bài đã xong (hết hạn và đã đọc, mua đứt, bị xoá, đánh dấu xong): { khoá: lúc xong }.
   // Giữ lâu hơn danh sách bài để quét nhóm gặp lại bài cũ cũng không đọc lại.
   const FINISHED_KEY = 'auctionFinished';
@@ -96,11 +101,11 @@
 
   // Bài đang diễn ra (hoặc chưa đọc được hạn): đọc lại nếu lần đọc kỹ gần nhất đã cũ.
   // Bài đã kết thúc: chỉ đọc nếu chưa từng mở qua link lần nào.
-  function needsDeepScan(record, now) {
+  function needsDeepScan(record, now, freshMs = FRESH_MS) {
     const deep = record.deepScannedAt || 0;
     if (record.deadlineAt && record.deadlineAt < now - ENDED_GRACE_MS) return !deep;
     if (!record.deadlineAt && deep) return deep < now - INCOMPLETE_RETRY_MS;
-    return deep < now - FRESH_MS;
+    return deep < now - freshMs;
   }
 
   function priority(record, now) {
@@ -111,10 +116,10 @@
 
   // Bài không cần mở: chưa có id (chỉ có link tìm kiếm), đã có người mua đứt, đã bị xoá, hoặc bị bỏ qua
   // theo cài đặt (khoá bình luận, đăng quá số ngày tối đa).
-  function isWorthOpening(record, groups, settings, now, records) {
+  function isWorthOpening(record, groups, settings, now, records, freshMs) {
     if (!record.postId || !groups.includes(record.groupKey)) return false;
     if (root.AuctionCore.isFinished(record, now)) return false;
-    return !root.AuctionCore.isExcluded(record, settings, now, records) && needsDeepScan(record, now);
+    return !root.AuctionCore.isExcluded(record, settings, now, records) && needsDeepScan(record, now, freshMs);
   }
 
   // Ghi thêm các bài vừa xong vào danh sách đã xong, bỏ mục quá cũ. Bài được bỏ đánh dấu
@@ -177,14 +182,17 @@
 
   // kind: 'known' = bài đã có trong danh sách, mở link để cập nhật trạng thái mới nhất;
   // 'new' = bài vừa tìm thấy khi quét nhóm. skipKeys: bài đã mở trong lượt quét này.
-  async function postSteps(groups, now, kind, skipKeys = []) {
+  async function postSteps(groups, now, kind, skipKeys = [], { onlyKeys = null, freshMs } = {}) {
     const settings = root.AuctionCore.readSettings(await chrome.storage.sync.get(SETTINGS_KEYS));
     const records = Object.values(await readRecords());
     const finished = await readFinished();
     return records
       .filter(
         (record) =>
-          !skipKeys.includes(record.key) && !finished[record.key] && isWorthOpening(record, groups, settings, now, records)
+          !skipKeys.includes(record.key) &&
+          !finished[record.key] &&
+          (!onlyKeys || onlyKeys.includes(record.key)) &&
+          isWorthOpening(record, groups, settings, now, records, freshMs)
       )
       .sort((a, b) => {
         const [rankA, keyA] = priority(a, now);
@@ -237,7 +245,26 @@
     return `${PHASES[kind]} ${sameKind.indexOf(step) + 1}/${sameKind.length}`;
   }
 
-  async function start({ force = false } = {}) {
+  async function readWatchedKeys() {
+    const watch = (await chrome.storage.local.get(WATCH_KEY))[WATCH_KEY] || {};
+    return Object.keys(watch);
+  }
+
+  // Các bước của một lượt quét. watchedOnly: chỉ mở lại bài đang theo dõi (nhanh, dùng khi
+  // sắp hết hạn); ngược lại cập nhật bài đã có, tìm link, rồi quét nhóm.
+  async function buildSteps(groups, watchedOnly) {
+    const now = Date.now();
+    if (watchedOnly) {
+      return postSteps(groups, now, 'known', [], { onlyKeys: await readWatchedKeys(), freshMs: WATCHED_FRESH_MS });
+    }
+    // Cập nhật bài đã có qua link trước, rồi mới quét nhóm để tìm bài mới.
+    const known = await postSteps(groups, now, 'known');
+    const searches = await searchSteps(groups, now);
+    return [...known, ...searches, ...(await groupSteps(groups))];
+  }
+
+  // auto: do extension tự bắt đầu (quét nền) nên không giành focus của người dùng.
+  async function start({ force = false, auto = false, watchedOnly = false } = {}) {
     const current = await readState();
     if (current && current.running) return { ok: true, running: true };
     const status = await readStatus();
@@ -245,15 +272,13 @@
       return { ok: true, skipped: true };
     }
 
-    // Cập nhật bài đã có qua link trước, rồi mới quét nhóm để tìm bài mới.
     const groups = await readGroups();
-    const known = await postSteps(groups, Date.now(), 'known');
-    const searches = await searchSteps(groups, Date.now());
-    const steps = [...known, ...searches, ...(await groupSteps(groups))];
+    const steps = await buildSteps(groups, watchedOnly);
+    if (steps.length === 0) return { ok: true, skipped: true };
     const win = await chrome.windows.create({
       url: steps[0].url,
       type: 'popup',
-      focused: true,
+      focused: !auto,
       ...WINDOW_SIZE,
     });
     const state = {
@@ -262,7 +287,8 @@
       tabId: win.tabs[0].id,
       steps,
       index: 0,
-      postsAdded: false,
+      watchedOnly,
+      postsAdded: watchedOnly,
       stepStarted: false,
       startedAt: Date.now(),
       log: [],
@@ -272,8 +298,20 @@
     return { ok: true, running: true };
   }
 
+  // Ghi số bài thấy / số bài nhận của cả lượt quét nhóm để dò bộ đọc bị hỏng.
+  async function recordHealth(state) {
+    const groupLog = (state.log || []).filter((entry) => entry.mode === 'group' && entry.postRoots !== undefined);
+    if (state.watchedOnly || groupLog.length === 0) return;
+    const roots = groupLog.reduce((sum, entry) => sum + entry.postRoots, 0);
+    const seen = groupLog.reduce((sum, entry) => sum + entry.seen, 0);
+    const stored = (await chrome.storage.local.get(HEALTH_KEY))[HEALTH_KEY] || [];
+    const next = root.AuctionAlerts.recordSweepHealth(stored, { roots, seen, at: Date.now() });
+    await chrome.storage.local.set({ [HEALTH_KEY]: next });
+  }
+
   async function finish(result) {
     const state = await readState();
+    if (state && result === 'done') await recordHealth(state);
     await writeState(null);
     await chrome.alarms.clear(WATCHDOG_ALARM);
     if (state) {

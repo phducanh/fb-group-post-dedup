@@ -15,6 +15,9 @@ Chrome extension (Manifest V3), không liên kết với Meta/Facebook. Thu gọ
 - Thu gọn (có nút Hiện bài) hoặc ẩn hoàn toàn.
 - Độ giống tối thiểu (mặc định 85%).
 - Hiện nút **Chặn** nhanh ở mỗi comment (mặc định bật).
+- **Ghi nhật ký tài khoản đã chặn** (mặc định bật): xem lại ở mục *Tài khoản đã chặn* trong popup (20 mới nhất, tối đa 200 được giữ), có nút **Xóa nhật ký**. Chỉ lưu tên, link hồ sơ và ngày chặn trong máy.
+- **Người đăng không bao giờ bị lọc**: mỗi dòng một tên (không phân biệt hoa thường, dấu). Cũng thêm được ngay từ nút **Luôn hiện người này** trên dòng "Bài trùng…".
+- Popup hiện thêm **số bài trùng đã thu gọn hôm nay**. Số này cộng dồn theo từng lần mở trang nên reload trang có thể đếm lại cùng một bài.
 
 ## Cách hoạt động
 
@@ -38,6 +41,16 @@ Mỗi comment của người khác có thêm nút **Chặn** cạnh "Trả lời
 - Tắt hẳn nút bằng công tắc **Hiện nút Chặn nhanh ở mỗi comment**.
 
 ## Theo dõi bài đấu giá
+
+Trang danh sách có thêm các phần sau (chi tiết ở các mục bên dưới):
+
+- **Theo dõi bài (☆/★)** và **nhắc trước giờ kết thúc**: nút *Theo dõi* ở mỗi dòng. Bài đang theo dõi được nhắc bằng thông báo của Chrome khi còn **30, 10 và 2 phút** (mỗi mốc một lần, tới trễ thì chỉ nhắc mốc gần nhất), và được báo khi **có người trả giá cao hơn** lúc bắt đầu theo dõi. Chọn *Nhắc trước giờ kết thúc* = *Mọi bài còn hạn* để nhắc cả bài chưa theo dõi, hoặc *Tắt*. Bấm thông báo để mở bài. Kiểm tra chạy mỗi phút bằng `chrome.alarms` nên chỉ hoạt động khi Chrome đang mở.
+- **Từ khoá theo dõi**: mỗi dòng một cụm (bài phải chứa tất cả các từ, không phân biệt hoa thường, dấu). Bài mới thấy trong 6 giờ qua khớp từ khoá được báo một lần (tối đa 5 thông báo mỗi lượt) và được đánh dấu *Khớp: …* trong danh sách.
+- **Tự quét nền** (mặc định tắt): *Bài theo dõi khi còn dưới 15 phút* mở lại các bài đang theo dõi mỗi 2 phút; *Thêm quét đủ mỗi giờ* quét như bấm **Quét ngay**. Cửa sổ quét tự mở không giành focus; nút **Quét bài theo dõi** quét tay riêng các bài đang theo dõi.
+- **Lọc và tìm**: ô tìm (tên sản phẩm, người bán, nhóm), khoảng giá (viết như `100k`, `2tr`; tính theo giá cao nhất, chưa có thì giá khởi điểm), chọn nhóm, chỉ bài đang theo dõi. Nút **Ẩn người bán** ở mỗi dòng ẩn mọi bài của người đó; bấm tên trong mục *Người bán đã ẩn* để hiện lại.
+- **Lịch sử giá**: giá cuối của các phiên đã xong (có giá và tên món) được lưu tới 1 năm, tối đa 1.500 phiên, nên vẫn còn sau khi bài bị dọn khỏi danh sách. Bài đang xem có phiên tương tự (so tên món, không tính các từ chung của bài đấu giá) thì hiện *Phiên tương tự đã xong: n (lần cuối …, giữa …)*. Mục *Lịch sử giá* liệt kê 50 phiên gần nhất và cũng lọc theo ô tìm. **Xóa hết** không xoá lịch sử giá, bài theo dõi và người bán đã ẩn.
+- **Sao lưu / khôi phục**: tải một file JSON gồm danh sách bài, bài đã xong, bài theo dõi, lịch sử giá, người bán đã ẩn và cài đặt (nhóm, từ khoá, nhắc, quét nền). Khi khôi phục chỉ nhận đúng các khoá đã biết và đúng kiểu dữ liệu, link phải là link Facebook; mục nào không hợp lệ bị bỏ qua và được báo lại.
+- **Cảnh báo bộ đọc hỏng**: sau mỗi lượt quét đủ, extension ghi số bài thấy trên trang và số bài nhận ra là bài đấu giá. Nếu lượt mới nhất thấy ≥ 10 bài mà nhận được 0 bài (trong khi thường có), hoặc số bài nhận được tụt dưới 1/4 mức thường ngày (trung vị 3 lượt trước trở lên), danh sách hiện cảnh báo đỏ và Chrome báo một lần. Khi đó mở nhóm và bấm **Chẩn đoán** trong popup.
 
 Quét bài đấu giá trong các nhóm theo dõi (mặc định `316605308060947`, `426208205081`, `345439196133641`, `1707439593022578`, `640737300538643`) và liệt kê: hạn kết thúc (ngày, giờ), giá cao nhất hiện tại, link bài.
 
@@ -64,7 +77,8 @@ Quét bài đấu giá trong các nhóm theo dõi (mặc định `31660530806094
 - **Cài đặt quét** (trong trang danh sách): chỉ quét bài đăng trong **5 ngày** gần nhất (đổi được) và **bỏ qua bài đã khoá bình luận** (mặc định bật). Ngày đăng đọc từ nhãn thời gian của bài ("3 giờ", "2 ngày", "Hôm qua lúc…", "3 tháng 11 lúc…"); không đọc được thì vẫn biết chắc bài cũ nếu extension đã thấy nó từ trước mốc, hoặc có bài id lớn hơn đã quá mốc. Bài khoá bình luận nhận ra qua dòng "đã tắt tính năng bình luận" hoặc có nút Thích mà không có nút Bình luận. Bài bị bỏ qua vẫn được giữ trong máy nhưng ẩn khỏi danh sách và không được mở khi quét; đổi cài đặt là hiện lại. Khi quét nhóm (xếp theo bài mới), gặp 5 bài quá số ngày thì thôi cuộn.
 - Bảng tin chỉ hiện vài comment; lượt quét tự động mở từng bài để đọc hết bình luận. Khi tự mở một bài, extension cũng bấm "Xem thêm bình luận" (tối đa 40 lần). Giá đã thấy không bao giờ bị giảm.
 - Dữ liệu chỉ lưu trong máy (`chrome.storage.local`, khóa `auctions`); bài hết hạn quá 7 ngày được xóa. Danh sách nhóm sửa được trong trang danh sách (dán id, tên hoặc link nhóm). Nếu Facebook đổi URL nhóm sang tên riêng, thêm tên đó vào danh sách.
-- Phần đọc chữ nằm ở `auction-core.js` (có test), phần đọc DOM ở `auction.js`.
+- Phần đọc chữ nằm ở `auction-core.js` (hạn, giá, tên món) và `auction-records.js` (quản lý bản ghi: hết hạn, gộp trùng, nhập tay); phần đọc DOM ở `auction.js`. Logic của các tính năng nhắc / theo dõi / lọc / lịch sử / sao lưu là hàm thuần ở `auction-alerts.js`, `auction-filter.js`, `auction-history.js`, `auction-backup.js`; `auction-monitor.js` (service worker) nối chúng với storage và thông báo; `auctions-extras.js` là phần giao diện tương ứng.
+- Khi gặp kiểu viết bài mới đọc sai, thêm mẫu vào `tests/fixtures/auction-posts.json` (kèm kết quả đúng) rồi sửa bộ đọc; `tests/auction-fixtures.test.js` sẽ báo ngay nếu một thay đổi làm đổi kết quả của các mẫu cũ. Các mẫu hiện có do tự soạn theo kiểu bài thường gặp, chưa phải bài thật.
 
 ## Test
 

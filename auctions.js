@@ -56,6 +56,7 @@
     sweepLogBox: document.getElementById('sweepLogBox'),
     sweepLog: document.getElementById('sweepLog'),
     sweepNow: document.getElementById('sweepNow'),
+    sweepWatched: document.getElementById('sweepWatched'),
     sweepStop: document.getElementById('sweepStop'),
     autoSweep: document.getElementById('autoSweep'),
     sort: document.getElementById('sort'),
@@ -230,6 +231,8 @@
       td.textContent = '—';
     }
     if (record.buyNowPrice) td.append(sub(`Mua ngay: ${formatMoney(record.buyNowPrice)}`));
+    const similar = globalThis.AuctionsExtras.similarNote(record);
+    if (similar) td.append(similar);
     td.append(
       sub(
         record.deepScannedAt
@@ -303,6 +306,7 @@
     else if (isEnded(record, now)) tr.className = 'ended';
     else if (record.deadlineAt && record.deadlineAt - now < SOON_MS) tr.className = 'soon';
     tr.append(...infoCells(record, now), editCell(record));
+    globalThis.AuctionsExtras.decorateRow(tr, record);
     return tr;
   }
 
@@ -322,7 +326,8 @@
 
   function editCell(record) {
     const td = cell('edit');
-    td.append(editButton(record));
+    const [watch, ...others] = globalThis.AuctionsExtras.actionButtons(record);
+    td.append(watch, editButton(record), ...others);
     if (record.manual) td.append(sub('Có thông tin nhập tay'));
     return td;
   }
@@ -332,7 +337,7 @@
     const hideEnded = nodes.hideEnded.checked;
     // Bài bị bỏ qua theo cài đặt vẫn được giữ trong máy: đổi cài đặt là hiện lại.
     const included = records.filter((record) => !isExcluded(record, settings, now, records));
-    const visible = included
+    const visible = globalThis.AuctionsExtras.filter(included)
       .filter((record) => !(hideEnded && isEnded(record, now) && !isInGracePeriod(record, now)))
       .sort(compareRecords(now));
     nodes.rows.replaceChildren(...visible.map((record) => renderRow(record, now)));
@@ -728,6 +733,7 @@
     renderSweepLog(status);
     const running = Boolean(status && status.running);
     nodes.sweepNow.hidden = running;
+    nodes.sweepWatched.hidden = running;
     nodes.sweepStop.hidden = !running;
     if (running) {
       nodes.sweepStatus.textContent = `${status.phase || 'Đang quét…'} (cửa sổ quét sẽ tự đóng)`;
@@ -739,8 +745,8 @@
     }
   }
 
-  function startSweep(force) {
-    chrome.runtime.sendMessage({ type: 'startAuctionSweep', force }, () => void chrome.runtime.lastError);
+  function startSweep(force, watchedOnly = false) {
+    chrome.runtime.sendMessage({ type: 'startAuctionSweep', force, watchedOnly }, () => void chrome.runtime.lastError);
   }
 
   nodes.sort.value = readSort();
@@ -758,6 +764,7 @@
   nodes.autoSweep.checked = readFlag(AUTO_SWEEP_KEY, false);
   nodes.autoSweep.addEventListener('change', () => writeFlag(AUTO_SWEEP_KEY, nodes.autoSweep.checked));
   nodes.sweepNow.addEventListener('click', () => startSweep(true));
+  nodes.sweepWatched.addEventListener('click', () => startSweep(true, true));
   nodes.sweepStop.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'stopAuctionSweep' }, () => void chrome.runtime.lastError);
   });
@@ -771,7 +778,7 @@
   document.getElementById('exportCsv').addEventListener('click', exportCsv);
 
   document.getElementById('clearData').addEventListener('click', () => {
-    if (!window.confirm('Xóa toàn bộ bài đấu giá đã quét, mẫu nội dung và danh sách bài đã xong?')) return;
+    if (!window.confirm('Xóa toàn bộ bài đấu giá đã quét, mẫu nội dung và danh sách bài đã xong? (Lịch sử giá, bài theo dõi và người bán đã ẩn được giữ lại.)')) return;
     // Xóa cả mốc lượt quét trước để lần mở danh sách sau quét lại ngay (trừ khi đang quét).
     chrome.storage.local.get(SWEEP_STATUS_KEY, (stored) => {
       const status = !chrome.runtime.lastError && stored[SWEEP_STATUS_KEY];
@@ -822,6 +829,7 @@
     }
   });
 
+  globalThis.AuctionsPage = { render };
   setInterval(render, REFRESH_MS);
   loadRecords();
 })();

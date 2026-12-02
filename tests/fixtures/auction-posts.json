@@ -1,0 +1,154 @@
+[
+  {
+    "name": "tên sản phẩm có nhãn, hạn giờ + ngày",
+    "text": "[ĐẤU GIÁ] Tên SP: Máy ảnh Sony A7 III body\nTình trạng: 99%, full box\nGiá khởi điểm: 15tr\nBước giá: 200k\nGiá mua đứt: 22tr\nKết thúc 21h30 ngày 2/11",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Máy ảnh Sony A7 III body",
+      "condition": "99%, full box",
+      "deadline": "2024-11-02T21:30",
+      "deadlineApproximate": false,
+      "startPrice": 15000000,
+      "buyNowPrice": 22000000,
+      "soldOut": false,
+      "lotCount": 0
+    }
+  },
+  {
+    "name": "bid + dòng đầu là tên món, hạn tối nay",
+    "text": "Bid Loa JBL Charge 5 like new\nstart 500k step 50k\nend 22h tối nay",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Loa JBL Charge 5 like new",
+      "condition": "Like new",
+      "deadline": "2024-10-31T22:00",
+      "deadlineApproximate": true,
+      "startPrice": 500000,
+      "buyNowPrice": null,
+      "soldOut": false,
+      "lotCount": 0
+    }
+  },
+  {
+    "name": "phiên đánh số, hạn theo thứ",
+    "text": "Phiên 12 - Giày Nike Air Force 1 size 42\nGiá khởi điểm 300k, bước giá 20k\nChốt thứ 7 lúc 20h",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Giày Nike Air Force 1 size 42",
+      "condition": "",
+      "deadline": "2024-11-02T20:00",
+      "deadlineApproximate": false,
+      "startPrice": 300000,
+      "buyNowPrice": null,
+      "soldOut": false,
+      "lotCount": 0
+    }
+  },
+  {
+    "name": "đấu giá viết tắt ĐG, hạn kiểu 24h",
+    "text": "ĐG: Đồng hồ Casio G-Shock GA-2100\nTT: 95%\nKhởi điểm 0đ - bước 10k\nKT: 23:00 03/11/2024",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Đồng hồ Casio G-Shock GA-2100",
+      "condition": "95%",
+      "deadline": "2024-11-03T23:00",
+      "deadlineApproximate": false,
+      "startPrice": 0,
+      "buyNowPrice": null,
+      "soldOut": false,
+      "lotCount": 0
+    }
+  },
+  {
+    "name": "hạn kiểu giờ AM/PM",
+    "text": "Auction Tai nghe Sony WH-1000XM4\nStart 1tr2, step 100k\nEnds 9pm 5/11",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Tai nghe Sony WH-1000XM4",
+      "condition": "",
+      "deadline": "2024-11-05T21:00",
+      "deadlineApproximate": false,
+      "startPrice": 1200000,
+      "buyNowPrice": null,
+      "soldOut": false,
+      "lotCount": 0
+    }
+  },
+  {
+    "name": "hạn ngày tháng viết chữ",
+    "text": "Thanh lý đấu giá: Kính Ray-Ban Wayfarer\nGiá khởi điểm: 800.000đ\nBước giá 50.000đ\nKết thúc 20h ngày 5 tháng 11",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Kính Ray-Ban Wayfarer",
+      "condition": "",
+      "deadline": "2024-11-05T20:00",
+      "deadlineApproximate": false,
+      "startPrice": 800000,
+      "buyNowPrice": null,
+      "soldOut": false,
+      "lotCount": 0
+    }
+  },
+  {
+    "name": "bài đã bán đứt",
+    "text": "Bid Máy chơi game Nintendo Switch OLED\nKhởi điểm 4tr, bước 100k\nMua đứt 6tr\nĐã có người đứt rồi nhé",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Máy chơi game Nintendo Switch OLED",
+      "condition": "",
+      "deadline": null,
+      "deadlineApproximate": null,
+      "startPrice": 4000000,
+      "buyNowPrice": 6000000,
+      "soldOut": true,
+      "lotCount": 0
+    }
+  },
+  {
+    "name": "bài nhiều suất",
+    "text": "Bid sách cũ\nS1: Đắc nhân tâm\nS2: Nhà giả kim\nS3: Tuổi trẻ đáng giá bao nhiêu\nKhởi điểm mỗi suất 20k, bước giá 5k\nKết thúc 21h mai",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Sách cũ",
+      "condition": "",
+      "deadline": "2024-11-01T21:00",
+      "deadlineApproximate": false,
+      "startPrice": null,
+      "buyNowPrice": null,
+      "soldOut": false,
+      "lotCount": 3
+    }
+  },
+  {
+    "name": "bài thường, không phải đấu giá",
+    "text": "Bán iPhone 13 Pro Max 256GB giá 15tr, ib mình nhé.",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": false
+    }
+  },
+  {
+    "name": "bài đấu giá thiếu hạn",
+    "text": "Bid Bàn phím cơ Keychron K2\nGiá khởi điểm 900k bước 50k",
+    "reference": "2024-10-31T10:00:00",
+    "expect": {
+      "isAuction": true,
+      "product": "Bàn phím cơ Keychron K2",
+      "condition": "",
+      "deadline": null,
+      "deadlineApproximate": null,
+      "startPrice": 900000,
+      "buyNowPrice": null,
+      "soldOut": false,
+      "lotCount": 0
+    }
+  }
+]

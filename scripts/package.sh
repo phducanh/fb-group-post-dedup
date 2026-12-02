@@ -13,6 +13,13 @@ FILES=(
   manifest.json
   core.js
   auction-core.js
+  auction-records.js
+  auction-alerts.js
+  auction-history.js
+  auction-filter.js
+  auction-backup.js
+  auction-monitor.js
+  auctions-extras.js
   content.js
   comment-block.js
   profile-block.js

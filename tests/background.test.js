@@ -25,6 +25,10 @@ function loadBackground() {
     onUpdated: null,
     onWindowRemoved: null,
     onAlarm: null,
+    onStorageChanged: null,
+    onNotificationClicked: null,
+    notifications: [],
+    clearedNotifications: [],
     local: {},
     sync: { auctionGroups: ['316605308060947', '426208205081'] },
     windows: [],
@@ -44,6 +48,12 @@ function loadBackground() {
       session: area(state.store),
       local: area(state.local),
       sync: area(state.sync),
+      onChanged: { addListener: (fn) => { state.onStorageChanged = fn; } },
+    },
+    notifications: {
+      create: async (id, options) => state.notifications.push({ id, ...options }),
+      clear: async (id) => state.clearedNotifications.push(id),
+      onClicked: { addListener: (fn) => { state.onNotificationClicked = fn; } },
     },
     windows: {
       create: async (options) => {
@@ -55,6 +65,7 @@ function loadBackground() {
     },
     alarms: {
       create: async (name, info) => state.alarms.push([name, info]),
+      get: async (name) => (state.alarms.find(([existing]) => existing === name) || [])[1],
       clear: async () => true,
       onAlarm: { addListener: (fn) => { state.onAlarm = fn; } },
     },
@@ -475,4 +486,145 @@ test('finishing a search step stamps the record so it is not searched again soon
   await stepDone(env);
 
   assert.ok(env.state.local.auctions[key].searchedAt > 0);
+});
+
+const MINUTE = 60 * 1000;
+
+async function tick(env) {
+  await env.state.onAlarm({ name: 'auctionMonitorTick' });
+}
+
+test('the monitor alarm is created once, repeating every minute', async () => {
+  const env = loadBackground();
+  await Promise.resolve();
+
+  const monitor = env.state.alarms.filter(([name]) => name === 'auctionMonitorTick');
+  assert.equal(monitor.length, 1);
+  assert.equal(monitor[0][1].periodInMinutes, 1);
+});
+
+test('a watched auction near its end triggers one reminder notification, not one per tick', async () => {
+  const env = loadBackground();
+  env.state.local.auctions = {
+    [`${GROUP_A}:1`]: auction('1', { product: 'Sony A7', deadlineAt: Date.now() + 9 * MINUTE }),
+  };
+  env.state.local.auctionWatch = { [`${GROUP_A}:1`]: { addedAt: Date.now() } };
+
+  await tick(env);
+  await tick(env);
+
+  assert.equal(env.state.notifications.length, 1);
+  assert.match(env.state.notifications[0].title, /Còn \d+ phút/);
+  assert.equal(env.state.notifications[0].message, 'Sony A7');
+});
+
+test('an unwatched auction is not reminded unless reminders are set to all', async () => {
+  const env = loadBackground();
+  env.state.local.auctions = { [`${GROUP_A}:1`]: auction('1', { deadlineAt: Date.now() + 5 * MINUTE }) };
+  await tick(env);
+  assert.equal(env.state.notifications.length, 0);
+
+  env.state.sync.auctionReminders = 'all';
+  await tick(env);
+  assert.equal(env.state.notifications.length, 1);
+});
+
+test('a higher bid on a watched post is announced once', async () => {
+  const env = loadBackground();
+  const key = `${GROUP_A}:1`;
+  env.state.local.auctions = { [key]: auction('1', { highestBid: 100000 }) };
+  env.state.local.auctionWatch = { [key]: { addedAt: 1 } };
+  await tick(env);
+  assert.equal(env.state.notifications.length, 0);
+  assert.equal(env.state.local.auctionWatch[key].lastPrice, 100000);
+
+  env.state.local.auctions = { [key]: auction('1', { highestBid: 200000 }) };
+  await tick(env);
+  await tick(env);
+  assert.equal(env.state.notifications.length, 1);
+  assert.match(env.state.notifications[0].title, /trả giá cao hơn/);
+});
+
+test('a fresh post matching a keyword is announced', async () => {
+  const env = loadBackground();
+  env.state.sync.auctionKeywords = ['leica'];
+  env.state.local.auctions = {
+    [`${GROUP_A}:1`]: auction('1', { product: 'Máy ảnh Leica M6', firstSeenAt: Date.now() }),
+    [`${GROUP_A}:2`]: auction('2', { product: 'Giày Nike', firstSeenAt: Date.now() }),
+  };
+  await tick(env);
+
+  assert.equal(env.state.notifications.length, 1);
+  assert.match(env.state.notifications[0].title, /leica/);
+});
+
+test('finished sessions with a price are written to the price history', async () => {
+  const env = loadBackground();
+  const key = `${GROUP_A}:1`;
+  env.state.local.auctions = {
+    [key]: auction('1', {
+      product: 'Sony A7',
+      highestBid: 5000000,
+      deadlineAt: Date.now() - 2 * 60 * MINUTE,
+      deepScannedAt: Date.now() - 60 * MINUTE,
+    }),
+  };
+  await tick(env);
+
+  assert.equal(env.state.local.auctionHistory[key].price, 5000000);
+});
+
+test('clicking a notification opens only facebook links', async () => {
+  const env = loadBackground();
+  await env.state.onNotificationClicked('auction:123:https://www.facebook.com/groups/1/posts/2/');
+  await env.state.onNotificationClicked('auction:123:https://evil.example.com/x');
+  await env.state.onNotificationClicked('other:123:https://www.facebook.com/groups/1/posts/2/');
+
+  assert.deepEqual(plain(env.state.created), [{ url: 'https://www.facebook.com/groups/1/posts/2/' }]);
+});
+
+test('background sweep is off by default and starts a watched-only sweep when a watched post is near its end', async () => {
+  const env = loadBackground();
+  const key = `${GROUP_A}:1`;
+  env.state.local.auctions = { [key]: auction('1', { deadlineAt: Date.now() + 10 * MINUTE }) };
+  env.state.local.auctionWatch = { [key]: { addedAt: 1 } };
+
+  await tick(env);
+  assert.equal(env.state.windows.length, 0);
+
+  env.state.sync.auctionBackgroundSweep = 'watched';
+  await tick(env);
+  assert.equal(env.state.windows.length, 1);
+  assert.equal(env.state.windows[0].url, auction('1').url);
+  assert.equal(env.state.windows[0].focused, false);
+});
+
+test('a manual sweep still takes focus and a watched-only sweep with nothing to open does nothing', async () => {
+  const env = loadBackground();
+  await env.send({ type: 'startAuctionSweep', force: true });
+  assert.equal(env.state.windows[0].focused, true);
+
+  const quiet = loadBackground();
+  const reply = await quiet.send({ type: 'startAuctionSweep', force: true, watchedOnly: true });
+  assert.equal(reply.running, undefined);
+});
+
+test('a finished full sweep records the group scan health and a sudden drop raises one warning', async () => {
+  const env = loadBackground();
+  env.state.local.auctionHealth = [8, 9, 10, 8].map((seen, index) => ({ roots: 30, seen, at: index + 1 }));
+  env.state.sync.auctionGroups = [GROUP_A];
+  await env.send({ type: 'startAuctionSweep', force: true });
+  await pageLoaded(env);
+  await env.send(
+    { type: 'auctionSweepStepDone', report: { postRoots: 30, seen: 0, detectedGroup: GROUP_A, reason: 'xong' } },
+    SWEEP_TAB
+  );
+
+  const health = env.state.local.auctionHealth;
+  assert.equal(health[health.length - 1].seen, 0);
+
+  await tick(env);
+  await tick(env);
+  const warnings = env.state.notifications.filter((item) => /hỏng/.test(item.title));
+  assert.equal(warnings.length, 1);
 });

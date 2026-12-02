@@ -11,7 +11,7 @@ const {
   highestPrice,
   textKey,
   compareNewest,
-} = require('../auction-core.js');
+} = require('../auction-records.js');
 
 // Thứ 5, 31/10/2024 10:00 giờ máy.
 const REFERENCE = new Date(2024, 9, 31, 10, 0).getTime();
@@ -143,7 +143,7 @@ test('highestPrice prefers the larger of comment bids and stated current price',
   assert.equal(highestPrice({}), null);
 });
 
-const { parsePostTime, isOlderThan, isExcluded, readSettings } = require('../auction-core.js');
+const { parsePostTime, isOlderThan, isExcluded, readSettings } = require('../auction-records.js');
 
 test('parsePostTime reads relative Facebook timestamps', () => {
   assert.equal(parsePostTime('Vừa xong', REFERENCE), REFERENCE);
@@ -198,7 +198,7 @@ test('isExcluded applies locked comments and maximum age settings', () => {
   assert.equal(isExcluded({ postedAt: now - 6 * day, commentsLocked: true }, relaxed, now), false);
 });
 
-const { isBuyoutComment, isEnded } = require('../auction-core.js');
+const { isBuyoutComment, isEnded } = require('../auction-records.js');
 
 test('parseBid reads many Vietnamese bid styles', () => {
   const cases = {
@@ -283,7 +283,7 @@ test('a bought-out auction is ended and priced at the buy-now price', () => {
   assert.equal(isEnded({ deadlineAt: REFERENCE + 1e9 }, REFERENCE), false);
 });
 
-const { dedupeRecords } = require('../auction-core.js');
+const { dedupeRecords } = require('../auction-records.js');
 
 function rec(key, overrides) {
   return { key, groupKey: 'g', postId: '', textKey: 'abc', firstSeenAt: 10, updatedAt: 10, ...overrides };
@@ -323,7 +323,7 @@ test('unavailable posts count as ended', () => {
   assert.equal(isEnded({ unavailable: true, deadlineAt: REFERENCE + 1e9 }, REFERENCE), true);
 });
 
-const { parseLotBid, parseLots, mergeLots, lotsFromBids } = require('../auction-core.js');
+const { parseLotBid, parseLots, mergeLots, lotsFromBids } = require('../auction-records.js');
 
 const MULTI_LOT_POST = `Bid scan, gậy aba đỏ, book dcd
 S1 gậy aba đỏ trạng như video mình ko bao lên chưa test
@@ -391,7 +391,7 @@ test('lotsFromBids and mergeLots keep the highest price per lot', () => {
   assert.deepEqual(merged['1'], { title: 'gậy', highestBid: 70000, bidCount: 2 });
 });
 
-const { missingInfo, unreadComments, reparseFromSample } = require('../auction-core.js');
+const { missingInfo, unreadComments, reparseFromSample } = require('../auction-records.js');
 
 test('missingInfo lists what could not be read', () => {
   assert.deepEqual(missingInfo({ postId: '', title: 'x' }), ['link', 'deadline', 'price']);
@@ -422,7 +422,7 @@ test('reparseFromSample never overwrites information already read', () => {
   assert.equal(next.startPrice, 999000);
 });
 
-const { productName } = require('../auction-core.js');
+const { productName } = require('../auction-records.js');
 
 test('product names skip auction labels and session info', () => {
   const cases = {
@@ -456,7 +456,7 @@ test('a starting price of 0 is a real price, not missing information', () => {
   assert.deepEqual(missingInfo({ postId: '1', deadlineAt: 1, startPrice: null }), ['price']);
 });
 
-const { applyManual, isFinished, postIdFromLink } = require('../auction-core.js');
+const { applyManual, isFinished, postIdFromLink } = require('../auction-records.js');
 
 test('applyManual overlays typed-in info without touching the scanned fields', () => {
   const record = {
@@ -524,7 +524,7 @@ test('dedupeRecords prefers the full copy over the truncated one', () => {
   assert.equal(merged['g:123'].deadlineAt, 5);
 });
 
-const { conditionOf, conditionsOf } = require('../auction-core.js');
+const { conditionOf, conditionsOf } = require('../auction-records.js');
 
 test('every condition in a post is listed, in order and without duplicates', () => {
   const text = [
@@ -597,7 +597,7 @@ test('a truncated record still shows the condition found in the visible part', (
   assert.equal(draft.condition, 'Cũ, trầy nhẹ');
 });
 
-const { scrapedFacts } = require('../auction-core.js');
+const { scrapedFacts } = require('../auction-records.js');
 
 test('scrapedFacts lists what could be read from a post that is missing other info', () => {
   const text = 'Đấu giá\nĐèn bàn Pixar\nTình trạng: mới 95%\nGiá khởi điểm 100k\nEnd 21h 2/11';
@@ -642,7 +642,7 @@ test('a post that opens with rules and greetings does not take them as the produ
   assert.equal(productName('Đấu giá nè\nBàn phím cơ Keychron K2\nEnd 22h'), 'Bàn phím cơ Keychron K2');
 });
 
-const { compareByDeadline, isInGracePeriod } = require('../auction-core.js');
+const { compareByDeadline, isInGracePeriod } = require('../auction-records.js');
 
 test('a post that ended less than 30 minutes ago stays among the running ones, oldest deadline first', () => {
   const now = 1_000_000_000;
@@ -697,4 +697,11 @@ test('reads a dash-bulleted bid post that writes the deadline without a year', (
   assert.equal(post.startPrice, 100000);
   assert.equal(post.deadline.at, new Date('2026-11-21T22:00:00+07:00').getTime());
   assert.equal(post.buyNowPrice, null);
+});
+
+test('productName strips a product label that follows an auction tag on the same line', () => {
+  const { productName } = require('../auction-records.js');
+
+  assert.equal(productName('[ĐẤU GIÁ] Tên SP: Máy ảnh Sony A7 III body\nGiá khởi điểm: 15tr'), 'Máy ảnh Sony A7 III body');
+  assert.equal(productName('Bid #12 Sản phẩm: Loa JBL\nstart 500k'), 'Loa JBL');
 });

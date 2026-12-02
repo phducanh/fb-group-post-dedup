@@ -515,3 +515,39 @@ test('a duplicate opened on its detail page stays collapsed when not newer', () 
   const detail = registry.classify(post({ postId: '2', groupKey: 'g2' }), { isNewerThan: () => false });
   assert.equal(detail.status, 'duplicate');
 });
+
+test('isAllowedAuthor compares names ignoring case and accents, and never matches an empty name', () => {
+  const { isAllowedAuthor } = require('../core.js');
+
+  assert.equal(isAllowedAuthor('Nguyễn  Văn A', ['nguyen van a']), true);
+  assert.equal(isAllowedAuthor('Trần B', ['nguyen van a']), false);
+  assert.equal(isAllowedAuthor('', ['']), false);
+  assert.equal(isAllowedAuthor('A', undefined), false);
+});
+
+test('bumpDaily adds to today and restarts on a new day without mutating the input', () => {
+  const { bumpDaily } = require('../core.js');
+  const monday = new Date(2024, 9, 28, 10).getTime();
+  const tuesday = new Date(2024, 9, 29, 10).getTime();
+  const stored = { date: '2024-10-28', hidden: 3 };
+
+  assert.deepEqual(bumpDaily(stored, monday, 2), { date: '2024-10-28', hidden: 5 });
+  assert.deepEqual(bumpDaily(stored, tuesday, 1), { date: '2024-10-29', hidden: 1 });
+  assert.deepEqual(bumpDaily(undefined, monday, 1), { date: '2024-10-28', hidden: 1 });
+  assert.deepEqual(stored, { date: '2024-10-28', hidden: 3 });
+});
+
+test('appendBlocked puts the newest first, replaces the same profile and caps the length', () => {
+  const { appendBlocked } = require('../core.js');
+  const first = appendBlocked([], { name: 'A', profileUrl: 'https://www.facebook.com/a', at: 1 });
+  const second = appendBlocked(first, { name: 'B', profileUrl: 'https://www.facebook.com/b', at: 2 });
+  const again = appendBlocked(second, { name: 'A2', profileUrl: 'https://www.facebook.com/a', at: 3 });
+
+  assert.deepEqual(again.map((item) => item.name), ['A2', 'B']);
+  assert.equal(first.length, 1);
+
+  let log = [];
+  for (let index = 0; index < 250; index += 1) log = appendBlocked(log, { name: `n${index}`, profileUrl: '', at: index });
+  assert.equal(log.length, 200);
+  assert.equal(log[0].name, 'n249');
+});
