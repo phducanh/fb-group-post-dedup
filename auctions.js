@@ -385,8 +385,8 @@
         record.deadlineApproximate ? 'có' : '',
         lotEntries(record).length
           ? lotEntries(record)
-              .map(([lot, info]) => `S${lot} ${info.highestBid || 0}`)
-              .join('; ')
+            .map(([lot, info]) => `S${lot} ${info.highestBid || 0}`)
+            .join('; ')
           : highestPrice(record) || '',
         record.bidCount || 0,
         record.startPrice ?? '',
