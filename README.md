@@ -138,10 +138,41 @@ npm run package        # tạo out/Dau Gia Tracker-darwin-arm64/Dau Gia Tracker.
 
 Chép file `.app` vào `/Applications` để dùng. App chưa ký bằng Apple Developer ID nên chỉ chạy trên máy tự đóng gói; chuyển sang máy khác qua mạng sẽ bị Gatekeeper chặn. `npm run smoke` và `tests/desktop-lib.test.js` (lưu trữ, alarm, lớp tương thích, chạy `background.js` thật) là lưới an toàn khi sửa.
 
+## App Android (thư mục `android/`)
+
+App Android độc lập: cài thẳng lên điện thoại, không cần bật Mac. Dùng lại nguyên bộ đọc và logic nền của extension/app macOS: `background.js` chạy trong một WebView ẩn (*engine*) qua lớp `chrome.*` của `desktop/lib/chrome-shim.js`, cửa sổ quét Facebook là một WebView nạp `auction.js` như content script, giao diện là `desktop/ui/` có thêm `mobile.css` / `mobile.js` (ngăn kéo thay thanh bên, chi tiết phủ toàn màn hình, nút Back). Phần riêng của Android là lớp Kotlin: kho dữ liệu, báo thức, thông báo, dịch vụ nền, cầu nối WebView. Không có file nào của logic đọc bài bị chép hay sửa: `android/` lấy trực tiếp `desktop/ext-files.js` + `desktop/ui/` lúc build.
+
+**Cài lên điện thoại**
+- Chép file `android/app/build/outputs/apk/release/app-release.apk` sang máy (hoặc `adb install -r` khi bật USB debugging), mở file và cho phép cài từ nguồn này. Lần đầu mở app, cấp quyền thông báo.
+- **Đăng nhập Facebook** một lần (Cài đặt hoặc nút ở thanh bên). Phiên đăng nhập nằm riêng trong app, không lưu mật khẩu.
+- **Chuyển dữ liệu từ Mac/extension:** *Sao lưu > Tải file…* ở nơi cũ, chép file sang điện thoại, rồi *Khôi phục > Chọn file…* trong app. Trước khi khôi phục, app lưu thêm một bản dữ liệu hiện tại.
+- Cài đặt > Thông báo > **Báo giờ chính xác > Cho phép…** để Android cho nhắc 30/10/2 phút đúng giờ khi màn hình tắt (không cấp thì có thể trễ vài phút).
+
+**Khác app macOS**
+- **Quét Facebook chỉ chạy khi app đang mở** trước mặt: khi app xuống nền, Android coi trang quét là ẩn và Chromium ngừng vẽ, Facebook không tải thêm bài. Đang quét thì màn hình giữ sáng. Lượt *tự quét nền* bị hoãn (không tính vào giới hạn mỗi giờ) tới lúc bạn mở app. Đã đo: trang quét báo `visibilityState = hidden`, 0 khung hình sau khi bấm Home.
+- **Nhắc giờ, báo giá, từ khoá, kèo rẻ vẫn chạy nền** nhờ dịch vụ nền (một thông báo cố định "Đang theo dõi đấu giá"; tắt ở Cài đặt > *Chạy nền để nhắc giờ*). Máy khởi động lại thì mở app một lần để bật lại.
+- **Trả giá nhanh** không tự gửi bình luận (Android không có cách gõ phím "thật" đủ tin cậy vào WebView): app chép nội dung bình luận (sửa được) rồi mở bài trên Facebook để bạn dán và gửi. **Chặn người trả cao nhất tự động** chưa có. Menu bar/Dock, mở khi đăng nhập, sao lưu tự động theo ngày không có.
+- Menu chuột phải của dòng bài là **chạm giữ**. Nút Back đóng lần lượt hộp thoại, ngăn kéo, chi tiết, rồi về danh sách.
+- Cửa sổ quét dùng UA Chrome máy tính (Facebook trả bản mobile cho UA WebView, DOM khác hẳn) và chỉ được ở trong `facebook.com`. Trang đó (và JS của Facebook) chỉ gọi được một cầu nối hẹp: đọc/ghi đúng các khoá `auctions`, `auctionSamples`, cài đặt quét và danh sách nhóm; không đọc được khoá Gemini hay phần dữ liệu còn lại (có test).
+- Chưa kiểm chứng trên Facebook thật bằng tài khoản của bạn: bộ đọc đã chạy đúng trên trang nhóm giả (smoke test), nhưng DOM thật của Facebook có thể khác. Nếu quét ra ít bài, mở nhóm bằng app Facebook xem bài có hiện không, rồi báo lại.
+
+**Build** (cần JDK 17, Android SDK, Node):
+
+```
+cd android
+./gradlew assembleRelease   # app/build/outputs/apk/release/app-release.apk (ký bằng keystore debug, đủ để cài cho riêng bạn)
+./gradlew assembleDebug     # bản debug: có Facebook giả và soi WebView bằng chrome://inspect
+./gradlew testDebugUnitTest # JUnit: kho dữ liệu, bộ định tuyến, quyền cầu nối, báo thức, kiểm tra phiên
+node scripts/smoke.js       # trên emulator/máy đang cắm: cài bản debug, quét nhóm giả, kiểm tra quyền của trang quét
+python3 scripts/make_icons.py   # tạo lại icon từ desktop/assets/icon.png (cần Pillow)
+```
+
+Muốn ký bằng keystore riêng: đặt `DAUGIA_KEYSTORE`, `DAUGIA_KEYSTORE_PASSWORD`, `DAUGIA_KEY_ALIAS`, `DAUGIA_KEY_PASSWORD`. Bản release và bản debug ký khác nhau nên muốn đổi qua lại trên cùng một máy phải gỡ app trước.
+
 ## Test
 
 ```
-node --test tests/
+node --test tests/*.test.js
 ```
 
 ## Lưu ý

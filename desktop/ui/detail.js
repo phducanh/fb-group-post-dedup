@@ -110,7 +110,7 @@
       h('h3', { class: 'card-label', text: 'Người trả cao nhất' }),
       h('p', { class: 'bidder-name', text: bidder.name }),
       h('p', { class: 'secondary small', text: `Bình luận ${formatMoney(bidder.amount)}` }),
-      h('button', { type: 'button', class: 'btn small danger-text', onClick: () => ctx.blockBidder(record) }, 'Chặn người này…')
+      ctx.store.can('block') ? h('button', { type: 'button', class: 'btn small danger-text', onClick: () => ctx.blockBidder(record) }, 'Chặn người này…') : null
     );
   }
 

@@ -48,8 +48,51 @@
     }
   }
 
+  // Nền tảng không tự gửi bình luận được (Android): chép nội dung (sửa được) vào clipboard rồi mở bài trên Facebook.
+  function copyBid(record, amount) {
+    const input = h('input', { type: 'text', maxlength: COMMENT_MAX_LENGTH, autocomplete: 'off', 'aria-label': 'Nội dung bình luận', value: formatBidComment(amount) });
+    const error = h('p', { class: 'form-error', role: 'alert' });
+    const copyAndOpen = async () => {
+      const text = cleanBidComment(input.value);
+      if (!text) {
+        error.textContent = 'Nhập nội dung bình luận.';
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (_error) {
+        error.textContent = 'Không chép được. Hãy tự gõ nội dung vào bài.';
+        return;
+      }
+      sheets.close();
+      sheets.toast(`Đã chép "${text}". Dán vào ô bình luận trên Facebook rồi gửi.`);
+      root.desktopApp.openExternal(record.url);
+    };
+    sheets.open(
+      h(
+        'form',
+        { class: 'sheet-body form', onSubmit: (event) => { event.preventDefault(); copyAndOpen(); } },
+        h('h2', { text: 'Trả giá trên Facebook' }),
+        h('p', { class: 'secondary', text: root.AppList.titleOf(record) }),
+        h('label', { class: 'form-row' }, h('span', { class: 'form-label', text: 'Nội dung bình luận (sửa được)' }), input),
+        h('p', { class: 'hint', text: 'App chép nội dung này rồi mở bài trên Facebook. Bạn dán vào ô bình luận và gửi. Gửi xong, vào chi tiết bài bấm "Tôi đang đấu bài này" để app báo khi bị vượt giá.' }),
+        error,
+        h(
+          'div',
+          { class: 'sheet-actions' },
+          h('span', { class: 'spacer' }),
+          h('button', { type: 'button', class: 'btn', onClick: () => sheets.close() }, 'Huỷ'),
+          h('button', { type: 'submit', class: 'btn primary' }, 'Chép và mở bài')
+        )
+      )
+    );
+    input.focus();
+    input.select();
+  }
+
   // Hỏi lại nội dung (sửa được) rồi mới gửi. Gửi xong thì ghi nhận là bài mình đang đấu.
   function quickBid(record, amount, { store }) {
+    if (!store.can('comment')) return copyBid(record, amount);
     const input = h('input', { type: 'text', maxlength: COMMENT_MAX_LENGTH, autocomplete: 'off', 'aria-label': 'Nội dung bình luận', value: formatBidComment(amount) });
     const error = h('p', { class: 'form-error', role: 'alert' });
 

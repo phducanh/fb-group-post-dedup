@@ -1,0 +1,104 @@
+/* Bản điện thoại (Android): một cột, thanh bên thành ngăn kéo, chi tiết phủ toàn màn hình, vùng chạm lớn.
+   Mọi luật nằm sau html[data-platform=android] (mobile.js đặt) nên app macOS không bị ảnh hưởng. */
+html[data-platform=android] body {
+  background: var(--bg);
+  font-size: 15px;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+html[data-platform=android] .app { grid-template-columns: 1fr; height: 100dvh; }
+
+/* ---------- Ngăn kéo (thanh bên) ---------- */
+html[data-platform=android] .sidebar {
+  position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(310px, 86vw); padding-top: 14px;
+  background: var(--sidebar-solid); border-right: 0;
+  transform: translateX(-102%); transition: transform 260ms var(--ease-out), box-shadow 260ms var(--ease-out);
+}
+html[data-platform=android] body.drawer-open .sidebar { transform: none; box-shadow: 8px 0 32px rgba(0, 0, 0, 0.28); }
+html[data-platform=android] .drawer-backdrop {
+  position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.38);
+  opacity: 0; pointer-events: none; transition: opacity 220ms var(--ease-out);
+}
+html[data-platform=android] body.drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
+html[data-platform=android] .menu-button {
+  position: fixed; z-index: 20; top: 7px; left: 6px; width: 44px; height: 44px; display: grid; place-items: center;
+  border: 0; border-radius: 12px; background: transparent; color: var(--accent);
+}
+html[data-platform=android] .menu-button:active { background: var(--fill); }
+/* Chi tiết phủ toàn màn hình: ẩn ☰ để nó không đè lên (Back hoặc ✕ để quay lại). */
+html[data-platform=android] body:has(.has-detail) .menu-button { display: none; }
+html[data-platform=android] .side-item { padding: 11px 12px; border-radius: 10px; font-size: 16px; }
+html[data-platform=android] .side-status { padding: 12px; }
+
+/* ---------- Thanh công cụ: hàng 1 = tiêu đề + nút, hàng 2 = tìm kiếm, hàng 3 = sắp xếp ---------- */
+html[data-platform=android] .toolbar { flex-wrap: wrap; gap: 6px 8px; min-height: 54px; padding: 6px 10px 8px; }
+html[data-platform=android] .toolbar.page-toolbar { flex-wrap: nowrap; }
+/* Chừa chỗ cho nút ☰ chỉ ở hàng tiêu đề; các hàng dưới dùng hết bề ngang. */
+html[data-platform=android] .toolbar-title { flex: 1 1 0; order: 1; margin-left: 42px; }
+html[data-platform=android] .toolbar-controls { display: contents; }
+html[data-platform=android] .btn.scan { order: 2; }
+html[data-platform=android] .toolbar-controls > [popovertarget=filterPopover] { order: 3; }
+html[data-platform=android] .toolbar-controls > [popovertarget=morePopover] { order: 4; }
+html[data-platform=android] .toolbar-controls > .search { order: 5; flex: 1 1 100%; width: 100%; height: 38px; border-radius: 10px; }
+html[data-platform=android] .toolbar-controls > .segmented { order: 6; flex: 1 1 100%; }
+html[data-platform=android] .segment { flex: 1; height: 30px; font-size: 13px; }
+html[data-platform=android] .title { font-size: 19px; }
+
+/* ---------- Nút, ô nhập, cửa sổ nhỏ ---------- */
+html[data-platform=android] .btn { height: 40px; padding: 0 14px; border-radius: 10px; }
+html[data-platform=android] .btn.icon-btn { width: 40px; padding: 0; }
+html[data-platform=android] .btn.small { height: 36px; }
+html[data-platform=android] input[type='text'], html[data-platform=android] input[type='password'],
+html[data-platform=android] input[type='url'], html[data-platform=android] input[type='number'],
+html[data-platform=android] input[type='datetime-local'], html[data-platform=android] select { height: 42px; font-size: 16px; border-radius: 10px; }
+html[data-platform=android] .search-input { font-size: 16px; }
+html[data-platform=android] .popover { width: min(92vw, 320px); }
+html[data-platform=android] .menu-item { padding: 12px 12px; font-size: 16px; }
+html[data-platform=android] .bid-chip { min-height: 40px; }
+
+/* ---------- Danh sách + chi tiết ---------- */
+html[data-platform=android] .split, html[data-platform=android] .split.has-detail { display: block; position: relative; }
+html[data-platform=android] .list-pane { height: 100%; }
+html[data-platform=android] .rows { padding: 2px 6px 28px; }
+html[data-platform=android] .row { padding: 12px 8px 12px 10px; min-height: 66px; }
+html[data-platform=android] .row:hover { background: transparent; }
+html[data-platform=android] .row[aria-selected='true'] { background: var(--fill); color: inherit; }
+html[data-platform=android] .row[aria-selected='true'] .row-time, html[data-platform=android] .row[aria-selected='true'] .row-name { color: inherit; }
+html[data-platform=android] .row-star { opacity: 1; width: 36px; height: 36px; }
+/* Thẻ (Bị vượt giá, Từ khoá…) xuống dòng thay vì ép tên sản phẩm còn một chữ. */
+html[data-platform=android] .row-title { flex-wrap: wrap; gap: 2px 6px; }
+html[data-platform=android] .row-name { font-size: 15px; flex: 0 1 auto; max-width: 100%; }
+html[data-platform=android] .row-sub, html[data-platform=android] .row-time { font-size: 12.5px; }
+
+html[data-platform=android] .detail-pane {
+  position: fixed; z-index: 15; inset: 0; border-left: 0; opacity: 1; pointer-events: none;
+  transform: translateX(100%); transition: transform 300ms var(--ease-out);
+}
+html[data-platform=android] .has-detail .detail-pane { transform: none; pointer-events: auto; }
+html[data-platform=android] .detail-pane > * { width: 100%; }
+html[data-platform=android] .detail-scroll { padding: 14px 14px 32px; }
+html[data-platform=android] .detail-close { width: 44px; height: 44px; }
+html[data-platform=android] .detail-title { font-size: 21px; }
+
+/* ---------- Trang cài đặt / lịch sử ---------- */
+html[data-platform=android] .page-inner { padding: 14px 10px 40px; gap: 18px; }
+html[data-platform=android] .prefs-row { flex-wrap: wrap; padding: 12px; min-height: 52px; }
+html[data-platform=android] .prefs-control { flex-wrap: wrap; }
+html[data-platform=android] .ai-key, html[data-platform=android] .ai-model { width: 100%; }
+html[data-platform=android] .popup-button { min-width: 0; max-width: 100%; }
+html[data-platform=android] .switch { width: 48px; height: 28px; border-radius: 14px; }
+html[data-platform=android] .switch::after { width: 24px; height: 24px; }
+html[data-platform=android] .switch:checked::after { transform: translateX(20px); }
+html[data-platform=android] .page-search .search { max-width: none; }
+html[data-platform=android] .footnote { word-break: break-word; }
+
+/* ---------- Hộp thoại: trượt từ đáy lên ---------- */
+html[data-platform=android] .sheet {
+  inset: auto 0 0 0; margin: 0; width: 100%; max-width: 100%; max-height: 92dvh; border-radius: 18px 18px 0 0;
+  transform: translateY(40px) scale(1);
+}
+html[data-platform=android] .sheet[open] { transform: none; }
+html[data-platform=android] .sheet-body { max-height: 92dvh; padding: 20px 18px 26px; }
+html[data-platform=android] .sheet-actions .btn { flex: 1; }
+html[data-platform=android] .sheet-actions .spacer { display: none; }
+html[data-platform=android] .toast { bottom: 28px; max-width: 90vw; text-align: center; font-size: 14px; }

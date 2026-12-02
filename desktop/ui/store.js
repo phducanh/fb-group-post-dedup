@@ -160,5 +160,7 @@
     clearScanData: () => chrome.storage.local.remove(['auctions', 'auctionSamples', 'auctionFinished', 'auctionSweepStatus']),
     exportBackupJson,
     importBackupText,
+    // Tính năng chỉ có ở một số nền tảng (vd. Android không có gửi bình luận tự động). Thiếu = có.
+    can: (name) => !(state.app.capabilities && state.app.capabilities[name] === false),
   };
 })(globalThis);

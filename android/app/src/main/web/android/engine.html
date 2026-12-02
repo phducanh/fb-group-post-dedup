@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Engine</title>
+  </head>
+  <body>
+    <!-- Trang ẩn chạy background.js của extension (cùng core, sweep, monitor…) qua đối tượng chrome.* dựng bởi
+         chrome-shim.js của app macOS; phần phụ thuộc Android nằm ở engine-host.js. Không có nội dung hiển thị. -->
+    <script src="chrome-bridge.js"></script>
+    <script>window.module = { exports: {} };</script>
+    <script src="chrome-shim.js"></script>
+    <script>window.createChrome = window.module.exports.createChrome; delete window.module;</script>
+    <script src="../ext/core.js"></script>
+    <script src="../ext/auction-core.js"></script>
+    <script src="../ext/auction-records.js"></script>
+    <script src="../ext/auction-alerts.js"></script>
+    <script src="../ext/auction-ai-match.js"></script>
+    <script src="../ext/auction-history.js"></script>
+    <script src="../ext/auction-sweep.js"></script>
+    <script src="../ext/auction-monitor.js"></script>
+    <script src="engine-host.js"></script>
+    <script src="../ext/background.js"></script>
+    <script src="engine-ready.js"></script>
+  </body>
+</html>

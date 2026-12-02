@@ -111,10 +111,13 @@
     return known ? known.groupName : '';
   }
 
-  function download(text, filename) {
+  // Trả về false nếu người dùng huỷ (Android hỏi nơi lưu file).
+  async function download(text, filename) {
+    if (root.desktopApp.saveFile) return root.desktopApp.saveFile(filename, text);
     const link = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: filename });
     link.click();
     URL.revokeObjectURL(link.href);
+    return true;
   }
 
   async function importFile(file, ctx) {
@@ -158,8 +161,9 @@
             row('Tự quét nền', select([['off', 'Tắt'], ['watched', 'Bài theo dõi sắp hết hạn'], ['all', 'Thêm quét đủ mỗi giờ']], alertSettings.backgroundSweep, (value) => store.saveSetting('auctionBackgroundSweep', value), 'Tự quét nền'), 'Quét bài đang theo dõi mỗi 2 phút khi còn dưới 15 phút.'),
             row('Tốc độ quét', select([['fast', 'Nhanh'], ['normal', 'Bình thường (khuyên dùng)'], ['careful', 'Cẩn thận']], alertSettings.pace, (value) => store.saveSetting('auctionPace', value), 'Tốc độ quét'), 'Nghỉ ngẫu nhiên giữa các lần mở trang và giới hạn số lượt tự quét mỗi giờ, để không dồn dập tài khoản Facebook.'),
             quietRow(ctx),
-            row('Hiện cửa sổ quét', toggle(app.showSweepWindow, (value) => root.desktopApp.setPref('showSweepWindow', value), 'Hiện cửa sổ quét'), 'Bật để xem Facebook đang hiện gì khi quét không ra bài.'),
-            row('Mở app khi đăng nhập macOS', toggle(app.openAtLogin, (value) => root.desktopApp.setPref('openAtLogin', value), 'Mở app khi đăng nhập macOS')),
+            ...(store.can('sweepWindow') ? [row('Hiện cửa sổ quét', toggle(app.showSweepWindow, (value) => root.desktopApp.setPref('showSweepWindow', value), 'Hiện cửa sổ quét'), 'Bật để xem Facebook đang hiện gì khi quét không ra bài.')] : []),
+            ...(store.can('openAtLogin') ? [row('Mở app khi đăng nhập macOS', toggle(app.openAtLogin, (value) => root.desktopApp.setPref('openAtLogin', value), 'Mở app khi đăng nhập macOS'))] : []),
+            ...(app.platform === 'android' ? [row('Chạy nền để nhắc giờ', toggle(app.runInBackground, (value) => root.desktopApp.setPref('runInBackground', value), 'Chạy nền để nhắc giờ'), 'Hiện một thông báo cố định để Android không tắt app. Quét Facebook chỉ chạy khi app đang mở.')] : []),
           ],
           'Đừng chạy extension Chrome và app cùng lúc trên một tài khoản: hai bên cùng quét sẽ gấp đôi số lần mở trang.'
         ),
@@ -167,7 +171,8 @@
           'Thông báo',
           [
             row('Nhắc trước giờ kết thúc', select([['watched', 'Bài đang theo dõi'], ['all', 'Mọi bài còn hạn'], ['off', 'Tắt']], alertSettings.reminders, (value) => store.saveSetting('auctionReminders', value), 'Nhắc trước giờ kết thúc'), 'Nhắc khi còn 30, 10 và 2 phút.'),
-            row('Kiểm tra thông báo', h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.testNotification() }, 'Gửi thử'), h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openNotificationSettings() }, 'Cài đặt macOS…')), 'Không thấy thông báo thử thì bật quyền cho app trong Cài đặt hệ thống > Thông báo.'),
+            ...(app.platform === 'android' ? [row('Báo giờ chính xác', app.exactAlarmsAllowed ? h('span', { class: 'secondary', text: 'Đã bật' }) : h('button', { type: 'button', class: 'btn primary', onClick: () => root.desktopApp.openAlarmSettings() }, 'Cho phép…'), app.exactAlarmsAllowed ? 'Nhắc 30, 10 và 2 phút sẽ đúng giờ kể cả khi màn hình tắt.' : 'Android cần quyền "Báo thức & lời nhắc" thì nhắc giờ mới đúng giây khi màn hình tắt. Chưa cấp thì có thể trễ vài phút.')] : []),
+            row('Kiểm tra thông báo', h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.testNotification() }, 'Gửi thử'), h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openNotificationSettings() }, store.can('systemSettingsMac') ? 'Cài đặt macOS…' : 'Cài đặt thông báo…')), store.can('systemSettingsMac') ? 'Không thấy thông báo thử thì bật quyền cho app trong Cài đặt hệ thống > Thông báo.' : 'Không thấy thông báo thử thì bật quyền thông báo cho app trong cài đặt của điện thoại.'),
             h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Từ khoá theo dõi' }), h('small', { class: 'hint', text: 'Báo khi có bài mới chứa tất cả các từ.' })), chips(alertSettings.keywords, (keyword) => store.saveKeywords(alertSettings.keywords.filter((item) => item !== keyword)), 'Chưa có từ khoá'), addField('Thêm từ khoá, vd: sony a7', 'Thêm', (value) => store.saveKeywords([...alertSettings.keywords, value]))),
             dealsBlock(ctx),
           ]
@@ -181,8 +186,8 @@
         group(
           'Dữ liệu',
           [
-            row('Sao lưu', h('button', { type: 'button', class: 'btn', onClick: async () => { download(await store.exportBackupJson(), `dau-gia-sao-luu-${new Date().toISOString().slice(0, 10)}.json`); sheets.toast('Đã tạo file sao lưu'); } }, 'Tải file…'), 'Danh sách bài, lịch sử giá, bài theo dõi, người bán đã ẩn và cài đặt.'),
-            row('Sao lưu tự động', h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openBackups() }, 'Mở thư mục'), app.lastBackupAt ? `Mỗi ngày một bản, giữ 7 bản. Gần nhất: ${root.AppFormat.formatAgo(Date.now() - app.lastBackupAt)}.` : 'Mỗi ngày một bản, giữ 7 bản. Chưa có bản nào.'),
+            row('Sao lưu', h('button', { type: 'button', class: 'btn', onClick: async () => { if (await download(await store.exportBackupJson(), `dau-gia-sao-luu-${new Date().toISOString().slice(0, 10)}.json`)) sheets.toast('Đã tạo file sao lưu'); } }, 'Tải file…'), 'Danh sách bài, lịch sử giá, bài theo dõi, người bán đã ẩn và cài đặt.'),
+            ...(store.can('backupFolder') ? [row('Sao lưu tự động', h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openBackups() }, 'Mở thư mục'), app.lastBackupAt ? `Mỗi ngày một bản, giữ 7 bản. Gần nhất: ${root.AppFormat.formatAgo(Date.now() - app.lastBackupAt)}.` : 'Mỗi ngày một bản, giữ 7 bản. Chưa có bản nào.')] : []),
             row('Khôi phục', h('button', { type: 'button', class: 'btn', onClick: () => fileInput.click() }, 'Chọn file…'), 'Dùng được cho file sao lưu của extension.'),
             row('Xoá dữ liệu quét', h('button', { type: 'button', class: 'btn danger-text', onClick: async () => { const ok = await sheets.confirmSheet({ title: 'Xoá dữ liệu quét?', message: 'Xoá danh sách bài, mẫu nội dung và danh sách bài đã xong. Lịch sử giá, bài theo dõi và người bán đã ẩn được giữ lại.', confirmLabel: 'Xoá', danger: true }); if (ok) { await store.clearScanData(); sheets.toast('Đã xoá dữ liệu quét'); } } }, 'Xoá…')),
           ],

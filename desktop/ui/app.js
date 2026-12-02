@@ -254,6 +254,33 @@
     true
   );
 
+  // Phím Back của Android: đóng lớp trên cùng (hộp thoại, ngăn kéo, popover, chi tiết, trang con); true nếu đã xử lý.
+  root.AppBack = () => {
+    const sheet = document.getElementById('sheet');
+    if (sheet.open) {
+      sheet.close();
+      return true;
+    }
+    if (root.AppMobile && root.AppMobile.isDrawerOpen()) {
+      root.AppMobile.closeDrawer();
+      return true;
+    }
+    const popover = document.querySelector('.popover:popover-open');
+    if (popover) {
+      popover.hidePopover();
+      return true;
+    }
+    if (ui.selectedKey) {
+      select(null);
+      return true;
+    }
+    if (ui.page !== 'list') {
+      go({ page: 'list' });
+      return true;
+    }
+    return false;
+  };
+
   store.subscribe(() => render());
   setInterval(() => render(), TICK_MS);
   store.load().catch((error) => {
