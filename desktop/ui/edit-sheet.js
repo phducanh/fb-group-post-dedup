@@ -29,6 +29,7 @@
     const deadline = h('input', { type: 'datetime-local', value: toLocalInput(manual.deadlineAt) });
     const price = h('input', { type: 'text', autocomplete: 'off', placeholder: highestPrice(record) && !manual.price ? `Quét được: ${formatMoney(highestPrice(record))}` : 'vd: 250k, 1tr2', value: moneyValue(manual.price) });
     const start = h('input', { type: 'text', autocomplete: 'off', placeholder: 'vd: 0, 100k', value: moneyValue(manual.startPrice) });
+    const step = h('input', { type: 'text', autocomplete: 'off', placeholder: record.stepPrice && !manual.stepPrice ? `Quét được: ${formatMoney(record.stepPrice)}` : 'vd: 20k, 50k', value: moneyValue(manual.stepPrice) });
     const buyNow = h('input', { type: 'text', autocomplete: 'off', placeholder: 'vd: 2tr', value: moneyValue(manual.buyNowPrice) });
     const product = h('input', { type: 'text', autocomplete: 'off', placeholder: record.product || '', value: manual.product || '' });
     const link = h('input', { type: 'url', placeholder: 'https://www.facebook.com/groups/…/posts/…' });
@@ -50,6 +51,8 @@
       if (priceValue) next.price = priceValue;
       const startValue = readMoney(start, 'giá khởi điểm');
       if (startValue !== null) next.startPrice = startValue;
+      const stepValue = readMoney(step, 'bước giá');
+      if (stepValue) next.stepPrice = stepValue;
       const buyValue = readMoney(buyNow, 'giá mua ngay');
       if (buyValue) next.buyNowPrice = buyValue;
       if (product.value.trim()) next.product = product.value.trim();
@@ -88,6 +91,7 @@
       field('Hạn kết thúc', deadline),
       field('Giá cao nhất hiện tại', price),
       field('Giá khởi điểm', start),
+      field('Bước giá', step),
       field('Giá mua ngay', buyNow),
       field('Sản phẩm', product),
       record.postId ? null : field('Link bài', link, 'Dán link để chuyển sang bài thật'),

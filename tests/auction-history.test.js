@@ -69,3 +69,29 @@ test('findSimilar excludes the record itself, unrelated items and too-vague sing
   assert.equal(history.findSimilar(store, { key: '9', product: 'Sony' }), null);
   assert.equal(history.findSimilar(store, { key: '9', product: '' }), null);
 });
+
+test('appendPricePoints records a point only when the price changes and keeps the log bounded', () => {
+  const live = (price) => ({ key: 'a', highestBid: price, deadlineAt: NOW + DAY });
+  const first = history.appendPricePoints({}, [live(100000)], NOW);
+  assert.deepEqual(first, { a: [[NOW, 100000]] });
+
+  const same = history.appendPricePoints(first, [live(100000)], NOW + 1000);
+  assert.deepEqual(same, first);
+
+  const higher = history.appendPricePoints(first, [live(150000)], NOW + 5000);
+  assert.deepEqual(higher.a, [[NOW, 100000], [NOW + 5000, 150000]]);
+  assert.deepEqual(first, { a: [[NOW, 100000]] });
+
+  let log = {};
+  for (let index = 1; index <= 120; index += 1) log = history.appendPricePoints(log, [live(index * 1000)], NOW + index);
+  assert.equal(log.a.length, 80);
+  assert.equal(log.a[0][1], 41000);
+  assert.equal(log.a[79][1], 120000);
+});
+
+test('appendPricePoints skips posts without a price and drops logs of posts that left the list', () => {
+  const log = { gone: [[NOW, 5]], a: [[NOW, 100000]] };
+  const next = history.appendPricePoints(log, [{ key: 'a', highestBid: 100000 }, { key: 'b' }], NOW + 1);
+
+  assert.deepEqual(Object.keys(next), ['a']);
+});

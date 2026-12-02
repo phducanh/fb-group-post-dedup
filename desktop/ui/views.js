@@ -16,6 +16,7 @@
     { id: 'running', label: 'Đang diễn ra' },
     { id: 'soon', label: 'Sắp kết thúc' },
     { id: 'watched', label: 'Đang theo dõi' },
+    { id: 'mine', label: 'Tôi đang đấu' },
     { id: 'unknown', label: 'Chưa rõ hạn' },
     { id: 'ended', label: 'Đã kết thúc' },
     { id: 'all', label: 'Tất cả' },
@@ -41,7 +42,7 @@
   const RUNNING_KINDS = ['live', 'soon', 'critical', 'grace'];
   const SOON_KINDS = ['soon', 'critical', 'grace'];
 
-  function inView(record, view, now, watch) {
+  function inView(record, view, now, watch, myBids = {}) {
     const { kind } = statusOf(record, now);
     switch (view) {
       case 'running':
@@ -50,6 +51,8 @@
         return SOON_KINDS.includes(kind);
       case 'watched':
         return Boolean(watch && watch[record.key]);
+      case 'mine':
+        return Boolean(myBids[record.key]);
       case 'unknown':
         return kind === 'unknown';
       case 'ended':
@@ -67,7 +70,7 @@
 
   function viewCounts(records, ctx) {
     const pool = eligible(records, ctx);
-    return Object.fromEntries(VIEWS.map((view) => [view.id, pool.filter((record) => inView(record, view.id, ctx.now, ctx.watch)).length]));
+    return Object.fromEntries(VIEWS.map((view) => [view.id, pool.filter((record) => inView(record, view.id, ctx.now, ctx.watch, ctx.myBids)).length]));
   }
 
   function priceOf(record) {
@@ -85,7 +88,7 @@
    * (không sửa mảng đầu vào).
    */
   function selectRecords(records, ctx, options) {
-    const inScope = eligible(records, ctx).filter((record) => inView(record, options.view, ctx.now, ctx.watch));
+    const inScope = eligible(records, ctx).filter((record) => inView(record, options.view, ctx.now, ctx.watch, ctx.myBids));
     const filtered = filter.filterRecords(inScope, {
       query: options.query,
       group: options.group,
@@ -96,14 +99,33 @@
   }
 
   function groupCounts(records, ctx) {
-    const pool = eligible(records, ctx).filter((record) => inView(record, 'running', ctx.now, ctx.watch));
+    const pool = eligible(records, ctx).filter((record) => inView(record, 'running', ctx.now, ctx.watch, ctx.myBids));
     return filter.groupOptions(eligible(records, ctx)).map((group) => ({
       ...group,
       count: pool.filter((record) => record.groupKey === group.key).length,
     }));
   }
 
-  const api = { VIEWS, SORTS, statusOf, inView, viewCounts, selectRecords, groupCounts, priceOf };
+  /**
+   * Tình trạng bài mình đang đấu: 'leading' (chưa ai trả cao hơn mức mình trả), 'outbid' (bị vượt giá),
+   * 'over-limit' (giá đã vượt cả giới hạn tối đa của mình); null nếu mình không đấu bài này.
+   */
+  function myBidStatus(record, bid) {
+    if (!bid) return null;
+    const price = highestPrice(record) || 0;
+    if (bid.limit > 0 && price > bid.limit) return 'over-limit';
+    return price > bid.amount ? 'outbid' : 'leading';
+  }
+
+  /** Nhật ký giá [[thời điểm, giá], ...] -> điểm đã sắp theo thời gian + min/max để vẽ biểu đồ; null nếu chưa đủ 2 điểm. */
+  function pricePoints(log) {
+    if (!Array.isArray(log) || log.length < 2) return null;
+    const points = [...log].sort((a, b) => a[0] - b[0]);
+    const prices = points.map((point) => point[1]);
+    return { points, min: Math.min(...prices), max: Math.max(...prices), count: points.length };
+  }
+
+  const api = { VIEWS, SORTS, statusOf, inView, viewCounts, selectRecords, groupCounts, priceOf, myBidStatus, pricePoints };
 
   if (isNode) module.exports = api;
   else root.AppViews = api;

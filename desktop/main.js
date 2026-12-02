@@ -13,8 +13,13 @@ const { createChrome } = require('./lib/chrome-shim.js');
 const { startBackground } = require('./lib/background-host.js');
 const { createHost } = require('./lib/host-electron.js');
 const { createTray } = require('./lib/tray.js');
+const { createBackups } = require('./lib/backups.js');
+const { createCommentPoster } = require('./lib/comment-poster.js');
+const { sessionProblem, MESSAGES } = require('./lib/facebook-session.js');
+const { trayInfo, deriveRecords } = require('./lib/tray-info.js');
 
-const { app, BrowserWindow, ipcMain, shell, webContents } = electron;
+const { app, BrowserWindow, ipcMain, Menu, shell, webContents } = electron;
+const MAX_MENU_ITEMS = 16;
 const IS_SMOKE = process.env.DEDUP_SMOKE === '1';
 const IS_SHOTS = Boolean(process.env.DEDUP_SHOTS_DIR);
 const PREFS_KEY = 'desktopPrefs';
@@ -23,6 +28,14 @@ const SETTABLE_PREFS = ['openAtLogin', 'showSweepWindow'];
 const DASHBOARD_SIZE = { width: 1180, height: 780, minWidth: 900, minHeight: 540 };
 const LOGIN_SIZE = { width: 520, height: 780 };
 const LOGIN_URL = 'https://www.facebook.com/login';
+const SESSION_KEY = 'desktopSession';
+const SESSION_NOTIFY_GAP_MS = 6 * 60 * 60 * 1000;
+const BACKUP_CHECK_MS = 60 * 60 * 1000;
+const BACKUP_FIRST_DELAY_MS = 5000;
+const TRAY_REFRESH_MS = 30 * 1000;
+const TRAY_KEYS = ['auctions', 'auctionWatch', 'auctionMyBids'];
+const NOTIFICATION_SETTINGS_URL = 'x-apple.systempreferences:com.apple.Notifications-Settings.extension';
+const ICON_PNG = path.join(__dirname, 'assets', 'icon.png');
 
 // Cửa sổ quét ẩn vẫn phải chạy timer và vẽ như bình thường.
 ['disable-renderer-backgrounding', 'disable-backgrounding-occluded-windows', 'disable-background-timer-throttling'].forEach(
@@ -39,6 +52,10 @@ let dashboard = null;
 let loginWindow = null;
 let isQuitting = false;
 let hostApi = null;
+let backups = null;
+let commentPoster = null;
+let tray = null;
+let trayTimer = null;
 
 function getPrefs() {
   const stored = storage.area('local').get(PREFS_KEY)[PREFS_KEY] || {};
@@ -77,6 +94,8 @@ async function getAppState() {
   return {
     loggedIn: IS_SHOTS ? true : await isLoggedIn(),
     accent: systemAccent(),
+    lastBackupAt: backups ? backups.latestAt() : null,
+    backupDir: backups ? backups.dir : '',
     openAtLogin: app.getLoginItemSettings().openAtLogin,
     showSweepWindow: getPrefs().showSweepWindow,
     dataFile: path.join(app.getPath('userData'), DATA_FILE_NAME),
@@ -157,6 +176,48 @@ function openLogin() {
   loginWindow.loadURL(LOGIN_URL).catch((error) => log(`Không mở được trang đăng nhập: ${error.message}`));
 }
 
+async function hasLoginCookie() {
+  return (await hostApi.facebookSession().cookies.get({ name: 'c_user', url: 'https://www.facebook.com' })).length > 0;
+}
+
+// Cửa sổ quét chỉ kiểm tra phiên với trang Facebook (trang thử cục bộ bỏ qua).
+async function checkSession(url) {
+  if (!hostApi.isFacebookUrl(url)) return null;
+  return sessionProblem({ url, hasLoginCookie: await hasLoginCookie() });
+}
+
+// Phiên hết hạn / bị checkpoint: ghi lại để giao diện hiện cảnh báo, dừng quét, và báo (không quá 1 lần mỗi 6 giờ).
+async function handleSessionProblem(kind) {
+  const previous = storage.area('local').get(SESSION_KEY)[SESSION_KEY];
+  const shouldNotify = !previous || previous.status !== kind || Date.now() - (previous.notifiedAt || 0) > SESSION_NOTIFY_GAP_MS;
+  storage.area('local').set({ [SESSION_KEY]: { status: kind, at: Date.now(), notifiedAt: shouldNotify ? Date.now() : previous.notifiedAt } });
+  await dispatch.message({ type: 'stopAuctionSweep' }, {});
+  if (shouldNotify) hostApi.showNotification({ title: MESSAGES[kind].title, body: MESSAGES[kind].body, onClick: showDashboard });
+}
+
+function handleSessionOk() {
+  if (storage.area('local').get(SESSION_KEY)[SESSION_KEY]) storage.area('local').remove(SESSION_KEY);
+}
+
+// Đếm ngược phiên sắp hết trên menu bar và badge Dock.
+function refreshTray() {
+  if (!tray) return;
+  const local = storage.area('local').get(['auctions', 'auctionWatch', 'auctionMyBids']);
+  const info = trayInfo({ records: deriveRecords(local.auctions), watch: local.auctionWatch, myBids: local.auctionMyBids, now: Date.now() });
+  tray.setTitle(info.title);
+  tray.setToolTip(info.tooltip);
+  if (app.dock) app.dock.setBadge(info.badge);
+}
+
+function scheduleTrayRefresh() {
+  if (trayTimer === null) {
+    trayTimer = setTimeout(() => {
+      trayTimer = null;
+      refreshTray();
+    }, 500);
+  }
+}
+
 function registerIpc() {
   ipcMain.handle('chrome:storage', (_event, areaName, operation, argument) => {
     if (!['local', 'sync'].includes(areaName) || !['get', 'set', 'remove'].includes(operation)) {
@@ -169,15 +230,39 @@ function registerIpc() {
   ipcMain.handle('app:get-state', getAppState);
   ipcMain.handle('app:open-login', openLogin);
   ipcMain.handle('app:set-pref', (_event, name, value) => setPref(name, value));
+  // Menu chuột phải native: items = [{ id, label, enabled? } | { separator: true }]; trả về id được chọn hoặc null.
+  ipcMain.handle('app:context-menu', (event, items) => {
+    if (!Array.isArray(items) || items.length > MAX_MENU_ITEMS) throw new Error('Menu không hợp lệ');
+    return new Promise((resolve) => {
+      const template = items.map((item) =>
+        item && item.separator
+          ? { type: 'separator' }
+          : { label: String(item.label), enabled: item.enabled !== false, click: () => resolve(String(item.id)) }
+      );
+      Menu.buildFromTemplate(template).popup({ window: BrowserWindow.fromWebContents(event.sender), callback: () => resolve(null) });
+    });
+  });
+  // Bình luận nhanh vào bài (UI đã hỏi xác nhận): xếp hàng, kiểm tra bình luận đã lên rồi mới báo thành công.
+  ipcMain.handle('app:post-comment', (_event, request) => commentPoster.post({ url: request && request.url, text: request && request.text }));
+  ipcMain.handle('app:backup-before-restore', () => backups.writeSafety());
+  ipcMain.handle('app:open-backups', () => {
+    fs.mkdirSync(backups.dir, { recursive: true });
+    return shell.openPath(backups.dir);
+  });
+  ipcMain.handle('app:test-notification', () =>
+    hostApi.showNotification({ title: 'Thông báo thử', body: 'Nếu bạn thấy thông báo này thì macOS đã cho phép app gửi thông báo.', onClick: showDashboard })
+  );
+  ipcMain.handle('app:open-notification-settings', () => shell.openExternal(NOTIFICATION_SETTINGS_URL));
 }
 
-function boot() {
+async function boot() {
   const dataFile = path.join(app.getPath('userData'), DATA_FILE_NAME);
   storage = createStorage({
     file: dataFile,
     onChanged: (changes, areaName) => {
       if (dispatch) dispatch.storageChanged(changes, areaName);
       if (areaName !== 'session') broadcast('chrome:storage-changed', changes, areaName);
+      if (areaName === 'local' && TRAY_KEYS.some((key) => changes[key])) scheduleTrayRefresh();
     },
   });
   hostApi = createHost({
@@ -186,8 +271,12 @@ function boot() {
     getPrefs,
     getDispatch: () => dispatch,
     showDashboard,
+    checkSession,
+    onSessionProblem: handleSessionProblem,
+    onSessionOk: handleSessionOk,
     log,
     allowLocalPages: IS_SMOKE,
+    openExternal: IS_SMOKE || IS_SHOTS ? () => {} : undefined,
   });
   const shim = createChrome({ storage, alarms: createAlarms(), host: hostApi.host });
   dispatch = shim.dispatch;
@@ -196,8 +285,17 @@ function boot() {
 
   electron.systemPreferences.on('accent-color-changed', () => broadcast('app:state-changed'));
   hostApi.facebookSession().cookies.on('changed', (_event, cookie) => {
-    if (cookie.name === 'c_user') broadcast('app:state-changed');
+    if (cookie.name !== 'c_user') return;
+    // Đăng nhập lại thành công thì bỏ cảnh báo phiên.
+    if (!cookie.removed) handleSessionOk();
+    broadcast('app:state-changed');
   });
+
+  // App mặc định quét ở tốc độ "bình thường" (nghỉ ngẫu nhiên giữa các bước) để không dồn dập tài khoản.
+  if (storage.area('sync').get('auctionPace').auctionPace === undefined) storage.area('sync').set({ auctionPace: 'normal' });
+
+  backups = createBackups({ dir: path.join(app.getPath('userData'), 'backups'), storage });
+  commentPoster = createCommentPoster({ openCommentPage: hostApi.openCommentPage, checkSession, log });
 
   if (IS_SHOTS) {
     require('./lib/shots.js')
@@ -210,18 +308,7 @@ function boot() {
     return;
   }
 
-  if (IS_SMOKE) {
-    require('./lib/smoke.js')
-      .run({ storage, host: hostApi.host, createDashboard, log })
-      .then((code) => app.exit(code))
-      .catch((error) => {
-        log(error.stack || error.message);
-        app.exit(1);
-      });
-    return;
-  }
-
-  createTray({
+  tray = createTray({
     electron,
     extRoot,
     actions: {
@@ -232,6 +319,27 @@ function boot() {
       quit: () => app.quit(),
     },
   });
+
+  if (IS_SMOKE) {
+    // Smoke test chạy cả menu bar, sao lưu và xử lý phiên hết hạn (thông báo thật được thay bằng bản giả).
+    // Facebook giả + cookie đăng nhập giả: kiểm tra luồng chặn / bình luận mà không chạm Facebook thật.
+    const mockFacebook = require('./lib/mock-facebook.js').installMockFacebook(hostApi.facebookSession());
+    await hostApi.facebookSession().cookies.set({ url: 'https://www.facebook.com', name: 'c_user', value: '100000000000001' });
+    require('./lib/smoke.js')
+      .run({ storage, host: hostApi.host, createDashboard, log, tray, refreshTray, backups, hostApi, handleSessionProblem, handleSessionOk, dispatch, commentPoster, mockFacebook })
+      .then((code) => app.exit(code))
+      .catch((error) => {
+        log(error.stack || error.message);
+        app.exit(1);
+      });
+    return;
+  }
+
+  setTimeout(() => backups.runDaily(), BACKUP_FIRST_DELAY_MS);
+  setInterval(() => backups.runDaily(), BACKUP_CHECK_MS);
+  setInterval(refreshTray, TRAY_REFRESH_MS);
+  refreshTray();
+  if (app.dock && fs.existsSync(ICON_PNG)) app.dock.setIcon(ICON_PNG);
   // Mở cùng macOS thì chỉ chạy nền, không bật cửa sổ.
   if (!app.getLoginItemSettings().wasOpenedAtLogin) showDashboard();
 }

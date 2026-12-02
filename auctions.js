@@ -14,6 +14,7 @@
     scrapedFacts,
     productName,
     reparseFromSample,
+    repairGroupNames,
     applyManual,
     parseAmount,
     postIdFromLink,
@@ -534,7 +535,7 @@
       Object.keys(byKey).forEach((key) => {
         byKey[key] = applyManual(reparseFromSample(byKey[key], saved[key]));
       });
-      records = Object.values(byKey);
+      records = repairGroupNames(Object.values(byKey));
       samples = Object.values(saved).sort((a, b) => b.capturedAt - a.capturedAt);
       recordsByKey = byKey;
       renderedSamplesSignature = null;

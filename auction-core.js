@@ -57,6 +57,8 @@
   const TEXT_KEY_LENGTH = 80;
   const FNV_OFFSET_BASIS = 0x811c9dc5;
   const FNV_PRIME = 0x01000193;
+  // Ảnh có cạnh ngắn dưới mức này (px) là avatar hoặc biểu tượng, không phải ảnh món đồ.
+  const IMAGE_MIN_SIDE = 120;
 
   const AUCTION_PATTERN =
     /\b(dau gia|auction|auc|buoc gia|buoc nhay|buoc|gia khoi (diem|dau)|khoi diem|gkd|bid|dg|phien|start|step|chot phien|ket thuc phien)\b/;
@@ -67,6 +69,11 @@
   ];
   const START_PRICE_PATTERN =
     /(gia khoi diem|khoi diem|gia khoi dau|gkd|gia start|starting bid|starting price|start price|start|gia mo|mo gia|gia goc)\s*[:\-=]?\s*/g;
+  // Bước giá: cách viết rõ ràng trước ("bước giá", "bước nhảy", "step"...); "bước 200k" ngắn gọn chỉ nhận khi
+  // theo sau là số tiền có đơn vị, để "Bước 1: chuẩn bị tiền" không bị đọc thành bước giá.
+  const STEP_PRICE_PATTERN =
+    /(buoc gia|buoc nhay|nhay gia|\bnhay|\bstep|min bid|moi lan tang(?: toi thieu| them)?|tang toi thieu|tang them|\bbg)\s*[:\-=+]?\s*/g;
+  const SHORT_STEP_PATTERN = /\bbuoc\s*[:\-=+]?\s*(?=\d[\d.,]*\s*(?:k|tr|trieu|nghin|ngan|d|vnd)\b|\d{4,})/g;
   const CURRENT_PRICE_PATTERN =
     /(gia hien tai|hien tai|gia cao nhat|cao nhat|top bid|current bid|current price|current|dang o muc|gia dang)\s*[:\-=]?\s*/g;
   const BUY_NOW_PATTERN = /(gia mua ngay|mua ngay|gia mua dut|mua dut|gia dut|\bdut\b|\bbin\b|buy now)\s*[:\-=]?\s*/g;
@@ -252,6 +259,10 @@
       if (amount || (allowZero && amount === 0)) return amount;
     }
     return null;
+  }
+
+  function stepPriceOf(normalized) {
+    return priceAfter(normalized, STEP_PRICE_PATTERN) || priceAfter(normalized, SHORT_STEP_PATTERN);
   }
 
   function parseTime(segment) {
@@ -544,6 +555,21 @@
     return name.charAt(0).toUpperCase() + name.slice(1);
   }
 
+  // Ảnh đại diện của bài: ảnh https lớn nhất trong bài, bỏ avatar, emoji và biểu tượng nhỏ.
+  // candidates: [{ src, width, height }] đo theo kích thước hiển thị.
+  function pickPostImage(candidates) {
+    let best = null;
+    let bestArea = 0;
+    (candidates || []).forEach(({ src, width, height }) => {
+      const area = (width || 0) * (height || 0);
+      const isUsable = /^https:\/\//.test(src || '') && !/emoji\.php|\/rsrc\.php/.test(src);
+      if (!isUsable || Math.min(width || 0, height || 0) < IMAGE_MIN_SIDE || area <= bestArea) return;
+      best = src;
+      bestArea = area;
+    });
+    return best || '';
+  }
+
   // Khoá tạm cho bài chưa lấy được id (link thời gian của Facebook vẫn là "#").
   function textKey(text) {
     const head = normalize(text)
@@ -576,6 +602,7 @@
       condition: conditionOf(text),
       deadline: parseDeadline(text, reference),
       startPrice: priceAfter(normalized, START_PRICE_PATTERN, { allowZero: true }),
+      stepPrice: stepPriceOf(normalized),
       currentPrice: priceAfter(normalized, CURRENT_PRICE_PATTERN),
       buyNowPrice: priceAfter(normalized, BUY_NOW_PATTERN),
       soldOut: POST_SOLD_PATTERN.test(normalized),
@@ -682,6 +709,7 @@
     conditionsOf,
     highestPrice,
     textKey,
+    pickPostImage,
     compareNewest,
     parsePostTime,
   };

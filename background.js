@@ -125,4 +125,5 @@ chrome.alarms.onAlarm.addListener((alarm) =>
 );
 chrome.storage.onChanged.addListener((changes, area) => AuctionMonitor.onStorageChanged(changes, area));
 chrome.notifications.onClicked.addListener((id) => AuctionMonitor.onNotificationClicked(id));
+AuctionSweep.recoverInterrupted().catch(() => {});
 AuctionMonitor.ensureAlarm();

@@ -3,7 +3,7 @@
 // Điều phối giao diện: trạng thái hiển thị (trang, màn hình, tìm kiếm, bài đang chọn), vẽ lại khi dữ
 // liệu đổi hoặc mỗi 30 giây (đếm ngược), và phím tắt.
 (function (root) {
-  const { h } = root.AppDom;
+  const { h, enter } = root.AppDom;
   const { AppViews: views, AppStore: store, AppSheets: sheets } = root;
 
   const TICK_MS = 30 * 1000;
@@ -31,6 +31,10 @@
   let frame = null;
   let lastItems = [];
   let appliedAccent = '';
+  let renderDeferred = false;
+  // Có điều hướng của người dùng (đổi màn hình / trang) đang chờ chạy hiệu ứng xuất hiện.
+  let navPending = true;
+  let lastSelectedKey = null;
 
   // Màu nhấn theo hệ thống; chữ trên nền nhấn đổi trắng/đen theo độ sáng để luôn đọc được.
   function applyAccent(accent) {
@@ -67,7 +71,7 @@
 
   function ctxFor(now) {
     const { state } = store;
-    const scope = { now, settings: state.scanSettings, watch: state.watch, hiddenAuthors: state.hiddenAuthors };
+    const scope = { now, settings: state.scanSettings, watch: state.watch, myBids: state.myBids, hiddenAuthors: state.hiddenAuthors };
     const items = ui.page === 'list' ? views.selectRecords(state.records, scope, ui) : [];
     // Bài đang chọn bị lọc khỏi danh sách (đổi màn hình, tìm kiếm) thì bỏ chọn.
     if (ui.selectedKey && !items.some((record) => record.key === ui.selectedKey)) ui.selectedKey = null;
@@ -83,9 +87,13 @@
       go,
       patch,
       select,
+      animate: navPending,
       toggleScan,
       scanWatched: () => store.startSweep({ force: true, watchedOnly: true }),
       edit: (record) => root.AppEditSheet.open(record, { store, sheets }),
+      bid: (record) => root.AppBidSheet.open(record, { store, sheets }),
+      quickBid: (record, amount) => root.AppSocial.quickBid(record, amount, { store }),
+      blockBidder: (record) => root.AppSocial.blockBidder(record),
       hideSeller: async (name) => {
         const ok = await sheets.confirmSheet({ title: `Ẩn ${name}?`, message: 'Mọi bài của người bán này sẽ không hiện nữa. Bỏ ẩn được ở Cài đặt.', confirmLabel: 'Ẩn' });
         if (ok) {
@@ -98,7 +106,7 @@
 
   function toggleScan() {
     if (store.state.sweep.running) store.stopSweep();
-    else if (!store.state.app.loggedIn) go({ page: 'settings' });
+    else if (!store.state.app.loggedIn || store.state.session) root.desktopApp.openLogin();
     else store.startSweep({ force: true });
   }
 
@@ -116,6 +124,7 @@
       frame = { page: ctx.ui.page, banner, body };
     }
     contentEl.replaceChildren(toolbar, banner, body);
+    toolbar.classList.toggle('page-toolbar', ctx.ui.page !== 'list');
   }
 
   function renderBanner(container) {
@@ -131,31 +140,43 @@
 
   function render({ force = false } = {}) {
     if (!store.state.ready) return;
-    if (!force && isTypingInBody()) return;
+    if (!force && isTypingInBody()) {
+      renderDeferred = true;
+      return;
+    }
+    renderDeferred = false;
     const now = Date.now();
     applyAccent(store.state.app.accent);
     const ctx = ctxFor(now);
     root.AppSidebar.render(sidebarEl, ctx);
-    if (!frame || frame.page !== ui.page) mountFrame(ctx);
+    const remounted = !frame || frame.page !== ui.page;
+    if (remounted) mountFrame(ctx);
     root.AppToolbar.update({ ...ctx, titleText: titleFor(ctx.scope), subtitleText: subtitleFor(ctx.items, ctx.scope) });
     renderBanner(frame.banner);
 
     if (ui.page === 'list') {
       root.AppList.update(frame.listPane, ctx);
-      root.AppDetail.render(frame.detailPane, ctx);
-      frame.detailPane.hidden = !ctx.selected;
+      // Ngăn chi tiết trượt ra/vào bằng CSS; lúc đóng giữ nội dung cũ để không nháy trống khi đang thu lại.
+      if (ctx.selected) {
+        root.AppDetail.render(frame.detailPane, ctx);
+        if (ctx.selected.key !== lastSelectedKey) enter(frame.detailPane.querySelector('.detail-scroll'), { x: 12, y: 0, duration: 260 });
+      }
       frame.body.classList.toggle('has-detail', Boolean(ctx.selected));
     } else if (ui.page === 'history') {
       root.AppHistory.render(frame.body, ctx);
     } else {
       root.AppSettings.render(frame.body, ctx);
     }
+    if (remounted) enter(frame.body, { y: 8, duration: 260 });
+    lastSelectedKey = ctx.selected ? ctx.selected.key : null;
+    navPending = false;
     lastItems = ctx.items;
   }
 
   function go(target) {
     Object.assign(ui, { page: 'list' }, target);
     ui.selectedKey = null;
+    navPending = true;
     persistUi();
     render({ force: true });
   }
@@ -205,7 +226,7 @@
     } else if (meta && event.key === ',') {
       event.preventDefault();
       go({ page: 'settings' });
-    } else if (meta && /^[1-6]$/.test(event.key)) {
+    } else if (meta && /^[1-7]$/.test(event.key)) {
       event.preventDefault();
       go({ page: 'list', view: views.VIEWS[Number(event.key) - 1].id, group: '' });
     } else if (event.key === 'Escape') {
@@ -218,7 +239,20 @@
   });
 
   // Rời ô nhập thì vẽ lại phần đã bị hoãn.
-  document.addEventListener('focusout', () => setTimeout(() => render(), 0));
+  // Rời ô nhập thì vẽ lại phần đã bị hoãn (chỉ khi có), tránh vẽ lại mỗi lần focus đổi.
+  document.addEventListener('focusout', () => {
+    if (renderDeferred) setTimeout(() => render(), 0);
+  });
+
+  // Đường kẻ dưới thanh công cụ chỉ hiện khi nội dung đã cuộn xuống dưới nó (như Mail, Notes).
+  contentEl.addEventListener(
+    'scroll',
+    (event) => {
+      const toolbar = contentEl.querySelector('.toolbar');
+      if (toolbar && event.target.classList && event.target.classList.contains('list-scroll')) toolbar.classList.toggle('is-scrolled', event.target.scrollTop > 0);
+    },
+    true
+  );
 
   store.subscribe(() => render());
   setInterval(() => render(), TICK_MS);

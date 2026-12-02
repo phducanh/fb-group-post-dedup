@@ -3,7 +3,7 @@
 // Trang "Cài đặt" dạng nhóm bo góc như Cài đặt hệ thống macOS: tài khoản, quét, thông báo, từ khoá,
 // nhóm theo dõi, người bán đã ẩn, dữ liệu.
 (function (root) {
-  const { h, icon } = root.AppDom;
+  const { h, icon, swapIfChanged } = root.AppDom;
   const { parseBackup } = root.AuctionBackup;
   const MAX_AGE_RANGE = { min: 1, max: 60 };
 
@@ -39,6 +39,18 @@
     };
     input.addEventListener('keydown', (event) => event.key === 'Enter' && submit());
     return h('div', { class: 'add-field' }, input, h('button', { type: 'button', class: 'btn', onClick: submit }, buttonLabel));
+  }
+
+  // Giờ yên lặng: trong khoảng này app không tự quét nền (nhắc giờ và thông báo vẫn hoạt động).
+  function quietRow(ctx) {
+    const quiet = ctx.state.alertSettings.quietHours;
+    const save = (patch) => ctx.store.saveSetting('auctionQuietHours', { ...quiet, ...patch });
+    const time = (value, key, label) => h('input', { type: 'time', value, 'aria-label': label, onChange: (event) => event.target.value && save({ [key]: event.target.value }) });
+    return row(
+      'Giờ yên lặng',
+      h('span', { class: 'inline' }, toggle(quiet.enabled, (enabled) => save({ enabled }), 'Bật giờ yên lặng'), time(quiet.from, 'from', 'Từ giờ'), h('span', { text: 'đến' }), time(quiet.to, 'to', 'Đến giờ')),
+      'Không tự quét nền trong khoảng này. Nhắc giờ và thông báo vẫn hoạt động.'
+    );
   }
 
   function groupName(state, key) {
@@ -82,6 +94,7 @@
         'div',
         { class: 'page-inner' },
         group('Tài khoản Facebook', [
+          state.session ? row(state.session.status === 'checkpoint' ? 'Facebook đang yêu cầu xác minh' : 'Phiên đăng nhập đã hết hạn', h('button', { type: 'button', class: 'btn primary', onClick: () => root.desktopApp.openLogin() }, 'Xử lý'), 'Quét đang tạm dừng. Hoàn tất trong cửa sổ Facebook, app sẽ tự quét lại.') : null,
           row(app.loggedIn ? 'Đã đăng nhập' : 'Chưa đăng nhập', h('button', { type: 'button', class: `btn ${app.loggedIn ? '' : 'primary'}`, onClick: () => root.desktopApp.openLogin() }, app.loggedIn ? 'Mở cửa sổ Facebook' : 'Đăng nhập'), 'App có phiên đăng nhập riêng, không dùng chung với Chrome và không lưu mật khẩu.'),
         ]),
         group(
@@ -90,14 +103,18 @@
             row('Chỉ quét bài đăng trong', h('span', { class: 'inline' }, age, h('span', { text: 'ngày gần nhất' }))),
             row('Bỏ qua bài đã khoá bình luận', toggle(scanSettings.skipLockedComments, (value) => store.saveSetting('auctionSkipLocked', value), 'Bỏ qua bài đã khoá bình luận')),
             row('Tự quét nền', select([['off', 'Tắt'], ['watched', 'Bài theo dõi sắp hết hạn'], ['all', 'Thêm quét đủ mỗi giờ']], alertSettings.backgroundSweep, (value) => store.saveSetting('auctionBackgroundSweep', value), 'Tự quét nền'), 'Quét bài đang theo dõi mỗi 2 phút khi còn dưới 15 phút.'),
+            row('Tốc độ quét', select([['fast', 'Nhanh'], ['normal', 'Bình thường (khuyên dùng)'], ['careful', 'Cẩn thận']], alertSettings.pace, (value) => store.saveSetting('auctionPace', value), 'Tốc độ quét'), 'Nghỉ ngẫu nhiên giữa các lần mở trang và giới hạn số lượt tự quét mỗi giờ, để không dồn dập tài khoản Facebook.'),
+            quietRow(ctx),
             row('Hiện cửa sổ quét', toggle(app.showSweepWindow, (value) => root.desktopApp.setPref('showSweepWindow', value), 'Hiện cửa sổ quét'), 'Bật để xem Facebook đang hiện gì khi quét không ra bài.'),
             row('Mở app khi đăng nhập macOS', toggle(app.openAtLogin, (value) => root.desktopApp.setPref('openAtLogin', value), 'Mở app khi đăng nhập macOS')),
-          ]
+          ],
+          'Đừng chạy extension Chrome và app cùng lúc trên một tài khoản: hai bên cùng quét sẽ gấp đôi số lần mở trang.'
         ),
         group(
           'Thông báo',
           [
             row('Nhắc trước giờ kết thúc', select([['watched', 'Bài đang theo dõi'], ['all', 'Mọi bài còn hạn'], ['off', 'Tắt']], alertSettings.reminders, (value) => store.saveSetting('auctionReminders', value), 'Nhắc trước giờ kết thúc'), 'Nhắc khi còn 30, 10 và 2 phút.'),
+            row('Kiểm tra thông báo', h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.testNotification() }, 'Gửi thử'), h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openNotificationSettings() }, 'Cài đặt macOS…')), 'Không thấy thông báo thử thì bật quyền cho app trong Cài đặt hệ thống > Thông báo.'),
             h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Từ khoá theo dõi' }), h('small', { class: 'hint', text: 'Báo khi có bài mới chứa tất cả các từ.' })), chips(alertSettings.keywords, (keyword) => store.saveKeywords(alertSettings.keywords.filter((item) => item !== keyword)), 'Chưa có từ khoá'), addField('Thêm từ khoá, vd: sony a7', 'Thêm', (value) => store.saveKeywords([...alertSettings.keywords, value]))),
           ]
         ),
@@ -110,6 +127,7 @@
           'Dữ liệu',
           [
             row('Sao lưu', h('button', { type: 'button', class: 'btn', onClick: async () => { download(await store.exportBackupJson(), `dau-gia-sao-luu-${new Date().toISOString().slice(0, 10)}.json`); sheets.toast('Đã tạo file sao lưu'); } }, 'Tải file…'), 'Danh sách bài, lịch sử giá, bài theo dõi, người bán đã ẩn và cài đặt.'),
+            row('Sao lưu tự động', h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openBackups() }, 'Mở thư mục'), app.lastBackupAt ? `Mỗi ngày một bản, giữ 7 bản. Gần nhất: ${root.AppFormat.formatAgo(Date.now() - app.lastBackupAt)}.` : 'Mỗi ngày một bản, giữ 7 bản. Chưa có bản nào.'),
             row('Khôi phục', h('button', { type: 'button', class: 'btn', onClick: () => fileInput.click() }, 'Chọn file…'), 'Dùng được cho file sao lưu của extension.'),
             row('Xoá dữ liệu quét', h('button', { type: 'button', class: 'btn danger-text', onClick: async () => { const ok = await sheets.confirmSheet({ title: 'Xoá dữ liệu quét?', message: 'Xoá danh sách bài, mẫu nội dung và danh sách bài đã xong. Lịch sử giá, bài theo dõi và người bán đã ẩn được giữ lại.', confirmLabel: 'Xoá', danger: true }); if (ok) { await store.clearScanData(); sheets.toast('Đã xoá dữ liệu quét'); } } }, 'Xoá…')),
           ],
@@ -118,7 +136,9 @@
         fileInput
       )
     );
-    container.replaceChildren(page);
+    const scroller = container.querySelector('.page-scroll');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
+    if (swapIfChanged(container, [page]) && scrollTop) container.querySelector('.page-scroll').scrollTop = scrollTop;
   }
 
   root.AppSettings = { render };

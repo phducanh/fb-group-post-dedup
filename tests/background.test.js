@@ -13,7 +13,7 @@ const PROFILE = 'https://web.facebook.com/profile.php?id=123';
 // Object tạo trong vm có prototype khác realm; so sánh qua JSON.
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-function loadBackground() {
+function loadBackground({ local = {} } = {}) {
   const state = {
     store: {},
     created: [],
@@ -29,7 +29,7 @@ function loadBackground() {
     onNotificationClicked: null,
     notifications: [],
     clearedNotifications: [],
-    local: {},
+    local: { ...local },
     sync: { auctionGroups: ['316605308060947', '426208205081'] },
     windows: [],
     removedWindows: [],
@@ -627,4 +627,89 @@ test('a finished full sweep records the group scan health and a sudden drop rais
   await tick(env);
   const warnings = env.state.notifications.filter((item) => /hỏng/.test(item.title));
   assert.equal(warnings.length, 1);
+});
+
+test('being outbid on a post I am bidding on is announced once, and the post is reminded like a watched one', async () => {
+  const env = loadBackground();
+  const key = `${GROUP_A}:1`;
+  env.state.local.auctions = { [key]: auction('1', { product: 'Sony A7', highestBid: 120000, deadlineAt: Date.now() + 5 * MINUTE }) };
+  env.state.local.auctionMyBids = { [key]: { amount: 100000 } };
+
+  await tick(env);
+  await tick(env);
+
+  const titles = env.state.notifications.map((item) => item.title);
+  assert.equal(titles.filter((title) => /vượt giá/.test(title)).length, 1);
+  assert.equal(titles.filter((title) => /Còn \d+ phút/.test(title)).length, 1);
+  assert.equal(env.state.local.auctionMyBids[key].lastAlertPrice, 120000);
+});
+
+test('the price of a post is logged only when it changes', async () => {
+  const env = loadBackground();
+  const key = `${GROUP_A}:1`;
+  env.state.local.auctions = { [key]: auction('1', { highestBid: 100000 }) };
+  await tick(env);
+  await tick(env);
+  env.state.local.auctions = { [key]: auction('1', { highestBid: 130000 }) };
+  await tick(env);
+
+  assert.deepEqual(plain(env.state.local.auctionPriceLog[key]).map(([, price]) => price), [100000, 130000]);
+});
+
+test('automatic sweeps respect quiet hours and the hourly cap, and each one is logged', async () => {
+  const key = `${GROUP_A}:1`;
+  const seed = (env) => {
+    env.state.local.auctions = { [key]: auction('1', { deadlineAt: Date.now() + 10 * MINUTE }) };
+    env.state.local.auctionWatch = { [key]: { addedAt: 1 } };
+    env.state.sync.auctionBackgroundSweep = 'watched';
+  };
+
+  const quiet = loadBackground();
+  seed(quiet);
+  quiet.state.sync.auctionQuietHours = { enabled: true, from: '00:00', to: '23:59' };
+  await tick(quiet);
+  assert.equal(quiet.state.windows.length, 0);
+
+  const capped = loadBackground();
+  seed(capped);
+  capped.state.sync.auctionPace = 'careful';
+  capped.state.local.auctionAutoSweepLog = Array.from({ length: 8 }, (_, index) => Date.now() - (index + 1) * MINUTE);
+  await tick(capped);
+  assert.equal(capped.state.windows.length, 0);
+
+  const allowed = loadBackground();
+  seed(allowed);
+  await tick(allowed);
+  assert.equal(allowed.state.windows.length, 1);
+  assert.equal(allowed.state.local.auctionAutoSweepLog.length, 1);
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test('a sweep status left "running" by a previous run is cleared when the app starts again', async () => {
+  const interrupted = { running: true, phase: 'Đang đọc bài mới 5/25', startedAt: 1000, updatedAt: 2000, log: [{ mode: 'group' }] };
+  const env = loadBackground({ local: { auctionSweepStatus: interrupted } });
+  await settle();
+
+  const status = env.state.local.auctionSweepStatus;
+  assert.equal(status.running, false);
+  assert.equal(status.result, 'stopped');
+  assert.equal(status.finishedAt, 2000);
+  assert.equal(status.log.length, 1);
+});
+
+test('after an interrupted sweep a new sweep can start straight away', async () => {
+  const env = loadBackground({ local: { auctionSweepStatus: { running: true, phase: 'Đang đọc bài mới 5/25', updatedAt: Date.now() - 60 * 60 * 1000 } } });
+  await settle();
+
+  assert.equal((await env.send({ type: 'startAuctionSweep' })).running, true);
+  assert.equal(env.state.windows.length, 1);
+});
+
+test('a finished sweep status is left as it was when the app starts', async () => {
+  const done = { running: false, result: 'done', finishedAt: 5000, updatedAt: 5000, log: [] };
+  const env = loadBackground({ local: { auctionSweepStatus: done } });
+  await settle();
+
+  assert.deepEqual(plain(env.state.local.auctionSweepStatus), done);
 });

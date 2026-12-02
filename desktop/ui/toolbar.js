@@ -3,7 +3,7 @@
 // Thanh công cụ ở đầu vùng nội dung: tiêu đề, tìm kiếm, sắp xếp, bộ lọc giá, nút Quét.
 // Dựng một lần cho mỗi trang rồi cập nhật tại chỗ để ô tìm kiếm không mất con trỏ khi gõ.
 (function (root) {
-  const { h, icon } = root.AppDom;
+  const { h, icon, enter, activate } = root.AppDom;
   const { parseAmount } = root.AuctionCore;
 
   const SORT_LABELS = { deadline: 'Sắp hết hạn', newest: 'Mới đăng', price: 'Giá cao' };
@@ -38,6 +38,8 @@
     const search = h('input', { type: 'search', class: 'search-input', placeholder: 'Tìm sản phẩm, người bán, nhóm', 'aria-label': 'Tìm kiếm', autocomplete: 'off' });
     search.value = ui.query;
     search.addEventListener('input', () => patch({ query: search.value }));
+    // Nút xoá nhanh như ô tìm kiếm của macOS.
+    const clear = h('button', { type: 'button', class: 'search-clear', 'aria-label': 'Xoá tìm kiếm', hidden: true, ...activate(() => { patch({ query: '' }); search.focus(); }) }, icon('close', 11));
 
     const segments = Object.entries(SORT_LABELS).map(([id, label]) =>
       h('button', { type: 'button', class: 'segment', dataset: { sort: id }, onClick: () => patch({ sort: id }) }, label)
@@ -72,16 +74,17 @@
       h(
         'div',
         { class: 'toolbar-controls' },
-        h('div', { class: 'search' }, icon('search', 14), search),
+        h('div', { class: 'search' }, icon('search', 14), search, clear),
         h('div', { class: 'segmented', role: 'group', 'aria-label': 'Sắp xếp' }, segments),
         filterButton,
         scanButton,
         moreButton,
         filterPopover,
         morePopover
-      )
+      ),
+      h('div', { class: 'toolbar-progress', 'aria-hidden': 'true' })
     );
-    nodes = { bar, title, subtitle, search, segments, scanButton, filterButton };
+    nodes = { bar, title, subtitle, search, clear, segments, scanButton, filterButton };
     return bar;
   }
 
@@ -95,7 +98,7 @@
   function mountPlain(titleText) {
     const title = h('h1', { class: 'title', text: titleText });
     const subtitle = h('p', { class: 'subtitle' });
-    nodes = { bar: h('header', { class: 'toolbar' }, h('div', { class: 'toolbar-title' }, title, subtitle)), title, subtitle };
+    nodes = { bar: h('header', { class: 'toolbar' }, h('div', { class: 'toolbar-title' }, title, subtitle), h('div', { class: 'toolbar-progress', 'aria-hidden': 'true' })), title, subtitle };
     return nodes.bar;
   }
 
@@ -105,17 +108,27 @@
 
   function update(ctx) {
     const { ui, state, titleText, subtitleText } = ctx;
-    nodes.title.textContent = titleText;
+    if (nodes.title.textContent !== titleText) {
+      // Đổi màn hình: tiêu đề hiện dần thay vì nhảy.
+      if (nodes.title.textContent) enter(nodes.title, { y: 5, duration: 220 });
+      nodes.title.textContent = titleText;
+    }
     nodes.subtitle.textContent = subtitleText;
+    // Thanh tiến trình mảnh dưới thanh công cụ khi đang quét.
+    nodes.bar.classList.toggle('busy', Boolean(state.sweep.running));
     if (ui.page !== 'list') return;
+    nodes.clear.hidden = !ui.query;
     if (document.activeElement !== nodes.search && nodes.search.value !== ui.query) nodes.search.value = ui.query;
     nodes.segments.forEach((segment) => segment.setAttribute('aria-pressed', String(segment.dataset.sort === ui.sort)));
     nodes.filterButton.classList.toggle('active', ui.minPrice !== null || ui.maxPrice !== null);
 
     const running = Boolean(state.sweep.running);
-    nodes.scanButton.classList.toggle('primary', !running);
-    nodes.scanButton.replaceChildren(icon(running ? 'stop' : 'refresh', 14), running ? 'Dừng' : 'Quét');
-    nodes.scanButton.title = running ? 'Dừng quét' : 'Quét ngay (⌘R)';
+    if (nodes.scanButton.dataset.running !== String(running)) {
+      nodes.scanButton.dataset.running = String(running);
+      nodes.scanButton.classList.toggle('primary', !running);
+      nodes.scanButton.replaceChildren(icon(running ? 'stop' : 'refresh', 14), running ? 'Dừng' : 'Quét');
+      nodes.scanButton.title = running ? 'Dừng quét' : 'Quét ngay (⌘R)';
+    }
   }
 
   root.AppToolbar = { mount, update, focusSearch: () => nodes && nodes.search && nodes.search.focus() };

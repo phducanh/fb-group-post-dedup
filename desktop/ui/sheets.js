@@ -5,16 +5,19 @@
   const { h } = root.AppDom;
   const sheet = document.getElementById('sheet');
   const toastNode = document.getElementById('toast');
-  const TOAST_MS = 3200;
+  const TOAST_MS = 2600;
+  const TOAST_MAX_MS = 10000;
+  const TOAST_PER_CHAR_MS = 45;
   let toastTimer = null;
 
+  // Thông báo dài (lỗi, hướng dẫn) hiện lâu hơn để kịp đọc.
   function toast(message) {
     toastNode.textContent = message;
     toastNode.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toastNode.hidden = true;
-    }, TOAST_MS);
+    }, Math.min(TOAST_MAX_MS, TOAST_MS + String(message).length * TOAST_PER_CHAR_MS));
   }
 
   function open(content) {

@@ -355,6 +355,14 @@
     }
   }
 
+  // Nghỉ ngẫu nhiên giữa hai bước theo "tốc độ quét" (auctionPace) để không mở trang dồn dập;
+  // mặc định 'fast' = không nghỉ (như trước đây).
+  async function pauseBetweenSteps() {
+    const { auctionPace } = await chrome.storage.sync.get('auctionPace');
+    const ms = root.AuctionAlerts.stepDelayMs(auctionPace);
+    if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
   async function advance() {
     const state = await readState();
     if (!state || !state.running) return;
@@ -372,6 +380,10 @@
     if (index >= steps.length) return finish('done');
 
     await writeState({ ...state, steps, index, postsAdded, stepStarted: false });
+    await pauseBetweenSteps();
+    // Người dùng có thể đã dừng quét trong lúc nghỉ.
+    const current = await readState();
+    if (!current || !current.running) return;
     try {
       await chrome.tabs.update(state.tabId, { url: steps[index].url });
     } catch (_error) {
@@ -436,10 +448,23 @@
     await advance();
   }
 
+  // Trạng thái đang quét nằm trong bộ nhớ (storage.session) còn cờ "đang quét" nằm trên đĩa: nếu app
+  // thoát hoặc trình duyệt khởi động lại giữa chừng thì cờ kẹt ở "đang quét" mãi, giao diện báo quét
+  // dở và quét nền không bao giờ chạy. Gọi lúc khởi động: có cờ mà không còn trạng thái thì đóng cờ lại.
+  async function recoverInterrupted() {
+    const state = await readState();
+    if (state && state.running) return;
+    const status = await readStatus();
+    if (!status.running) return;
+    await chrome.storage.local.set({
+      [STATUS_KEY]: { ...status, running: false, result: 'stopped', finishedAt: status.updatedAt || Date.now() },
+    });
+  }
+
   async function stop() {
     await finish('stopped');
     return { ok: true };
   }
 
-  root.AuctionSweep = { start, stop, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
+  root.AuctionSweep = { start, stop, recoverInterrupted, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
 })(globalThis);

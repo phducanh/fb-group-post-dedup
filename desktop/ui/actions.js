@@ -6,6 +6,7 @@
   const isNode = typeof module !== 'undefined' && module.exports;
   const core = isNode ? require('../../auction-records.js') : root.AuctionCore;
   const filter = isNode ? require('../../auction-filter.js') : root.AuctionFilter;
+  const views = isNode ? require('./views.js') : root.AppViews;
   const { dedupeRecords, highestPrice } = core;
 
   /**
@@ -75,7 +76,55 @@
     return [...(groups || []), value];
   }
 
-  const api = { applyManualEdit, toggleWatch, hideAuthor, showAuthor, addGroup };
+  /**
+   * Đặt giá mình đang đấu cho bài: { amount, limit? }. Ghi giá hiện tại làm mốc đã báo để không báo
+   * "bị vượt giá" ngay cho mức giá đã có sẵn lúc đặt.
+   */
+  function setMyBid(myBids, record, { amount, limit }, now) {
+    const previous = (myBids || {})[record.key];
+    const entry = { amount, startedAt: previous ? previous.startedAt : now, lastAlertPrice: highestPrice(record) || 0 };
+    if (limit > 0) entry.limit = limit;
+    return { ...(myBids || {}), [record.key]: entry };
+  }
+
+  function clearMyBid(myBids, key) {
+    const { [key]: _removed, ...rest } = myBids || {};
+    return rest;
+  }
+
+  const MILLION = 1000000;
+  const HUNDRED_THOUSAND = 100000;
+  const SUGGESTED_BIDS = 3;
+  const MAX_COMMENT_LENGTH = 100;
+
+  /** Số tiền viết như người đấu giá hay viết: 250k, 1tr2, 21tr, 1250k (bộ đọc của app đọc lại đúng). */
+  function formatBidComment(amount) {
+    if (amount >= MILLION && amount % MILLION === 0) return `${amount / MILLION}tr`;
+    if (amount >= MILLION && amount % HUNDRED_THOUSAND === 0) return `${Math.floor(amount / MILLION)}tr${(amount % MILLION) / HUNDRED_THOUSAND}`;
+    if (amount % 1000 === 0) return `${amount / 1000}k`;
+    return String(amount);
+  }
+
+  function cleanBidComment(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim().slice(0, MAX_COMMENT_LENGTH);
+  }
+
+  /**
+   * Gợi ý các mức trả kế tiếp theo bước giá của bài: { step, options }. Chưa biết bước giá thì không đoán
+   * (options rỗng, người dùng tự nhập). null nếu không nên trả giá nhanh: bài nhiều suất (cần ghi suất),
+   * bài đã kết thúc, hoặc chưa có link bài.
+   */
+  function suggestBids(record, now = Date.now()) {
+    const status = views.statusOf(record, now);
+    if (status.kind === 'ended' || !record.postId || Object.keys(record.lots || {}).length > 0) return null;
+    const step = record.stepPrice > 0 ? record.stepPrice : null;
+    if (!step) return { step: null, options: [] };
+    const price = highestPrice(record) || 0;
+    const first = price > 0 ? price + step : Math.max(record.startPrice || 0, step);
+    return { step, options: Array.from({ length: SUGGESTED_BIDS }, (_, index) => first + index * step) };
+  }
+
+  const api = { applyManualEdit, toggleWatch, hideAuthor, showAuthor, addGroup, setMyBid, clearMyBid, formatBidComment, cleanBidComment, suggestBids };
 
   if (isNode) module.exports = api;
   else root.AppActions = api;

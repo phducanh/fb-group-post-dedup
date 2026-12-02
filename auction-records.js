@@ -17,6 +17,7 @@
     mergeLots,
     lotsFromBids,
     textKey,
+    normalize,
     CONDITION_SEPARATOR,
   } = core;
 
@@ -122,6 +123,7 @@
     }
     if (manual.startPrice != null) next.startPrice = manual.startPrice;
     if (manual.buyNowPrice) next.buyNowPrice = manual.buyNowPrice;
+    if (manual.stepPrice) next.stepPrice = manual.stepPrice;
     if (manual.done) next.done = true;
     return next;
   }
@@ -147,8 +149,18 @@
 
   const TEXT_FIELDS = [
     'title', 'product', 'condition', 'text', 'textLength', 'deadlineAt', 'deadlineRaw', 'deadlineApproximate',
-    'startPrice', 'currentPrice', 'buyNowPrice', 'truncated',
+    'startPrice', 'currentPrice', 'buyNowPrice', 'stepPrice', 'truncated',
   ];
+
+  /**
+   * Người trả giá cao nhất (đọc từ bình luận): { name, profileUrl, amount }. Mức cao hơn thắng; bằng nhau thì
+   * giữ người trả trước (đã thấy trước đó). Thiếu bên nào thì lấy bên còn lại.
+   */
+  function pickBidder(current, candidate) {
+    if (!candidate) return current || null;
+    if (!current) return candidate;
+    return candidate.amount > current.amount ? candidate : current;
+  }
 
   function maxOrNull(...values) {
     const present = values.filter((value) => value > 0);
@@ -174,7 +186,9 @@
       bidCount: Math.max(keep.bidCount || 0, drop.bidCount || 0),
       deepScannedAt: maxOrNull(keep.deepScannedAt, drop.deepScannedAt),
       postedAt: keep.postedAt || drop.postedAt || null,
+      imageUrl: keep.imageUrl || drop.imageUrl || '',
       boughtOut: Boolean(keep.boughtOut || drop.boughtOut),
+      highestBidder: pickBidder(drop.highestBidder, keep.highestBidder),
       lots: mergeLots(drop.lots, keep.lots),
       ...(keep.manual || drop.manual ? { manual: { ...drop.manual, ...keep.manual } } : {}),
     };
@@ -212,7 +226,7 @@
     return isOlderThan(record, now - settings.maxAgeDays * DAY_MS, anchors);
   }
 
-  const PRICE_FIELDS = ['startPrice', 'currentPrice', 'buyNowPrice'];
+  const PRICE_FIELDS = ['startPrice', 'currentPrice', 'buyNowPrice', 'stepPrice'];
   // Comment có con số mà không đọc được thành giá: có thể là kiểu trả giá chưa hỗ trợ.
   const MAX_UNREAD_COMMENTS = 20;
 
@@ -256,6 +270,7 @@
       startPrice: record.startPrice ?? parsed.startPrice,
       price: highestPrice(record) || parsed.currentPrice || null,
       buyNowPrice: record.buyNowPrice || parsed.buyNowPrice || null,
+      stepPrice: record.stepPrice || parsed.stepPrice || null,
       bidCount: record.bidCount || 0,
       lotCount: Object.keys(record.lots || parsed.lots || {}).length,
       boughtOut: Boolean(record.boughtOut || parsed.soldOut),
@@ -309,7 +324,60 @@
     return next;
   }
 
+  // Tiêu đề chung của Facebook (có sẵn trong trang, kể cả khi ẩn) không phải tên nhóm: "Trang chủ", "Thông báo"...
+  const GENERIC_HEADINGS = new Set([
+    'trang chu', 'home', 'facebook', 'thong bao', 'notifications', 'tin nhan', 'messages', 'messenger', 'menu',
+    'watch', 'video', 'marketplace', 'nhom', 'groups', 'ban be', 'friends', 'tim kiem', 'search', 'bai viet',
+    'posts', 'bang tin', 'news feed', 'feed', 'gioi thieu', 'about', 'thanh vien', 'members', 'cuoc tro chuyen',
+    'chats', 'tin', 'stories', 'reels', 'dang nhap', 'log in', 'ket qua tim kiem', 'search results',
+  ]);
+  const TITLE_NOTIFICATION_COUNT = /^\(\d+\+?\)\s*/;
+  const TITLE_SUFFIX = /\s*[|\-–·]\s*facebook\s*$/i;
+
+  const squash = (text) => String(text || '').replace(/\s+/g, ' ').trim();
+  const foldName = (text) => normalize(squash(text)).replace(/[^a-z0-9 ]/g, '').trim();
+
+  /** Tên có phải tiêu đề chung của Facebook (hoặc rỗng) chứ không phải tên một nhóm? */
+  function isGenericGroupName(name) {
+    const folded = foldName(name);
+    return folded.length < 2 || GENERIC_HEADINGS.has(folded);
+  }
+
+  /**
+   * Chọn tên nhóm từ các tiêu đề h1 của trang (theo thứ tự ưu tiên), bỏ tiêu đề chung. Không có thì thử
+   * lấy từ tiêu đề tab ("(3) Tên nhóm | Facebook"). Không chắc thì trả về '' để giữ tên đã lưu trước đó.
+   */
+  function pickGroupName({ headings = [], title = '' } = {}) {
+    const fromHeading = headings.map(squash).find((heading) => !isGenericGroupName(heading));
+    if (fromHeading) return fromHeading;
+    const fromTitle = squash(String(title || '').replace(TITLE_NOTIFICATION_COUNT, '').replace(TITLE_SUFFIX, ''));
+    return isGenericGroupName(fromTitle) ? '' : fromTitle;
+  }
+
+  /**
+   * Sửa tên nhóm đã lưu sai (vd. "Trang chủ" do bản đọc cũ): bản ghi có tên chung hoặc rỗng nhận tên tốt nhất
+   * (xuất hiện nhiều nhất) của cùng nhóm; nhóm chưa có tên tốt thì để rỗng. Trả về mảng mới, không sửa đầu vào.
+   */
+  function repairGroupNames(records) {
+    const votes = new Map();
+    records.forEach((record) => {
+      if (isGenericGroupName(record.groupName)) return;
+      const byName = votes.get(record.groupKey) || new Map();
+      byName.set(record.groupName, (byName.get(record.groupName) || 0) + 1);
+      votes.set(record.groupKey, byName);
+    });
+    const best = (groupKey) => {
+      const byName = votes.get(groupKey);
+      return byName ? [...byName].sort((a, b) => b[1] - a[1])[0][0] : '';
+    };
+    return records.map((record) => (isGenericGroupName(record.groupName) ? { ...record, groupName: best(record.groupKey) } : record));
+  }
+
   const api = {
+    isGenericGroupName,
+    pickBidder,
+    pickGroupName,
+    repairGroupNames,
     isOlderThan,
     isExcluded,
     isEnded,

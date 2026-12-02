@@ -10,8 +10,10 @@ const FACEBOOK_URL = /^https:\/\/(?:www|web|m)\.facebook\.com\//;
 const REPLY_TIMEOUT_MS = 5000;
 const NO_RECEIVER = '__noReceiver';
 
-function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, log, allowLocalPages = false }) {
+function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, checkSession, onSessionProblem, onSessionOk, log, allowLocalPages = false, openExternal }) {
   const { BrowserWindow, Notification, shell, session, ipcMain } = electron;
+  // Smoke test truyền hàm giả để không mở link thật trong trình duyệt của người dùng.
+  const openOutside = openExternal || ((url) => shell.openExternal(url));
   const windows = new Map();
   const notifications = new Map();
   const pendingReplies = new Map();
@@ -36,12 +38,14 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, l
     else pending.resolve(response);
   });
 
-  function createWindow(options) {
+  // Cửa sổ Facebook của app. mode: 'sweep' (nạp bộ đọc auction.js), 'block' (nạp profile-block.js để chặn qua
+  // trang cá nhân), 'comment' (không nạp gì, main điều khiển bằng sự kiện phím/chữ thật).
+  function buildWindow({ mode, width = 520, height = 820 }) {
     const prefs = getPrefs();
     const win = new BrowserWindow({
       show: prefs.showSweepWindow,
-      width: options.width || 520,
-      height: options.height || 820,
+      width,
+      height,
       paintWhenInitiallyHidden: true,
       webPreferences: {
         partition: FACEBOOK_PARTITION,
@@ -51,21 +55,60 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, l
         nodeIntegration: false,
         // Cửa sổ ẩn vẫn phải tải bài và chạy timer như cửa sổ đang hiện.
         backgroundThrottling: false,
-        additionalArguments: [`--ext-root=${extRoot}`, ...(allowLocalPages ? ['--allow-local'] : [])],
+        additionalArguments: [`--ext-root=${extRoot}`, `--mode=${mode}`, ...(allowLocalPages ? ['--allow-local'] : [])],
       },
     });
-    const contents = win.webContents;
-    const id = contents.id;
+    const id = win.webContents.id;
     windows.set(id, win);
-    contents.setUserAgent(userAgent);
-    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    contents.on('did-finish-load', () => getDispatch().tabUpdated(id, { status: 'complete' }));
+    win.webContents.setUserAgent(userAgent);
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.on('closed', () => {
       windows.delete(id);
       getDispatch().windowRemoved(id);
     });
+    return win;
+  }
+
+  // Phiên hết hạn / bị checkpoint thì không bắt đầu bước: báo ngay thay vì quét ra 0 bài.
+  function watchLoad(win) {
+    const contents = win.webContents;
+    contents.on('did-finish-load', async () => {
+      try {
+        const problem = await checkSession(contents.getURL());
+        if (problem) return onSessionProblem(problem);
+        onSessionOk();
+        return getDispatch().tabUpdated(contents.id, { status: 'complete' });
+      } catch (error) {
+        return log(`Không kiểm tra được phiên Facebook: ${error.message}`);
+      }
+    });
+  }
+
+  function createWindow(options) {
+    const win = buildWindow({ mode: 'sweep', width: options.width, height: options.height });
+    watchLoad(win);
     load(win, options.url);
-    return { id: id, tabs: [{ id }] };
+    return { id: win.webContents.id, tabs: [{ id: win.webContents.id }] };
+  }
+
+  // Tab nền để chặn qua trang cá nhân (background.js gọi chrome.tabs.create với #dedup-block).
+  function createBlockWindow(url) {
+    const win = buildWindow({ mode: 'block' });
+    watchLoad(win);
+    load(win, url);
+    return { id: win.webContents.id };
+  }
+
+  // Cửa sổ cho bộ gửi bình luận: không có logic nạp trang nào, bên gọi tự điều khiển.
+  function openCommentPage(url) {
+    const win = buildWindow({ mode: 'comment' });
+    load(win, url);
+    return win;
+  }
+
+  function showTab(tabId) {
+    const win = windows.get(tabId);
+    if (win && !win.isDestroyed()) win.show();
   }
 
   function load(win, url) {
@@ -86,9 +129,10 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, l
     load(win, url);
   }
 
+  // Đích có thể là cửa sổ Facebook của app hoặc bảng điều khiển (nhận kết quả chặn), nên tìm theo id webContents.
   function sendToTab(tabId, message) {
-    const win = windows.get(tabId);
-    if (!win || win.isDestroyed()) return Promise.reject(new Error(`Không còn cửa sổ ${tabId}`));
+    const target = electron.webContents.fromId(tabId);
+    if (!target || target.isDestroyed()) return Promise.reject(new Error(`Không còn cửa sổ ${tabId}`));
     return new Promise((resolve, reject) => {
       const requestId = randomUUID();
       const timer = setTimeout(() => {
@@ -96,7 +140,7 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, l
         reject(new Error('Hết giờ chờ phản hồi từ trang'));
       }, REPLY_TIMEOUT_MS);
       pendingReplies.set(requestId, { resolve, reject, timer });
-      win.webContents.send('chrome:message', requestId, message);
+      target.send('chrome:message', requestId, message);
     });
   }
 
@@ -114,17 +158,30 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, l
     notifications.delete(id);
   }
 
+  // Thông báo của chính app (không phải của bài đấu giá), bấm vào thì chạy onClick.
+  function showNotification({ title, body, onClick }) {
+    const notification = new Notification({ title, body });
+    const key = randomUUID();
+    notifications.set(key, notification);
+    notification.on('click', () => onClick && onClick());
+    notification.on('close', () => notifications.delete(key));
+    notification.show();
+  }
+
   // app://… = trang của app (bảng điều khiển); link Facebook mở bằng trình duyệt mặc định.
   function openUrl(url) {
     const target = String(url || '');
     if (target.startsWith('app://')) showDashboard();
-    else if (FACEBOOK_URL.test(target)) shell.openExternal(target);
+    else if (FACEBOOK_URL.test(target)) openOutside(target);
     else log(`Bỏ qua link không hợp lệ: ${target}`);
   }
 
   return {
     host: {
       createWindow,
+      createBlockWindow,
+      showTab,
+      closeTab: (id) => removeWindow(id),
       removeWindow,
       navigateTab,
       sendToTab,
@@ -135,6 +192,8 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, l
       onError: (error) => log(error && error.stack ? error.stack : String(error)),
     },
     facebookSession,
+    openCommentPage,
+    showNotification,
     isFacebookUrl: (url) => FACEBOOK_URL.test(String(url || '')),
     FACEBOOK_PARTITION,
     userAgent,

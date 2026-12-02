@@ -8,12 +8,13 @@
   "scripts": {
     "start": "electron .",
     "stage": "node scripts/stage.js",
-    "package": "node scripts/stage.js && electron-packager . \"Dau Gia Tracker\" --platform=darwin --arch=arm64 --out=out --overwrite --ignore=\"^/out$\" --ignore=\"^/scripts$\" --ignore=\"^/\\\\.gitignore$\" && codesign --force --deep --sign - \"out/Dau Gia Tracker-darwin-arm64/Dau Gia Tracker.app\"",
+    "package": "node scripts/stage.js && electron-packager . \"Dau Gia Tracker\" --platform=darwin --arch=arm64 --out=out --overwrite --icon=assets/icon.icns --ignore=\"^/out$\" --ignore=\"^/scripts$\" --ignore=\"^/\\\\.gitignore$\" && codesign --force --deep --sign - \"out/Dau Gia Tracker-darwin-arm64/Dau Gia Tracker.app\"",
     "smoke": "DEDUP_SMOKE=1 electron .",
     "prestart": "node scripts/stage.js",
     "presmoke": "node scripts/stage.js",
     "preshots": "node scripts/stage.js",
-    "shots": "DEDUP_SHOTS_DIR=${SHOTS_DIR:-./shots} electron ."
+    "shots": "DEDUP_SHOTS_DIR=${SHOTS_DIR:-./shots} electron .",
+    "icon": "python3 scripts/make_app_icon.py"
   },
   "devDependencies": {
     "@electron/packager": "^18.3.0",

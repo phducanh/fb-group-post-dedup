@@ -2,7 +2,7 @@
 
 // Trang "Lịch sử giá": các phiên đã xong với giá cuối, lọc theo ô tìm kiếm trên thanh công cụ.
 (function (root) {
-  const { h, icon } = root.AppDom;
+  const { h, icon, swapIfChanged } = root.AppDom;
   const { formatMoney, formatDateTime } = root.AppFormat;
   const { filterRecords } = root.AuctionFilter;
   const FACEBOOK_URL = /^https:\/\/(?:www|web)\.facebook\.com\//;
@@ -48,7 +48,10 @@
       entries.length === 0
         ? h('div', { class: 'empty' }, icon('chart', 34), h('h2', { text: ctx.ui.historyQuery ? 'Không có phiên khớp' : 'Chưa có phiên nào kết thúc' }), h('p', { class: 'secondary', text: 'Giá cuối của các phiên đã xong được lưu tới 1 năm để so sánh với bài mới.' }))
         : h('ul', { class: 'rows' }, entries.slice(0, SHOWN).map(row));
-    container.replaceChildren(h('div', { class: 'list-scroll' }, h('div', { class: 'page-search' }, h('div', { class: 'search' }, icon('search', 14), search)), body));
+    const scroller = container.querySelector('.list-scroll');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
+    const swapped = swapIfChanged(container, [h('div', { class: 'list-scroll' }, h('div', { class: 'page-search' }, h('div', { class: 'search' }, icon('search', 14), search)), body)]);
+    if (swapped && scrollTop) container.querySelector('.list-scroll').scrollTop = scrollTop;
   }
 
   root.AppHistory = { render, subtitle };

@@ -73,6 +73,27 @@
     return Object.fromEntries(kept.map((entry) => [entry.key, entry]));
   }
 
+  const MAX_PRICE_POINTS = 80;
+
+  /**
+   * Nhật ký diễn biến giá { khoá: [[thời điểm, giá], ...] }: thêm một điểm khi giá cao nhất của bài đổi.
+   * Giữ tối đa 80 điểm mỗi bài (bỏ điểm cũ nhất), bỏ nhật ký của bài không còn trong danh sách.
+   */
+  function appendPricePoints(log, records, now) {
+    const next = {};
+    records.forEach((record) => {
+      const previous = (log || {})[record.key] || [];
+      const price = highestPrice(record);
+      if (!price) {
+        if (previous.length > 0) next[record.key] = previous;
+        return;
+      }
+      const last = previous[previous.length - 1];
+      next[record.key] = last && last[1] === price ? previous : [...previous, [now, price]].slice(-MAX_PRICE_POINTS);
+    });
+    return next;
+  }
+
   function median(values) {
     const sorted = [...values].sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
@@ -100,7 +121,7 @@
     };
   }
 
-  const api = { tokensOf, isSimilar, entryOf, mergeHistory, findSimilar, MAX_ENTRIES };
+  const api = { tokensOf, isSimilar, entryOf, mergeHistory, findSimilar, appendPricePoints, MAX_ENTRIES };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

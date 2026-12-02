@@ -13,6 +13,7 @@ module.exports = [
   'auction-sweep.js',
   'auction-monitor.js',
   'auction.js',
+  'profile-block.js',
   'auction-filter.js',
   'auction-backup.js',
   'icons/icon16.png',

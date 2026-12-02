@@ -15,5 +15,11 @@ contextBridge.exposeInMainWorld('desktopApp', {
   openLogin: () => ipcRenderer.invoke('app:open-login'),
   setPref: (name, value) => ipcRenderer.invoke('app:set-pref', name, value),
   openExternal: (url) => ipcRenderer.invoke('chrome:openUrl', url),
+  postComment: (request) => ipcRenderer.invoke('app:post-comment', request),
+  showContextMenu: (items) => ipcRenderer.invoke('app:context-menu', items),
+  backupBeforeRestore: () => ipcRenderer.invoke('app:backup-before-restore'),
+  openBackups: () => ipcRenderer.invoke('app:open-backups'),
+  testNotification: () => ipcRenderer.invoke('app:test-notification'),
+  openNotificationSettings: () => ipcRenderer.invoke('app:open-notification-settings'),
   onStateChanged: (listener) => ipcRenderer.on('app:state-changed', () => listener()),
 });

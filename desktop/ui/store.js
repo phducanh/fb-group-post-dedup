@@ -4,13 +4,13 @@
 // phủ nhập tay, báo cho giao diện khi có thay đổi, và gói các thao tác ghi. Cùng khoá lưu trữ với
 // extension nên file sao lưu dùng chung được.
 (function (root) {
-  const { dedupeRecords, applyManual, reparseFromSample, readSettings } = root.AuctionCore;
+  const { dedupeRecords, applyManual, reparseFromSample, readSettings, repairGroupNames } = root.AuctionCore;
   const { readAlertSettings, healthVerdict } = root.AuctionAlerts;
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus'];
-  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'desktopSession'];
+  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionPace', 'auctionQuietHours'];
   const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643'];
   const NOTIFY_DELAY_MS = 40;
 
@@ -19,6 +19,9 @@
     records: [],
     recordsByKey: {},
     watch: {},
+    myBids: {},
+    priceLog: {},
+    session: null,
     history: {},
     hiddenAuthors: [],
     health: [],
@@ -26,7 +29,7 @@
     groups: DEFAULT_GROUPS,
     scanSettings: readSettings({}),
     alertSettings: readAlertSettings({}),
-    app: { loggedIn: false, accent: '', openAtLogin: false, showSweepWindow: false, dataFile: '' },
+    app: { loggedIn: false, accent: '', openAtLogin: false, showSweepWindow: false, dataFile: '', lastBackupAt: null, backupDir: '' },
   };
   const listeners = [];
   let raw = { local: {}, sync: {} };
@@ -38,9 +41,13 @@
     Object.keys(byKey).forEach((key) => {
       byKey[key] = applyManual(reparseFromSample(byKey[key], samples[key]));
     });
-    state.recordsByKey = byKey;
-    state.records = Object.values(byKey);
+    // Sửa tên nhóm đã lưu sai (vd. "Trang chủ") bằng tên đúng của cùng nhóm ở các bài khác.
+    state.records = repairGroupNames(Object.values(byKey));
+    state.recordsByKey = Object.fromEntries(state.records.map((record) => [record.key, record]));
     state.watch = raw.local.auctionWatch || {};
+    state.myBids = raw.local.auctionMyBids || {};
+    state.priceLog = raw.local.auctionPriceLog || {};
+    state.session = raw.local.desktopSession || null;
     state.history = raw.local.auctionHistory || {};
     state.hiddenAuthors = raw.local.auctionHiddenAuthors || [];
     state.health = raw.local.auctionHealth || [];
@@ -112,6 +119,8 @@
   async function importBackupText(text) {
     const result = parseBackup(text);
     if (!result.ok) return result;
+    // Lưu bản an toàn trước để lỡ khôi phục nhầm vẫn quay lại được.
+    await root.desktopApp.backupBeforeRestore();
     await Promise.all([setLocal(result.local), setSync(result.sync)]);
     return result;
   }
@@ -122,6 +131,13 @@
     subscribe: (listener) => listeners.push(listener),
     verdict: () => healthVerdict(state.health),
     toggleWatch: (record) => setLocal({ auctionWatch: actions.toggleWatch(state.watch, record, Date.now()) }),
+    // Đang đấu bài nào thì cũng theo dõi bài đó (nhắc giờ, báo giá).
+    setMyBid: (record, bid) =>
+      setLocal({
+        auctionMyBids: actions.setMyBid(state.myBids, record, bid, Date.now()),
+        ...(state.watch[record.key] ? {} : { auctionWatch: actions.toggleWatch(state.watch, record, Date.now()) }),
+      }),
+    clearMyBid: (key) => setLocal({ auctionMyBids: actions.clearMyBid(state.myBids, key) }),
     saveManual,
     hideAuthor: (name) => setLocal({ auctionHiddenAuthors: actions.hideAuthor(state.hiddenAuthors, name) }),
     showAuthor: (name) => setLocal({ auctionHiddenAuthors: actions.showAuthor(state.hiddenAuthors, name) }),

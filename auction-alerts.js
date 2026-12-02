@@ -29,6 +29,13 @@
 
   const REMIND_MODES = ['off', 'watched', 'all'];
   const SWEEP_MODES = ['off', 'watched', 'all'];
+  // Tốc độ quét: khoảng nghỉ ngẫu nhiên (ms) giữa hai bước quét và số lượt tự quét tối đa mỗi giờ.
+  // Quét dồn dập một tài khoản Facebook dễ bị coi là bất thường, nên mặc định của app là 'normal'.
+  const PACES = ['fast', 'normal', 'careful'];
+  const PACE_DELAY_MS = { fast: [0, 0], normal: [2000, 6000], careful: [6000, 15000] };
+  const AUTO_SWEEPS_PER_HOUR = { fast: 30, normal: 20, careful: 8 };
+  const DEFAULT_QUIET = Object.freeze({ enabled: false, from: '23:00', to: '07:00' });
+  const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
   function pickMode(value, allowed, fallback) {
     return allowed.includes(value) ? value : fallback;
@@ -46,12 +53,45 @@
       });
   }
 
+  function readQuietHours(value) {
+    const source = value && typeof value === 'object' ? value : {};
+    return {
+      enabled: Boolean(source.enabled),
+      from: TIME_PATTERN.test(source.from) ? source.from : DEFAULT_QUIET.from,
+      to: TIME_PATTERN.test(source.to) ? source.to : DEFAULT_QUIET.to,
+    };
+  }
+
+  function minutesOfDay(time) {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  }
+
+  /** Giờ yên lặng (vd. 23:00 tới 07:00, qua nửa đêm được): lúc này không tự quét nền. */
+  function isQuietNow(quiet, now) {
+    if (!quiet || !quiet.enabled) return false;
+    const from = minutesOfDay(readQuietHours(quiet).from);
+    const to = minutesOfDay(readQuietHours(quiet).to);
+    if (from === to) return false;
+    const date = new Date(now);
+    const current = date.getHours() * 60 + date.getMinutes();
+    return from < to ? current >= from && current < to : current >= from || current < to;
+  }
+
+  /** Khoảng nghỉ ngẫu nhiên (ms) trước khi sang bước quét kế tiếp. */
+  function stepDelayMs(pace, random = Math.random) {
+    const [min, max] = PACE_DELAY_MS[pace] || [0, 0];
+    return Math.round(min + random() * (max - min));
+  }
+
   function readAlertSettings(stored) {
     const source = stored || {};
     return {
       reminders: pickMode(source.auctionReminders, REMIND_MODES, 'watched'),
       backgroundSweep: pickMode(source.auctionBackgroundSweep, SWEEP_MODES, 'off'),
       keywords: cleanKeywords(source.auctionKeywords),
+      pace: pickMode(source.auctionPace, PACES, 'fast'),
+      quietHours: readQuietHours(source.auctionQuietHours),
     };
   }
 
@@ -169,6 +209,34 @@
     return { alerts, sent: nextSent };
   }
 
+  const moneyFormat = new Intl.NumberFormat('vi-VN');
+
+  /**
+   * Bài mình đang đấu (myBids[key] = { amount, limit? }): báo khi giá cao nhất vượt mức mình đã trả,
+   * mỗi mức giá mới một lần; vượt cả giới hạn tối đa của mình thì báo riêng. Trả về { alerts, myBids }
+   * với myBids là bản mới (lastAlertPrice cập nhật).
+   */
+  function outbidAlerts({ records, myBids, now }) {
+    const alerts = [];
+    const next = { ...(myBids || {}) };
+    records.forEach((record) => {
+      const entry = next[record.key];
+      if (!entry || isEnded(record, now)) return;
+      const price = highestPrice(record) || 0;
+      if (price <= entry.amount || price <= (entry.lastAlertPrice || 0)) return;
+      const beyondLimit = entry.limit > 0 && price > entry.limit;
+      alerts.push({
+        key: record.key,
+        url: record.url,
+        price,
+        title: beyondLimit ? 'Giá đã vượt giới hạn của bạn' : 'Bạn bị vượt giá',
+        message: `${label(record)} · hiện ${moneyFormat.format(price)} ₫ (bạn trả ${moneyFormat.format(entry.amount)} ₫)`,
+      });
+      next[record.key] = { ...entry, lastAlertPrice: price };
+    });
+    return { alerts, myBids: next };
+  }
+
   /** Bỏ trạng thái đã báo của những bài không còn trong danh sách. */
   function pruneByKeys(map, records) {
     const alive = new Set(records.map((record) => record.key));
@@ -179,8 +247,10 @@
    * Có nên tự quét nền lúc này không? 'watched' = chỉ mở bài đang theo dõi sắp hết hạn,
    * 'full' = quét đủ như bấm Quét ngay, null = chưa cần.
    */
-  function nextAutoSweep({ mode, records, watch, lastFinishedAt, isRunning, now }) {
-    if (mode === 'off' || isRunning) return null;
+  function nextAutoSweep({ mode, records, watch, lastFinishedAt, isRunning, now, pace = 'fast', quiet, recentAutoSweeps = [] }) {
+    if (mode === 'off' || isRunning || isQuietNow(quiet, now)) return null;
+    const lastHour = recentAutoSweeps.filter((at) => at > now - HOUR_MS).length;
+    if (lastHour >= (AUTO_SWEEPS_PER_HOUR[pace] || AUTO_SWEEPS_PER_HOUR.fast)) return null;
     const idleMs = now - (lastFinishedAt || 0);
     const hasNearWatched = records.some(
       (record) =>
@@ -232,6 +302,9 @@
     matchedKeywords,
     dueReminders,
     priceAlerts,
+    outbidAlerts,
+    isQuietNow,
+    stepDelayMs,
     keywordAlerts,
     pruneByKeys,
     nextAutoSweep,

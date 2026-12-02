@@ -84,7 +84,34 @@ Quét bài đấu giá trong các nhóm theo dõi (mặc định `31660530806094
 
 App Electron quét và quản lý bài đấu giá mà không cần mở Chrome. Dùng lại nguyên bộ đọc và logic nền của extension: `background.js` chạy trong tiến trình chính của app qua lớp tương thích `chrome.*` (`desktop/lib/chrome-shim.js`), còn `auction.js` được nạp vào cửa sổ quét Facebook của app như một content script. Không sửa file nào của extension.
 
-Giao diện app viết riêng (`desktop/ui/`) theo phong cách macOS: thanh bên mờ theo hình nền (vibrancy) với các màn hình *Đang diễn ra / Sắp kết thúc / Đang theo dõi / Chưa rõ hạn / Đã kết thúc / Tất cả* và danh sách nhóm, danh sách bài ở giữa, ngăn chi tiết bên phải (giá, thời hạn, phiên tương tự đã xong, thao tác), cài đặt dạng nhóm bo góc như Cài đặt hệ thống, tự đổi sáng/tối và dùng màu nhấn của hệ thống. Phím tắt: ⌘F tìm, ⌘R quét/dừng, ⌘, cài đặt, ⌘1…⌘6 đổi màn hình, ↑/↓ chọn bài, Esc bỏ chọn.
+Giao diện app viết riêng (`desktop/ui/`) theo phong cách macOS: thanh bên mờ theo hình nền (vibrancy) với các màn hình *Đang diễn ra / Sắp kết thúc / Đang theo dõi / Chưa rõ hạn / Đã kết thúc / Tất cả* và danh sách nhóm, danh sách bài ở giữa, ngăn chi tiết bên phải (giá, thời hạn, phiên tương tự đã xong, thao tác), cài đặt dạng nhóm bo góc như Cài đặt hệ thống, tự đổi sáng/tối và dùng màu nhấn của hệ thống. Phím tắt: ⌘F tìm, ⌘R quét/dừng, ⌘, cài đặt, ⌘1…⌘7 đổi màn hình, ↑/↓ chọn bài, Esc bỏ chọn.
+
+**Chuyển động và thao tác kiểu macOS**
+- Ngăn chi tiết **trượt ra/vào** khi chọn hoặc bỏ chọn bài (có nút ✕ và phím Esc), dòng được chọn **mờ dần** sang màu nhấn thay vì nhảy, đổi màn hình thì tiêu đề và danh sách hiện dần lần lượt, sheet trượt từ trên xuống và biến mất có chuyển động, popover và thông báo nhỏ xuất hiện mượt, đường kẻ dưới thanh công cụ chỉ hiện khi nội dung cuộn dưới nó, thanh tiến trình mảnh chạy khi đang quét. Tất cả tắt khi bật *Giảm chuyển động* trong Cài đặt hệ thống > Trợ năng.
+- **Menu chuột phải** (menu native của macOS) trên dòng bài: theo dõi, đang đấu, mở Facebook, sao chép link, nhập tay, ẩn người bán.
+- Danh sách và thanh bên cập nhật theo khoá, chỉ thay phần tử khi nội dung thật sự đổi (không còn mất cú bấm lúc app đang quét). Smoke test đo chuyển động thật bằng cách lấy mẫu mỗi khung hình.
+
+**Bước giá, người trả cao nhất, bình luận nhanh**
+- **Bước giá** được đọc từ bài ("Bước giá: 20k", "Bước nhảy 50.000đ", "step 100k", "bước 200k", "mỗi lần tăng tối thiểu 20k"…; "Bước 1: chuẩn bị tiền" không bị nhận nhầm). Hiện ở thẻ giá, nhập tay sửa được, và dùng để gợi ý mức trả kế tiếp. Cả extension và app đều đọc được (`stepPrice`).
+- **Người trả cao nhất:** bộ đọc ghi lại chủ bình luận có số tiền lớn nhất (cùng mức thì người trả trước; bài nhiều suất thì không xác định). Thẻ *Người trả cao nhất* trong ngăn chi tiết có nút **Chặn người này…**: hỏi xác nhận, rồi app mở trang cá nhân của họ trong cửa sổ ẩn và chặn qua Facebook (dùng lại `profile-block.js` của extension). Kết quả báo lại bằng thông báo nhỏ; chặn không được thì cửa sổ hiện lên để bạn chặn thủ công.
+- **Trả giá nhanh:** thẻ *Trả giá nhanh* gợi ý 3 mức kế tiếp theo bước giá (chưa biết bước giá thì tự nhập số tiền). Bấm vào một mức sẽ hiện hộp xác nhận với nội dung bình luận **sửa được** (vd. `21tr2`); bấm *Gửi bình luận* thì app mở bài trong cửa sổ ẩn, gõ chữ và nhấn Enter bằng sự kiện thật của Electron, rồi kiểm tra bình luận đã xuất hiện mới báo thành công và tự ghi bài vào *Tôi đang đấu*. **Không bao giờ tự gửi lại:** nếu không xác nhận được bình luận đã lên, app báo "chưa xác nhận, hãy kiểm tra trên Facebook" thay vì gửi lần nữa. Các lần gửi xếp hàng, cách nhau ít nhất 5 giây. Không hỗ trợ bài nhiều suất (cần ghi đúng suất).
+- Hai tính năng này tác động trực tiếp lên tài khoản Facebook của bạn nên luôn hỏi xác nhận, và chỉ có trong app (extension giữ nút Chặn nhanh ở từng comment như trước).
+
+**Độ tin cậy**
+- **Phát hiện phiên Facebook hết hạn / checkpoint:** ngay khi cửa sổ quét tải xong, app kiểm tra cookie đăng nhập và địa chỉ trang (`/login`, `/checkpoint`, `/two_step_verification`…). Có vấn đề thì không bắt đầu quét, dừng lượt quét đang chạy, hiện cảnh báo đỏ ở thanh bên và trang Cài đặt, gửi một thông báo (không quá 1 lần mỗi 6 giờ). Đăng nhập lại thành công thì cảnh báo tự biến mất.
+- **Sao lưu tự động:** mỗi ngày một file JSON trong `~/Library/Application Support/Dau Gia Tracker/backups/` (giữ 7 bản), cùng định dạng với nút Sao lưu nên khôi phục được bằng *Khôi phục từ file*. Trước mỗi lần khôi phục, app lưu thêm một bản `dau-gia-truoc-khoi-phuc-*.json` (giữ 3 bản).
+- **Kiểm tra thông báo:** Cài đặt > Thông báo > *Gửi thử* và *Cài đặt macOS…* để bật quyền nếu không thấy thông báo.
+
+**Tiện dùng**
+- **Menu bar** hiện đếm ngược phiên sắp kết thúc gần nhất (trong 3 giờ; ưu tiên bài đang theo dõi hoặc đang đấu), **Dock** có badge số bài theo dõi/đang đấu sắp hết giờ.
+- **Tôi đang đấu**: bấm *Tôi đang đấu bài này* ở chi tiết bài, nhập mức mình đã trả (và giới hạn tối đa, tuỳ chọn). App tự theo dõi bài đó, hiện *Dẫn đầu / Bị vượt giá / Vượt giới hạn* và gửi thông báo mỗi khi có mức giá mới cao hơn bạn. Có màn hình riêng *Tôi đang đấu* (⌘4).
+- **Diễn biến giá**: biểu đồ bậc thang giá cao nhất theo thời gian (tối đa 80 mốc mỗi bài, bắt đầu từ lúc app thấy bài).
+- **Icon riêng** (búa đấu giá) tạo bằng `npm run icon` (cần Python + Pillow).
+
+**An toàn với tài khoản Facebook**
+- **Tốc độ quét** (Cài đặt > Quét): *Nhanh* (không nghỉ, như extension), *Bình thường* (nghỉ ngẫu nhiên 2–6 giây giữa các lần mở trang, tối đa 20 lượt tự quét mỗi giờ), *Cẩn thận* (6–15 giây, 8 lượt mỗi giờ). App mặc định *Bình thường* ở lần chạy đầu; extension mặc định *Nhanh* nên không đổi hành vi cũ.
+- **Giờ yên lặng**: không tự quét nền trong khoảng đã chọn (qua nửa đêm được). Nhắc giờ và thông báo vẫn hoạt động.
+- Đừng chạy extension Chrome và app cùng lúc trên một tài khoản.
 
 Chỉ phần **đấu giá** có trong app. Lọc bài trùng và nút Chặn nhanh vẫn ở extension vì chúng làm việc trên bảng tin Facebook trong Chrome.
 

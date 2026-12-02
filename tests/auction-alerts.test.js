@@ -165,3 +165,174 @@ test('recordSweepHealth keeps only the latest entries', () => {
   assert.equal(history.length, 20);
   assert.equal(history[19].at, 29);
 });
+
+test('readAlertSettings reads pace and quiet hours with safe defaults', () => {
+  const defaults = alerts.readAlertSettings({});
+  assert.equal(defaults.pace, 'fast');
+  assert.deepEqual(defaults.quietHours, { enabled: false, from: '23:00', to: '07:00' });
+
+  const custom = alerts.readAlertSettings({
+    auctionPace: 'careful',
+    auctionQuietHours: { enabled: true, from: '22:30', to: '06:15' },
+  });
+  assert.equal(custom.pace, 'careful');
+  assert.deepEqual(custom.quietHours, { enabled: true, from: '22:30', to: '06:15' });
+
+  const broken = alerts.readAlertSettings({ auctionPace: 'turbo', auctionQuietHours: { enabled: true, from: '25:99', to: 'abc' } });
+  assert.equal(broken.pace, 'fast');
+  assert.deepEqual(broken.quietHours, { enabled: true, from: '23:00', to: '07:00' });
+});
+
+test('isQuietNow handles overnight ranges, same-day ranges and the disabled case', () => {
+  const at = (hour, minute = 0) => new Date(2024, 9, 31, hour, minute).getTime();
+  const overnight = { enabled: true, from: '23:00', to: '07:00' };
+  const daytime = { enabled: true, from: '13:00', to: '15:00' };
+
+  assert.equal(alerts.isQuietNow(overnight, at(23, 30)), true);
+  assert.equal(alerts.isQuietNow(overnight, at(2)), true);
+  assert.equal(alerts.isQuietNow(overnight, at(7)), false);
+  assert.equal(alerts.isQuietNow(overnight, at(12)), false);
+  assert.equal(alerts.isQuietNow(daytime, at(14)), true);
+  assert.equal(alerts.isQuietNow(daytime, at(15)), false);
+  assert.equal(alerts.isQuietNow({ ...overnight, enabled: false }, at(2)), false);
+  assert.equal(alerts.isQuietNow({ enabled: true, from: '08:00', to: '08:00' }, at(8)), false);
+  assert.equal(alerts.isQuietNow(undefined, at(2)), false);
+});
+
+test('nextAutoSweep stays silent in quiet hours and after too many automatic sweeps in an hour', () => {
+  const near = record('1', { deadlineAt: NOW + 10 * MIN });
+  const base = { mode: 'watched', records: [near], watch: { 1: {} }, lastFinishedAt: NOW - 5 * MIN, isRunning: false, now: NOW };
+  const quiet = { enabled: true, from: '19:00', to: '21:00' };
+
+  assert.equal(alerts.nextAutoSweep(base), 'watched');
+  assert.equal(alerts.nextAutoSweep({ ...base, quiet }), null);
+
+  const recent = (count) => Array.from({ length: count }, (_, index) => NOW - (index + 1) * MIN);
+  assert.equal(alerts.nextAutoSweep({ ...base, pace: 'careful', recentAutoSweeps: recent(7) }), 'watched');
+  assert.equal(alerts.nextAutoSweep({ ...base, pace: 'careful', recentAutoSweeps: recent(8) }), null);
+  assert.equal(alerts.nextAutoSweep({ ...base, pace: 'normal', recentAutoSweeps: recent(8) }), 'watched');
+  // Lượt quét cũ hơn 1 giờ không tính.
+  assert.equal(alerts.nextAutoSweep({ ...base, pace: 'careful', recentAutoSweeps: Array(20).fill(NOW - 2 * 60 * MIN) }), 'watched');
+});
+
+test('stepDelayMs picks a random delay inside the range of the chosen pace', () => {
+  assert.equal(alerts.stepDelayMs('fast', () => 0.5), 0);
+  assert.equal(alerts.stepDelayMs('normal', () => 0), 2000);
+  assert.equal(alerts.stepDelayMs('normal', () => 1), 6000);
+  assert.equal(alerts.stepDelayMs('careful', () => 0.5), 10500);
+  assert.equal(alerts.stepDelayMs('unknown', () => 0.5), 0);
+});
+
+test('outbidAlerts warns once per new higher price and distinguishes passing the limit', () => {
+  const myBids = { 1: { amount: 100000, limit: 150000 } };
+  const live = (price) => [record('1', { highestBid: price })];
+
+  assert.equal(alerts.outbidAlerts({ records: live(100000), myBids, now: NOW }).alerts.length, 0);
+
+  const outbid = alerts.outbidAlerts({ records: live(120000), myBids, now: NOW });
+  assert.equal(outbid.alerts.length, 1);
+  assert.match(outbid.alerts[0].title, /vượt giá/);
+  assert.equal(outbid.myBids['1'].lastAlertPrice, 120000);
+  assert.equal(myBids['1'].lastAlertPrice, undefined);
+
+  assert.equal(alerts.outbidAlerts({ records: live(120000), myBids: outbid.myBids, now: NOW }).alerts.length, 0);
+
+  const beyond = alerts.outbidAlerts({ records: live(160000), myBids: outbid.myBids, now: NOW });
+  assert.equal(beyond.alerts.length, 1);
+  assert.match(beyond.alerts[0].title, /giới hạn/);
+});
+
+test('outbidAlerts ignores ended posts and posts without a bid of mine', () => {
+  const myBids = { 1: { amount: 100000 } };
+  const ended = record('1', { highestBid: 200000, deadlineAt: NOW - MIN });
+  const stranger = record('2', { highestBid: 200000 });
+
+  assert.equal(alerts.outbidAlerts({ records: [ended, stranger], myBids, now: NOW }).alerts.length, 0);
+});
+
+test('cleanDeals keeps valid entries, dedupes by keyword and drops bad prices', () => {
+  const deals = alerts.cleanDeals([
+    { keyword: ' Iphone  13 ', maxPrice: 8000000, aliases: ['ip13', 'IP13', 'iphone 13', ''] },
+    { keyword: 'iphone 13', maxPrice: 5000000 },
+    { keyword: 'lego', maxPrice: 0 },
+    { keyword: 'sony', maxPrice: 'abc' },
+    { keyword: '', maxPrice: 1000 },
+    null,
+    'text',
+  ]);
+
+  assert.deepEqual(deals, [{ keyword: 'Iphone 13', maxPrice: 8000000, aliases: ['ip13'] }]);
+  assert.deepEqual(alerts.cleanDeals(undefined), []);
+});
+
+test('buildDeal reads Vietnamese prices and comma separated aliases, rejects invalid input', () => {
+  assert.deepEqual(alerts.buildDeal({ keyword: 'gạo gấu', price: '8,5tr', aliases: 'gao au, gạo ấu ,' }), {
+    keyword: 'gạo gấu',
+    maxPrice: 8500000,
+    aliases: ['gao au', 'gạo ấu'],
+  });
+  assert.equal(alerts.buildDeal({ keyword: '  ', price: '8tr' }), null);
+  assert.equal(alerts.buildDeal({ keyword: 'sony', price: 'abc' }), null);
+  assert.deepEqual(alerts.buildDeal({ keyword: 'sony', price: '800k' }).aliases, []);
+});
+
+test('readAlertSettings exposes cleaned deals and defaults to none', () => {
+  assert.deepEqual(alerts.readAlertSettings({}).deals, []);
+  const stored = { auctionDeals: [{ keyword: 'sony', maxPrice: 1000000 }] };
+  assert.deepEqual(alerts.readAlertSettings(stored).deals, [{ keyword: 'sony', maxPrice: 1000000, aliases: [] }]);
+});
+
+test('matchesDeal matches the keyword or any alias, ignoring case and accents', () => {
+  const deal = { keyword: 'gạo gấu', maxPrice: 300000, aliases: ['gao au'] };
+
+  assert.equal(alerts.matchesDeal(record('1', { product: 'GAO GAU 5kg' }), deal), true);
+  assert.equal(alerts.matchesDeal(record('1', { product: 'Gạo ấu loại 1' }), deal), true);
+  assert.equal(alerts.matchesDeal(record('1', { product: 'Gạo ST25' }), deal), false);
+});
+
+test('dealAlerts reports live posts priced at or under the ceiling, once each', () => {
+  const deals = [{ keyword: 'sony', maxPrice: 5000000, aliases: [] }];
+  const cheap = record('1', { product: 'Sony A7', currentPrice: 4000000 });
+  const pricey = record('2', { product: 'Sony A7 II', currentPrice: 6000000 });
+  const other = record('3', { product: 'Canon R5', currentPrice: 1000000 });
+
+  const first = alerts.dealAlerts({ records: [cheap, pricey, other], deals, sent: {}, now: NOW });
+  assert.equal(first.alerts.length, 1);
+  assert.equal(first.alerts[0].key, '1');
+  assert.match(first.alerts[0].title, /sony/i);
+  assert.match(first.alerts[0].message, /4\.000\.000/);
+  assert.match(first.alerts[0].message, /5\.000\.000/);
+
+  const second = alerts.dealAlerts({ records: [cheap], deals, sent: first.sent, now: NOW });
+  assert.equal(second.alerts.length, 0);
+});
+
+test('dealAlerts falls back to start price, accepts a cheap buy-now, and ignores unknown prices', () => {
+  const deals = [{ keyword: 'sony', maxPrice: 5000000, aliases: [] }];
+  const startOnly = record('1', { product: 'Sony', startPrice: 3000000 });
+  const buyNow = record('2', { product: 'Sony', currentPrice: 9000000, buyNowPrice: 4500000 });
+  const noPrice = record('3', { product: 'Sony' });
+
+  const keys = alerts.dealAlerts({ records: [startOnly, buyNow, noPrice], deals, sent: {}, now: NOW }).alerts.map((item) => item.key);
+  assert.deepEqual(keys.sort(), ['1', '2']);
+});
+
+test('dealAlerts skips ended posts and does nothing without deals', () => {
+  const deals = [{ keyword: 'sony', maxPrice: 5000000, aliases: [] }];
+  const ended = record('1', { product: 'Sony', currentPrice: 1000000, deadlineAt: NOW - MIN });
+  const bought = record('2', { product: 'Sony', currentPrice: 1000000, boughtOut: true });
+
+  assert.equal(alerts.dealAlerts({ records: [ended, bought], deals, sent: {}, now: NOW }).alerts.length, 0);
+  assert.equal(alerts.dealAlerts({ records: [record('3', { product: 'Sony', currentPrice: 1 })], deals: [], sent: {}, now: NOW }).alerts.length, 0);
+});
+
+test('dealAlerts sends the biggest discounts first and leaves the rest for the next check', () => {
+  const deals = [{ keyword: 'sony', maxPrice: 1000000, aliases: [] }];
+  const records = Array.from({ length: 7 }, (_, index) => record(String(index + 1), { product: 'Sony', currentPrice: 900000 - index * 100000 }));
+
+  const first = alerts.dealAlerts({ records, deals, sent: {}, now: NOW });
+  assert.equal(first.alerts.length, 5);
+  assert.equal(first.alerts[0].key, '7');
+  const second = alerts.dealAlerts({ records, deals, sent: first.sent, now: NOW });
+  assert.deepEqual(second.alerts.map((item) => item.key).sort(), ['1', '2']);
+});

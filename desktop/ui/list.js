@@ -2,11 +2,14 @@
 
 // Danh sách bài (cột giữa): mỗi bài một dòng gồm trạng thái, tên, người bán · nhóm, giá và thời gian còn lại.
 (function (root) {
-  const { h, icon } = root.AppDom;
+  const { h, icon, swapIfChanged, reconcile, enter, activate } = root.AppDom;
   const { formatMoney, formatRemaining } = root.AppFormat;
   const { statusOf } = root.AppViews;
   const { highestPrice } = root.AuctionCore;
   const { matchedKeywords } = root.AuctionAlerts;
+  const STAGGER_ROWS = 14;
+  const STAGGER_MS = 16;
+  const BID_TAGS = { leading: ['Dẫn đầu', 'ok'], outbid: ['Bị vượt giá', 'bad'], 'over-limit': ['Vượt giới hạn', 'bad'] };
 
   const SHORT_REASON = { 'Đã có người mua đứt': 'Đã bán đứt', 'Bài đã bị xoá hoặc ẩn': 'Đã xoá', 'Đã đánh dấu xong': 'Đã xong', 'Đã hết hạn': 'Đã kết thúc' };
 
@@ -21,6 +24,18 @@
     return `${record.deadlineApproximate ? '≈ ' : ''}${formatRemaining(status.remainingMs)}`;
   }
 
+  // Ô ảnh bên trái dòng: ảnh bài (nếu có) trên nền biểu tượng, chấm trạng thái ở góc dưới.
+  // Link ảnh Facebook có hạn: tải lỗi thì bỏ thẻ ảnh, còn lại biểu tượng.
+  function thumb(record, status) {
+    return h(
+      'span',
+      { class: 'row-thumb', 'aria-hidden': 'true' },
+      icon('tray', 20),
+      record.imageUrl ? h('img', { src: record.imageUrl, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (event) => event.target.remove() }) : null,
+      h('span', { class: `row-dot ${status.kind}` })
+    );
+  }
+
   function priceParts(record) {
     const lots = Object.keys(record.lots || {}).length;
     if (lots > 0 && !record.boughtOut) return { main: `${lots} suất`, note: 'nhiều món' };
@@ -30,11 +45,40 @@
     return { main: '—', note: '' };
   }
 
+  async function openContextMenu(record, ctx) {
+    const { state } = ctx;
+    const ended = statusOf(record, ctx.now).kind === 'ended';
+    const id = await root.desktopApp.showContextMenu([
+      { id: 'watch', label: state.watch[record.key] ? 'Bỏ theo dõi' : 'Theo dõi' },
+      { id: 'bid', label: state.myBids[record.key] ? 'Sửa giá của tôi…' : 'Tôi đang đấu bài này…', enabled: !ended || Boolean(state.myBids[record.key]) },
+      { separator: true },
+      { id: 'open', label: 'Mở trên Facebook' },
+      { id: 'copy', label: 'Sao chép link' },
+      { separator: true },
+      { id: 'edit', label: 'Nhập tay thông tin…' },
+      { id: 'hide', label: `Ẩn ${record.authorName || 'người bán'}`, enabled: Boolean(record.authorName) },
+    ]);
+    const handlers = {
+      watch: () => ctx.store.toggleWatch(record),
+      bid: () => ctx.bid(record),
+      open: () => root.desktopApp.openExternal(record.url),
+      copy: async () => {
+        await navigator.clipboard.writeText(record.url);
+        ctx.sheets.toast('Đã sao chép link bài');
+      },
+      edit: () => ctx.edit(record),
+      hide: () => ctx.hideSeller(record.authorName),
+    };
+    if (handlers[id]) await handlers[id]();
+  }
+
   function renderRow(record, ctx) {
     const status = statusOf(record, ctx.now);
     const selected = ctx.ui.selectedKey === record.key;
     const watched = Boolean(ctx.state.watch[record.key]);
     const keywordHits = matchedKeywords(record, ctx.state.alertSettings.keywords);
+    const bidStatus = root.AppViews.myBidStatus(record, ctx.state.myBids[record.key]);
+    const bidTag = bidStatus && status.kind !== 'ended' ? BID_TAGS[bidStatus] : null;
     const price = priceParts(record);
     const byline = [record.authorName, record.groupName || record.groupKey].filter(Boolean).join(' · ');
 
@@ -58,17 +102,24 @@
       'li',
       {
         id: `row-${record.key}`,
-        class: `row${status.kind === 'ended' ? ' is-ended' : ''}`,
+        class: `row has-thumb${status.kind === 'ended' ? ' is-ended' : ''}`,
         role: 'option',
         'aria-selected': String(selected),
         dataset: { key: record.key },
-        onClick: () => ctx.select(record.key),
+        // Chuột phải: chọn dòng rồi hiện menu native của macOS.
+        onContextmenu: (event) => {
+          event.preventDefault();
+          ctx.select(record.key);
+          openContextMenu(record, ctx);
+        },
+        // Bấm vào sao thì chỉ bật/tắt theo dõi, không chọn dòng.
+        ...activate((event) => !event.target.closest('.row-star') && ctx.select(record.key)),
       },
-      h('span', { class: `row-dot ${status.kind}`, 'aria-hidden': 'true' }),
+      thumb(record, status),
       h(
         'div',
         { class: 'row-main' },
-        h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: titleOf(record) }), keywordHits.length > 0 ? h('span', { class: 'tag', text: 'Từ khoá' }) : null),
+        h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: titleOf(record) }), bidTag ? h('span', { class: `tag ${bidTag[1]}`, text: bidTag[0] }) : null, keywordHits.length > 0 ? h('span', { class: 'tag', text: 'Từ khoá' }) : null),
         h('div', { class: 'row-sub', text: byline })
       ),
       h(
@@ -109,9 +160,11 @@
   function update(container, ctx) {
     const list = container.querySelector('.rows');
     const empty = container.querySelector('.empty-slot');
-    list.replaceChildren(...ctx.items.map((record) => renderRow(record, ctx)));
+    const added = reconcile(list, ctx.items.map((record) => renderRow(record, ctx)));
+    // Chuyển màn hình / quét ra bài mới: các dòng mới hiện dần lần lượt (tối đa 14 dòng đầu).
+    if (ctx.animate) added.slice(0, STAGGER_ROWS).forEach((row, index) => enter(row, { y: 8, delay: index * STAGGER_MS }));
     list.setAttribute('aria-activedescendant', ctx.ui.selectedKey ? `row-${ctx.ui.selectedKey}` : '');
-    empty.replaceChildren(ctx.items.length === 0 ? emptyState(ctx) : '');
+    swapIfChanged(empty, ctx.items.length === 0 ? [emptyState(ctx)] : []);
   }
 
   function mount() {

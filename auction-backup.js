@@ -19,6 +19,8 @@
   const isNumberMap = (value) =>
     isObject(value) && Object.values(value).every((item) => Number.isFinite(item));
   const isObjectMap = (value) => isObject(value) && Object.values(value).every(isObject);
+  const isArrayMap = (value) => isObject(value) && Object.values(value).every(Array.isArray);
+  const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value));
 
   // Khoá trong chrome.storage.local và cách kiểm tra từng khoá.
   const LOCAL_VALIDATORS = {
@@ -27,6 +29,8 @@
     auctionWatch: isObjectMap,
     auctionHistory: isHistoryMap,
     auctionHiddenAuthors: isStringList,
+    auctionMyBids: isObjectMap,
+    auctionPriceLog: isArrayMap,
   };
   // Khoá trong chrome.storage.sync.
   const SYNC_VALIDATORS = {
@@ -36,6 +40,8 @@
     auctionSkipLocked: (value) => typeof value === 'boolean',
     auctionReminders: (value) => ['off', 'watched', 'all'].includes(value),
     auctionBackgroundSweep: (value) => ['off', 'watched', 'all'].includes(value),
+    auctionPace: (value) => ['fast', 'normal', 'careful'].includes(value),
+    auctionQuietHours: (value) => isObject(value) && typeof value.enabled === 'boolean' && isTime(value.from) && isTime(value.to),
   };
 
   const LOCAL_KEYS = Object.keys(LOCAL_VALIDATORS);

@@ -69,3 +69,18 @@ test('parseBackup refuses records and history whose link is not a Facebook link'
   assert.deepEqual(result.local, { auctionFinished: { 'a:1': 1 } });
   assert.equal(result.problems.length, 2);
 });
+
+test('backup carries my bids, price logs, pace and quiet hours, and rejects malformed ones', () => {
+  const good = {
+    app: 'group-post-dedup',
+    version: 1,
+    local: { auctionMyBids: { 'a:1': { amount: 5 } }, auctionPriceLog: { 'a:1': [[1, 5]] } },
+    sync: { auctionPace: 'normal', auctionQuietHours: { enabled: true, from: '23:00', to: '07:00' } },
+  };
+  const result = parseBackup(JSON.stringify(good));
+  assert.deepEqual(result.local, good.local);
+  assert.deepEqual(result.sync, good.sync);
+
+  const bad = parseBackup(JSON.stringify({ ...good, local: { auctionPriceLog: { 'a:1': 'x' } }, sync: { auctionPace: 'turbo', auctionQuietHours: { enabled: true, from: '25:00', to: '07:00' } } }));
+  assert.equal(bad.ok, false);
+});

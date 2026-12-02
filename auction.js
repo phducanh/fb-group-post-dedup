@@ -4,7 +4,7 @@
   if (globalThis.__groupPostDedupAuctionLoaded) return;
   globalThis.__groupPostDedupAuctionLoaded = true;
 
-  const { isCommentLabel, realisticClick, waitFor } = globalThis.DedupCore;
+  const { isCommentLabel, realisticClick, waitFor, toProfileUrl } = globalThis.DedupCore;
   const {
     isAuctionPost,
     parseLotBid,
@@ -14,7 +14,10 @@
     parseDeadline,
     parseAuctionPost,
     textKey,
+    pickPostImage,
     parsePostTime,
+    pickGroupName,
+    pickBidder,
     readSettings,
     dedupeRecords,
     missingInfo,
@@ -198,6 +201,13 @@
     return longest;
   }
 
+  function postImage(post) {
+    const candidates = [...post.querySelectorAll('img')]
+      .filter((node) => belongsTo(node, post))
+      .map((node) => ({ src: node.currentSrc || node.src, width: node.clientWidth, height: node.clientHeight }));
+    return pickPostImage(candidates);
+  }
+
   function authorName(post) {
     const link = [...post.querySelectorAll('h2 a, h3 a, h4 a, strong a')].find(
       (node) => belongsTo(node, post) && node.textContent.trim()
@@ -205,9 +215,17 @@
     return link ? link.textContent.trim() : '';
   }
 
+  // Tên nhóm: ưu tiên h1 có link tới chính nhóm này, rồi h1 trong vùng chính, rồi mọi h1 (bỏ các tiêu đề chung
+  // như "Trang chủ" mà Facebook luôn có sẵn). Trang một bài thì không đoán theo tiêu đề tab, tránh lấy nhầm nội dung bài.
   function groupName() {
-    const heading = document.querySelector('[role="main"] h1') || document.querySelector('h1');
-    return heading ? heading.textContent.trim() : '';
+    const group = currentGroup().replace(/"/g, '');
+    const main = document.querySelector('[role="main"]');
+    const headings = [...(main ? main.querySelectorAll('h1') : []), ...document.querySelectorAll('h1')];
+    const linked = group ? headings.filter((heading) => heading.querySelector(`a[href*="/groups/${group}"]`)) : [];
+    return pickGroupName({
+      headings: [...linked, ...headings].map((heading) => heading.textContent),
+      title: isPermalinkPage() ? '' : document.title,
+    });
   }
 
   // Link thời gian của bài thường là "#" cho tới khi rê chuột vào; giả lập rê chuột để
@@ -393,6 +411,20 @@
     return !labels.some((label) => COMMENT_BUTTON_PATTERN.test(label));
   }
 
+  // Người trả giá cao nhất đọc được trong các bình luận: chủ bình luận có số tiền lớn nhất (cùng mức thì người
+  // đầu tiên). Bài nhiều suất thì không xác định một người cho cả bài.
+  function highestBidder(comments) {
+    let best = null;
+    comments.forEach((comment) => {
+      const bid = parseLotBid(commentText(comment));
+      if (!bid || bid.lot || (best && bid.amount <= best.amount)) return;
+      const link = [...comment.querySelectorAll('a[href]')].find((anchor) => anchor.textContent.trim());
+      const profileUrl = link ? toProfileUrl(link.getAttribute('href'), location.href) : '';
+      if (profileUrl) best = { name: link.textContent.trim(), profileUrl, amount: bid.amount };
+    });
+    return best;
+  }
+
   function isAuctionText(text) {
     return Boolean(text) && (isAuctionPost(text) || Boolean(parseDeadline(text)));
   }
@@ -426,7 +458,9 @@
     }
     if (settings.skipLockedComments && locked) seenThisPage.delete(key);
     else seenThisPage.add(key);
-    const signature = `${text.length}|${bids.length}|${Math.max(0, ...bids)}|${Boolean(postedAt)}|${locked}|${boughtOut}|${truncated}|${JSON.stringify(lots)}`;
+    // Ảnh tải chậm: khi ảnh vừa hiện ra thì bài phải được ghi lại dù không có gì khác đổi.
+    const imageUrl = postImage(post);
+    const signature = `${Boolean(imageUrl)}|${text.length}|${bids.length}|${Math.max(0, ...bids)}|${Boolean(postedAt)}|${locked}|${boughtOut}|${truncated}|${JSON.stringify(lots)}`;
     if (lastQueued.get(key) === signature) return true;
     lastQueued.set(key, signature);
 
@@ -440,9 +474,11 @@
       textKey: textKey(text),
       url: postId ? `https://www.facebook.com/groups/${group}/posts/${postId}/` : searchUrl(group, text),
       authorName: authorName(post) || previous.authorName || '',
+      imageUrl: imageUrl || previous.imageUrl || '',
       text: isLongest ? text : previous.text,
       truncated: isLongest ? truncated : Boolean(previous.truncated),
       highestBid: Math.max(previous.highestBid || 0, ...bids, 0) || null,
+      highestBidder: pickBidder(previous.highestBidder, highestBidder(comments)),
       bidCount: Math.max(previous.bidCount || 0, bids.length),
       postedAt: postedAt || previous.postedAt || null,
       boughtOut: boughtOut || Boolean(previous.boughtOut),
@@ -464,9 +500,12 @@
       url: next.url,
       textKey: next.textKey || (old && old.textKey) || '',
       authorName: next.authorName || (old && old.authorName) || '',
+      // Link ảnh của Facebook hết hạn sau một thời gian: lấy bản mới nhất mỗi lần quét thấy ảnh.
+      imageUrl: next.imageUrl || (old && old.imageUrl) || '',
       firstSeenAt,
       updatedAt: now,
       highestBid: Math.max((old && old.highestBid) || 0, next.highestBid || 0) || null,
+      highestBidder: pickBidder(old && old.highestBidder, next.highestBidder),
       bidCount: Math.max((old && old.bidCount) || 0, next.bidCount || 0),
       deepScannedAt: next.deep ? now : (old && old.deepScannedAt) || null,
       postedAt: next.postedAt || (old && old.postedAt) || null,
@@ -494,6 +533,7 @@
         startPrice: parsed.startPrice,
         currentPrice: parsed.currentPrice,
         buyNowPrice: parsed.buyNowPrice,
+        stepPrice: parsed.stepPrice,
       });
       if (parsed.soldOut) merged.boughtOut = true;
       // Tên món của từng suất lấy từ nội dung bài.

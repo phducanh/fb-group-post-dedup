@@ -17,7 +17,7 @@ function demoData(now) {
     return [key, { key, groupKey: '316605308060947', groupName: 'Hội máy ảnh cũ', postId: String(id), url: `https://www.facebook.com/groups/316605308060947/posts/${id}/`, authorName: 'Nguyễn Văn An', firstSeenAt: now - 2 * HOUR, updatedAt: now, deepScannedAt: now - 4 * MIN, ...overrides }];
   };
   const records = Object.fromEntries([
-    make(101, { product: 'Sony A7 III body', condition: '99%, full box', deadlineAt: now + 12 * MIN, highestBid: 21000000, bidCount: 6, startPrice: 15000000, buyNowPrice: 26000000, postedAt: now - 6 * HOUR, text: 'Bid Sony A7 III body\nTình trạng: 99%, full box\nGiá khởi điểm 15tr, bước 200k\nKết thúc 21h30 tối nay' }),
+    make(101, { product: 'Sony A7 III body', condition: '99%, full box', deadlineAt: now + 12 * MIN, highestBid: 21000000, bidCount: 6, startPrice: 15000000, buyNowPrice: 26000000, stepPrice: 200000, highestBidder: { name: 'Lê Hoàng Nam', profileUrl: 'https://www.facebook.com/profile.php?id=111', amount: 21000000 }, postedAt: now - 6 * HOUR, text: 'Bid Sony A7 III body\nTình trạng: 99%, full box\nGiá khởi điểm 15tr, bước 200k\nKết thúc 21h30 tối nay' }),
     make(102, { product: 'Tai nghe Sony WH-1000XM4', deadlineAt: now + 45 * MIN, highestBid: 3100000, bidCount: 8, authorName: 'Trần Bình' }),
     make(103, { product: 'Canon EOS R5', deadlineAt: now + 2 * HOUR + 10 * MIN, startPrice: 5000000, authorName: 'Trần Bình' }),
     make(104, { product: 'Loa JBL Charge 5', deadlineAt: now + 5 * HOUR, highestBid: 1200000, bidCount: 3, authorName: 'Lê Cường' }),
@@ -25,6 +25,7 @@ function demoData(now) {
     make(106, { product: 'Sách cũ (3 suất)', deadlineAt: now + 9 * HOUR, lots: { 1: { title: 'Đắc nhân tâm', highestBid: 40000, bidCount: 2 }, 2: { title: 'Nhà giả kim', highestBid: 55000, bidCount: 3 }, 3: { title: 'Tuổi trẻ đáng giá bao nhiêu' } }, groupKey: '426208205081', groupName: 'Đồ sưu tầm' }),
     make(107, { product: 'Đồng hồ Casio G-Shock GA-2100', deadlineAt: null, startPrice: 800000, truncated: true, groupKey: '426208205081', groupName: 'Đồ sưu tầm' }),
     make(108, { product: 'Giày Nike Air Force 1', deadlineAt: now - 3 * HOUR, highestBid: 800000, bidCount: 5, deepScannedAt: now - 2 * HOUR }),
+    make(110, { product: 'Máy ảnh mirrorless Sony Alpha A7 IV kèm ống kính 24-70mm f/2.8 GM II đầy đủ phụ kiện', authorName: 'Nguyễn Thị Thanh Hương Trần Văn Bảo Châu Lê Hoàng Minh Quân', groupName: 'Hội mua bán trao đổi máy ảnh ống kính phụ kiện nhiếp ảnh cũ mới toàn quốc chính chủ uy tín', deadlineAt: now + 80 * MIN, highestBid: 42000000, bidCount: 3, condition: 'Còn bảo hành chính hãng 11 tháng, đầy đủ hộp, sạc, dây đeo' }),
     make(109, { product: 'Kính Ray-Ban Wayfarer', deadlineAt: now - 20 * HOUR, highestBid: 1500000, boughtOut: true, buyNowPrice: 1500000, deepScannedAt: now - 19 * HOUR }),
   ]);
   const hist = (id, product, price, ago) => [`h${id}`, { key: `h${id}`, product, price, endedAt: now - ago, groupName: 'Hội máy ảnh cũ', url: `https://www.facebook.com/groups/1/posts/${id}/` }];
@@ -36,6 +37,14 @@ function demoData(now) {
     local: {
       auctions: records,
       auctionWatch: { '316605308060947:101': { addedAt: now, lastPrice: 20000000 }, '316605308060947:102': { addedAt: now, lastPrice: 3100000 } },
+      auctionMyBids: {
+        '316605308060947:101': { amount: 20000000, limit: 24000000, startedAt: now - 3 * HOUR, lastAlertPrice: 21000000 },
+        '316605308060947:102': { amount: 3100000, startedAt: now - 2 * HOUR, lastAlertPrice: 3100000 },
+      },
+      auctionPriceLog: {
+        '316605308060947:101': [[now - 5 * HOUR, 15000000], [now - 4 * HOUR, 16500000], [now - 3 * HOUR - 20 * MIN, 18000000], [now - 2 * HOUR, 19000000], [now - 40 * MIN, 20000000], [now - 9 * MIN, 21000000]],
+        '316605308060947:102': [[now - 3 * HOUR, 2500000], [now - 90 * MIN, 2800000], [now - 20 * MIN, 3100000]],
+      },
       auctionHistory: history,
       auctionHiddenAuthors: ['Spam Shop'],
       auctionSweepStatus: { running: false, result: 'done', finishedAt: now - 5 * MIN },
@@ -65,8 +74,15 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await delay(SETTLE_MS);
   await shot('1-list-empty-selection');
   await click('.row');
+  // Một khung hình ngay giữa lúc chuyển (ngăn chi tiết đang trượt ra, dòng đang mờ sang màu chọn).
+  await delay(130);
+  const mid = await win.webContents.capturePage();
+  fs.writeFileSync(path.join(dir, '2a-mid-transition.png'), mid.toPNG());
+  log('đã chụp 2a-mid-transition');
   await shot('2-list-detail');
-  await click('.detail-actions .btn:nth-child(3)');
+  await page("document.querySelector('.detail-scroll').scrollTop = 330");
+  await shot('2g-detail-scrolled');
+  await page("[...document.querySelectorAll('.detail-actions .btn')].find((button) => button.textContent.includes('Nhập tay')).click()");
   await shot('2b-edit-sheet');
   await page("document.getElementById('sheet').close()");
   await click('[popovertarget=filterPopover]');
@@ -75,6 +91,10 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await click('[popovertarget=morePopover]');
   await shot('2d-more-menu');
   await page("document.getElementById('morePopover').hidePopover()");
+  await page("[...document.querySelectorAll('.row')].find((row) => row.textContent.includes('Máy ảnh mirrorless')).click()");
+  await shot('2f-long-names');
+  await click('[data-focus-id="view-mine"]');
+  await shot('2e-mine');
   await click('[data-focus-id="view-all"]');
   await page("document.querySelector('.search-input').value = 'sony'; document.querySelector('.search-input').dispatchEvent(new Event('input'))");
   await shot('3-search');
@@ -88,6 +108,12 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('6-dark-detail');
   await click('[data-focus-id="page-settings"]');
   await shot('7-dark-settings');
+
+  // Phiên Facebook hết hạn: cảnh báo ở thanh bên và trang cài đặt.
+  storage.area('local').set({ desktopSession: { status: 'login', at: Date.now() } });
+  await click('[data-focus-id="page-settings"]');
+  await shot('9-session-warning');
+  storage.area('local').remove('desktopSession');
 
   // Chưa có dữ liệu: màn hình chào mừng.
   storage.area('local').remove(['auctions', 'auctionWatch', 'auctionHistory']);

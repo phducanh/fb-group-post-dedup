@@ -71,9 +71,10 @@ function createChrome({ storage, alarms, host }) {
       onRemoved: addTo('windowRemoved'),
     },
     tabs: {
-      create: dual((options) => host.openUrl(options.url)),
-      update: dual((tabId, props) => host.navigateTab(tabId, props.url)),
-      remove: dual(() => undefined),
+      // #dedup-block = tab nền để chặn qua trang cá nhân: mở trong cửa sổ ẩn của app; link khác mở bằng trình duyệt.
+      create: dual((options) => (String(options.url).includes('#dedup-block') ? host.createBlockWindow(options.url) : host.openUrl(options.url))),
+      update: dual((tabId, props) => (props.url ? host.navigateTab(tabId, props.url) : props.active ? host.showTab(tabId) : undefined)),
+      remove: dual((tabId) => host.closeTab(tabId)),
       sendMessage: dual((tabId, message) => host.sendToTab(tabId, message)),
       onUpdated: addTo('tabUpdated'),
       onRemoved: addTo('tabRemoved'),

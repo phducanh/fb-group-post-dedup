@@ -13,7 +13,12 @@
       else if (name === 'text') node.textContent = value;
       else if (name === 'dataset') Object.assign(node.dataset, value);
       else if (name.startsWith('on')) node.addEventListener(name.slice(2).toLowerCase(), value);
-      else if (['value', 'checked', 'disabled', 'hidden', 'open'].includes(name)) node[name] = value;
+      else if (['value', 'checked', 'disabled', 'hidden', 'open'].includes(name)) {
+        node[name] = value;
+        // Ghi cả thuộc tính để swapIfChanged thấy khác biệt khi giá trị đổi.
+        if (name === 'checked' || name === 'disabled') node.toggleAttribute(name, Boolean(value));
+        else if (name === 'value') node.setAttribute('value', String(value));
+      }
       else node.setAttribute(name, value === true ? '' : value);
     });
     const append = (child) => {
@@ -23,6 +28,91 @@
     };
     children.forEach(append);
     return node;
+  }
+
+  /**
+   * Thay nội dung của `container` bằng `nodes` chỉ khi HTML kết quả khác lần trước; giống hệt thì giữ nguyên
+   * các phần tử đang có. Dữ liệu đổi liên tục (lượt quét ghi storage) mà vẽ lại cả danh sách thì phần tử người
+   * dùng đang nhấn bị thay giữa lúc nhấn và nhả, cú nhấn mất. Trả về true nếu đã thay.
+   */
+  function swapIfChanged(container, nodes) {
+    const holder = document.createElement('div');
+    holder.append(...nodes);
+    const signature = holder.innerHTML;
+    if (container.dataset.signature === signature) return false;
+    container.dataset.signature = signature;
+    container.replaceChildren(...holder.childNodes);
+    return true;
+  }
+
+  // Trạng thái "đang chọn" đổi tại chỗ (để CSS transition chạy), mọi khác biệt khác thì thay phần tử.
+  const VOLATILE_ATTRIBUTES = ['aria-selected', 'aria-current'];
+  const VOLATILE_PATTERN = / aria-(?:selected|current)="[^"]*"/g;
+
+  /**
+   * Cập nhật `container` theo danh sách `nodes` có khoá (data-key): phần tử cũ giống hệt (không kể trạng thái
+   * chọn) được giữ nguyên và chỉ đồng bộ aria-selected/aria-current, nên hover, focus và hiệu ứng mờ dần khi chọn
+   * không bị cắt; phần tử khác thì thay bằng bản mới. Trả về các phần tử mới thêm vào (để chạy hiệu ứng xuất hiện).
+   */
+  function reconcile(container, nodes) {
+    const existing = new Map();
+    [...container.children].forEach((child) => {
+      if (child.dataset.key !== undefined) existing.set(child.dataset.key, child);
+    });
+    const added = [];
+    const result = nodes.map((node) => {
+      const base = node.outerHTML.replace(VOLATILE_PATTERN, '');
+      const old = existing.get(node.dataset.key);
+      if (old && old.__base === base) {
+        VOLATILE_ATTRIBUTES.forEach((name) => {
+          const value = node.getAttribute(name);
+          if (value === null) old.removeAttribute(name);
+          else if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+        });
+        return old;
+      }
+      node.__base = base;
+      added.push(node);
+      return node;
+    });
+    let cursor = container.firstChild;
+    result.forEach((node) => {
+      if (node === cursor) cursor = cursor.nextSibling;
+      else container.insertBefore(node, cursor);
+    });
+    while (cursor) {
+      const next = cursor.nextSibling;
+      container.removeChild(cursor);
+      cursor = next;
+    }
+    return added;
+  }
+
+  const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /** Hiệu ứng xuất hiện: mờ vào + trượt nhẹ (Web Animations API); bỏ qua khi người dùng bật "Giảm chuyển động". */
+  function enter(element, { x = 0, y = 6, duration = 240, delay = 0 } = {}) {
+    if (!element || !element.animate || reducedMotion()) return;
+    element.animate(
+      [{ opacity: 0, transform: `translate(${x}px, ${y}px)` }, { opacity: 1, transform: 'translate(0, 0)' }],
+      { duration, delay, easing: EASE_OUT, fill: 'backwards' }
+    );
+  }
+
+  /**
+   * Thuộc tính sự kiện cho mục bấm được: kích hoạt ngay khi nhấn chuột xuống (như mục trong Finder/Mail, không
+   * phụ thuộc phần tử còn nguyên đến lúc nhả chuột) và khi dùng bàn phím (click không có chuột, detail = 0).
+   */
+  function activate(handler) {
+    return {
+      onPointerdown: (event) => {
+        if (event.button === 0 && !event.ctrlKey && event.pointerType !== 'touch') handler(event);
+      },
+      onClick: (event) => {
+        if (event.detail === 0) handler(event);
+      },
+    };
   }
 
   // Mỗi biểu tượng là danh sách phần tử SVG con: [tag, thuộc tính].
@@ -70,5 +160,32 @@
     return svg;
   }
 
-  root.AppDom = { h, icon };
+  // Biểu đồ bậc thang nhỏ của giá theo thời gian (giá giữ nguyên tới khi có người trả cao hơn).
+  function sparkline(points, { width = 300, height = 72, pad = 4 } = {}) {
+    const times = points.map((point) => point[0]);
+    const prices = points.map((point) => point[1]);
+    const [t0, t1] = [Math.min(...times), Math.max(...times)];
+    const [p0, p1] = [Math.min(...prices), Math.max(...prices)];
+    const x = (time) => pad + ((time - t0) / Math.max(1, t1 - t0)) * (width - 2 * pad);
+    const y = (price) => height - pad - ((price - p0) / Math.max(1, p1 - p0)) * (height - 2 * pad);
+    let d = `M ${x(points[0][0]).toFixed(1)} ${y(points[0][1]).toFixed(1)}`;
+    points.slice(1).forEach(([time, price]) => {
+      d += ` H ${x(time).toFixed(1)} V ${y(price).toFixed(1)}`;
+    });
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('class', 'sparkline');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `Giá từ ${p0} đến ${p1}`);
+    const line = document.createElementNS(SVG_NS, 'path');
+    line.setAttribute('d', d);
+    const last = document.createElementNS(SVG_NS, 'circle');
+    last.setAttribute('cx', x(points[points.length - 1][0]).toFixed(1));
+    last.setAttribute('cy', y(points[points.length - 1][1]).toFixed(1));
+    last.setAttribute('r', '3');
+    svg.append(line, last);
+    return svg;
+  }
+
+  root.AppDom = { h, icon, sparkline, swapIfChanged, reconcile, enter, reducedMotion, activate };
 })(globalThis);
