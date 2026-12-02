@@ -25,19 +25,23 @@
     return node;
   }
 
-  // Danh sách trình duyệt trên máy (chỉ app desktop có): đọc một lần ở nền, lần vẽ lại sau sẽ hiện.
+  // Danh sách trình duyệt trên máy (chỉ app desktop có): đọc một lần ở nền, xong thì vẽ lại ngay
+  // (trang chỉ tự vẽ lại mỗi 30 giây).
   let browserList = null;
   let browserLoading = false;
 
-  function loadBrowsers() {
+  function loadBrowsers(ctx) {
     if (browserList || browserLoading || !root.desktopApp.listBrowsers) return;
     browserLoading = true;
-    root.desktopApp.listBrowsers().then((list) => { browserList = list; }, () => { browserList = []; }).finally(() => { browserLoading = false; });
+    root.desktopApp.listBrowsers().then((list) => { browserList = list; }, () => { browserList = []; }).finally(() => {
+      browserLoading = false;
+      ctx.patch({});
+    });
   }
 
   function browserRow(app, ctx) {
     if (typeof app.browserPath !== 'string' || !root.desktopApp.listBrowsers) return [];
-    loadBrowsers();
+    loadBrowsers(ctx);
     const options = [['', 'Trình duyệt mặc định của macOS'], ...(browserList || []).map((item) => [item.path, item.name])];
     // Trình duyệt đã chọn mà không còn trên máy: vẫn hiện để biết app sẽ quay về mặc định.
     if (app.browserPath && !options.some(([id]) => id === app.browserPath)) options.push([app.browserPath, `${app.browserPath.split('/').pop().replace(/\.app$/, '')} (không tìm thấy)`]);
