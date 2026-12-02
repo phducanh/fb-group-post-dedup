@@ -64,7 +64,7 @@ html[data-platform=android] .row { padding: 12px 8px 12px 10px; min-height: 66px
 html[data-platform=android] .row:hover { background: transparent; }
 html[data-platform=android] .row[aria-selected='true'] { background: var(--fill); color: inherit; }
 html[data-platform=android] .row[aria-selected='true'] .row-time, html[data-platform=android] .row[aria-selected='true'] .row-name { color: inherit; }
-html[data-platform=android] .row-star { opacity: 1; width: 36px; height: 36px; }
+html[data-platform=android] .row-star, html[data-platform=android] .row-reload { opacity: 1; width: 36px; height: 36px; }
 /* Thẻ (Bị vượt giá, Từ khoá…) xuống dòng thay vì ép tên sản phẩm còn một chữ. */
 html[data-platform=android] .row-title { flex-wrap: wrap; gap: 2px 6px; }
 html[data-platform=android] .row-name { font-size: 15px; flex: 0 1 auto; max-width: 100%; }

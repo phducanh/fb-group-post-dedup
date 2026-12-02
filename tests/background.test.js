@@ -730,3 +730,68 @@ test('a finished sweep status is left as it was when the app starts', async () =
 
   assert.deepEqual(plain(env.state.local.auctionSweepStatus), done);
 });
+
+test('reloading one post opens only that post, even if it was read a moment ago', async () => {
+  const env = loadBackground();
+  const now = Date.now();
+  env.state.local.auctions = byKey(
+    auction('1', { deepScannedAt: now - 1000 }),
+    auction('2', { deepScannedAt: now - 1000 })
+  );
+  const reply = await env.send({ type: 'reloadAuctionPost', key: auction('1').key });
+
+  assert.equal(reply.ok, true);
+  assert.equal(env.state.windows.length, 1);
+  assert.equal(env.state.windows[0].url, auction('1').url);
+  await pageLoaded(env);
+  assert.equal(env.state.sent.at(-1)[1].postId, '1');
+  assert.equal(env.state.local.auctionSweepStatus.currentKey, auction('1').key);
+  await stepDone(env);
+
+  assert.deepEqual(plain(env.state.removedWindows), [500]);
+  assert.equal(env.state.local.auctionSweepStatus.running, false);
+  assert.equal(env.state.windows.length, 1);
+});
+
+test('reloading a post that is ended or locked still opens it', async () => {
+  const env = loadBackground();
+  env.state.local.auctions = byKey(auction('1', { boughtOut: true, commentsLocked: true }));
+  const reply = await env.send({ type: 'reloadAuctionPost', key: auction('1').key });
+  assert.equal(reply.ok, true);
+  assert.equal(env.state.windows[0].url, auction('1').url);
+});
+
+test('reloading refuses while a sweep runs, and for unknown posts or posts without a link', async () => {
+  const env = loadBackground();
+  env.state.local.auctions = byKey(auction('1'), auction('2', { postId: '', url: '' }));
+
+  assert.deepEqual(plain(await env.send({ type: 'reloadAuctionPost', key: 'nope' })), { ok: false, reason: 'unknown' });
+  assert.deepEqual(plain(await env.send({ type: 'reloadAuctionPost', key: auction('2').key })), { ok: false, reason: 'no-link' });
+  assert.equal(env.state.windows.length, 0);
+
+  await env.send({ type: 'startAuctionSweep', force: true });
+  const busy = await env.send({ type: 'reloadAuctionPost', key: auction('1').key });
+  assert.deepEqual(plain(busy), { ok: false, reason: 'busy' });
+  assert.equal(env.state.windows.length, 1);
+});
+
+test('reloading one post does not make the next full sweep look fresh', async () => {
+  const env = loadBackground();
+  env.state.local.auctions = byKey(auction('1'));
+  await env.send({ type: 'reloadAuctionPost', key: auction('1').key });
+  await pageLoaded(env);
+  await stepDone(env);
+
+  const reply = await env.send({ type: 'startAuctionSweep' });
+  assert.equal(reply.skipped, undefined);
+  assert.equal(env.state.windows.length, 2);
+});
+
+test('a post that turns out to be deleted is marked unavailable when reloaded', async () => {
+  const env = loadBackground();
+  env.state.local.auctions = byKey(auction('1'));
+  await env.send({ type: 'reloadAuctionPost', key: auction('1').key });
+  await pageLoaded(env);
+  await env.send({ type: 'auctionSweepStepDone', unavailable: true }, SWEEP_TAB);
+  assert.equal(env.state.local.auctions[auction('1').key].unavailable, true);
+});

@@ -248,5 +248,6 @@
     await chrome.notifications.clear(id);
   }
 
-  root.AuctionMonitor = { ensureAlarm, check, tick, onAlarm, onStorageChanged, onNotificationClicked, TICK_ALARM };
+  // Cho phép việc khác (đồng bộ GitHub) ghi storage khi monitor không đang đọc-sửa-ghi.
+  root.AuctionMonitor = { ensureAlarm, check, tick, onAlarm, onStorageChanged, onNotificationClicked, exclusive: enqueue, TICK_ALARM };
 })(globalThis);

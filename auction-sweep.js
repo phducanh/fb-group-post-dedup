@@ -263,18 +263,9 @@
     return [...known, ...searches, ...(await groupSteps(groups))];
   }
 
-  // auto: do extension tự bắt đầu (quét nền) nên không giành focus của người dùng.
-  async function start({ force = false, auto = false, watchedOnly = false } = {}) {
-    const current = await readState();
-    if (current && current.running) return { ok: true, running: true };
-    const status = await readStatus();
-    if (!force && status.finishedAt && status.finishedAt > Date.now() - FRESH_MS) {
-      return { ok: true, skipped: true };
-    }
-
-    const groups = await readGroups();
-    const steps = await buildSteps(groups, watchedOnly);
-    if (steps.length === 0) return { ok: true, skipped: true };
+  // Mở cửa sổ quét và bắt đầu chạy các bước. watchedOnly: lượt quét riêng vài bài, không có bước
+  // tìm bài mới sau đó. single: người dùng tải lại đúng một bài (không tính là một lượt quét đủ).
+  async function launch(steps, { auto = false, watchedOnly = false, single = false } = {}) {
     const win = await chrome.windows.create({
       url: steps[0].url,
       type: 'popup',
@@ -288,14 +279,43 @@
       steps,
       index: 0,
       watchedOnly,
+      single,
       postsAdded: watchedOnly,
       stepStarted: false,
       startedAt: Date.now(),
       log: [],
     };
     await writeState(state);
-    await setStatus({ running: true, phase: 'Đang mở Facebook…', startedAt: state.startedAt, log: [] });
+    await setStatus({ running: true, phase: 'Đang mở Facebook…', single, startedAt: state.startedAt, log: [] });
     return { ok: true, running: true };
+  }
+
+  // auto: do extension tự bắt đầu (quét nền) nên không giành focus của người dùng.
+  async function start({ force = false, auto = false, watchedOnly = false } = {}) {
+    const current = await readState();
+    if (current && current.running) return { ok: true, running: true };
+    const status = await readStatus();
+    if (!force && !status.single && status.finishedAt && status.finishedAt > Date.now() - FRESH_MS) {
+      return { ok: true, skipped: true };
+    }
+
+    const groups = await readGroups();
+    const steps = await buildSteps(groups, watchedOnly);
+    if (steps.length === 0) return { ok: true, skipped: true };
+    return launch(steps, { auto, watchedOnly });
+  }
+
+  // Tải lại đúng một bài theo yêu cầu của người dùng: mở link bài và đọc lại giá, hạn, bình luận.
+  // Bỏ qua mọi bộ lọc của lượt quét (đã đọc gần đây, đã xong, khoá bình luận, quá số ngày) vì
+  // người dùng chủ động chọn bài này. Đang có lượt quét khác thì từ chối thay vì chen vào.
+  async function reloadPost(key) {
+    const current = await readState();
+    if (current && current.running) return { ok: false, reason: 'busy' };
+    const record = (await readRecords())[key];
+    if (!record) return { ok: false, reason: 'unknown' };
+    if (!record.postId || !record.url) return { ok: false, reason: 'no-link' };
+    const step = { mode: 'post', kind: 'known', key: record.key, group: record.groupKey, postId: record.postId, url: record.url };
+    return launch([step], { watchedOnly: true, single: true });
   }
 
   // Ghi số bài thấy / số bài nhận của cả lượt quét nhóm để dò bộ đọc bị hỏng.
@@ -324,6 +344,7 @@
     await setStatus({
       running: false,
       result,
+      single: Boolean(state && state.single),
       startedAt: state ? state.startedAt : undefined,
       finishedAt: Date.now(),
       log: state ? state.log || [] : [],
@@ -473,5 +494,5 @@
     return { ok: true };
   }
 
-  root.AuctionSweep = { start, stop, recoverInterrupted, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
+  root.AuctionSweep = { start, reloadPost, stop, recoverInterrupted, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
 })(globalThis);

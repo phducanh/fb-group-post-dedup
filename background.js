@@ -12,11 +12,14 @@ importScripts(
   'auction-ai-match.js',
   'auction-history.js',
   'auction-sweep.js',
-  'auction-monitor.js'
+  'auction-monitor.js',
+  'auction-backup.js',
+  'auction-sync-merge.js',
+  'auction-gh-sync.js'
 );
 
 const { toProfileUrl } = globalThis.DedupCore;
-const { AuctionSweep, AuctionMonitor } = globalThis;
+const { AuctionSweep, AuctionMonitor, AuctionGhSync } = globalThis;
 
 const STORAGE_KEY = 'blockTabs';
 const BLOCK_HASH = '#dedup-block';
@@ -94,8 +97,12 @@ async function handleMessage(message, sender) {
       return openAuctions();
     case 'startAuctionSweep':
       return AuctionSweep.start({ force: Boolean(message.force), watchedOnly: Boolean(message.watchedOnly) });
+    case 'reloadAuctionPost':
+      return AuctionSweep.reloadPost(String((message && message.key) || ''));
     case 'checkAuctionNow':
       return AuctionMonitor.check().then(() => ({ ok: true }));
+    case 'ghSyncNow':
+      return AuctionGhSync.runSync();
     case 'stopAuctionSweep':
       return AuctionSweep.stop();
     case 'auctionSweepStepDone':
@@ -122,9 +129,12 @@ chrome.tabs.onRemoved.addListener((tabId) => removeEntry(tabId));
 chrome.tabs.onUpdated.addListener((tabId, info) => AuctionSweep.onTabUpdated(tabId, info));
 chrome.windows.onRemoved.addListener((windowId) => AuctionSweep.onWindowRemoved(windowId));
 chrome.alarms.onAlarm.addListener((alarm) =>
-  Promise.all([AuctionSweep.onAlarm(alarm), AuctionMonitor.onAlarm(alarm)])
+  Promise.all([AuctionSweep.onAlarm(alarm), AuctionMonitor.onAlarm(alarm), AuctionGhSync.onAlarm(alarm)])
 );
 chrome.storage.onChanged.addListener((changes, area) => AuctionMonitor.onStorageChanged(changes, area));
 chrome.notifications.onClicked.addListener((id) => AuctionMonitor.onNotificationClicked(id));
 AuctionSweep.recoverInterrupted().catch(() => {});
 AuctionMonitor.ensureAlarm();
+AuctionGhSync.ensureAlarm();
+// Đồng bộ ngay khi khởi động; lỗi đã được ghi vào trạng thái, nên chỉ bỏ qua phần còn lại.
+AuctionGhSync.runSync().catch(() => {});

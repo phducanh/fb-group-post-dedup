@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 function startBackground({ extRoot, chrome, readFile = (file) => fs.readFileSync(file, 'utf8') }) {
-  const context = vm.createContext({ chrome, console, URL, setTimeout, clearTimeout, fetch, AbortSignal });
+  const context = vm.createContext({ chrome, console, URL, setTimeout, clearTimeout, fetch, AbortSignal, TextEncoder, TextDecoder, atob, btoa });
   const run = (file) => vm.runInContext(readFile(path.join(extRoot, file)), context, { filename: file });
   context.importScripts = (...files) => files.forEach(run);
   run('background.js');

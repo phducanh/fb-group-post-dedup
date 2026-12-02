@@ -208,6 +208,7 @@
           { class: 'detail-actions' },
           h('button', { type: 'button', class: `btn ${watched ? '' : 'primary'} wide`, onClick: () => ctx.store.toggleWatch(record) }, icon('star', 15), watched ? 'Bỏ theo dõi' : 'Theo dõi'),
           status.kind === 'ended' || state.myBids[record.key] ? null : h('button', { type: 'button', class: 'btn wide', onClick: () => ctx.bid(record) }, icon('person', 15), 'Tôi đang đấu bài này'),
+          h('button', { type: 'button', class: 'btn wide', disabled: Boolean(state.sweep.running), onClick: () => ctx.reloadPost(record) }, icon('refresh', 15), 'Tải lại giá'),
           h('button', { type: 'button', class: 'btn wide', onClick: () => root.desktopApp.openExternal(record.url) }, icon('external', 15), 'Mở trên Facebook'),
           h('button', { type: 'button', class: 'btn wide', onClick: () => ctx.edit(record) }, icon('pencil', 15), record.manual ? 'Sửa nhập tay' : 'Nhập tay'),
           record.authorName ? h('button', { type: 'button', class: 'btn wide', title: `Ẩn ${record.authorName}`, onClick: () => ctx.hideSeller(record.authorName) }, icon('eyeOff', 15), h('span', { class: 'btn-label', text: `Ẩn ${record.authorName}` })) : null
