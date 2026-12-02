@@ -558,6 +558,20 @@ test('a fresh post matching a keyword is announced', async () => {
   assert.match(env.state.notifications[0].title, /leica/);
 });
 
+test('a live post under the deal ceiling is announced once, a pricier one is not', async () => {
+  const env = loadBackground();
+  env.state.sync.auctionDeals = [{ keyword: 'leica', maxPrice: 5000000, aliases: [] }];
+  env.state.local.auctions = {
+    [`${GROUP_A}:1`]: auction('1', { product: 'Máy ảnh Leica M6', currentPrice: 4000000 }),
+    [`${GROUP_A}:2`]: auction('2', { product: 'Leica M3', currentPrice: 9000000 }),
+  };
+  await tick(env);
+  await tick(env);
+
+  assert.equal(env.state.notifications.length, 1);
+  assert.match(env.state.notifications[0].title, /Kèo rẻ/);
+});
+
 test('finished sessions with a price are written to the price history', async () => {
   const env = loadBackground();
   const key = `${GROUP_A}:1`;

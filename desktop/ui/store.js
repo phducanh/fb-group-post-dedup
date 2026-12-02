@@ -10,7 +10,7 @@
   const actions = root.AppActions;
 
   const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'desktopSession'];
-  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionPace', 'auctionQuietHours'];
+  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours'];
   const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643'];
   const NOTIFY_DELAY_MS = 40;
 
@@ -145,6 +145,7 @@
     addGroup: (text) => setSync({ auctionGroups: actions.addGroup(state.groups, text) }),
     saveSetting: (key, value) => setSync({ [key]: value }),
     saveKeywords: (keywords) => setSync({ auctionKeywords: root.AuctionAlerts.cleanKeywords(keywords) }),
+    saveDeals: (deals) => setSync({ auctionDeals: root.AuctionAlerts.cleanDeals(deals) }),
     startSweep: (options) => send({ type: 'startAuctionSweep', ...options }),
     stopSweep: () => send({ type: 'stopAuctionSweep' }),
     // Giữ lại lịch sử giá, bài theo dõi và người bán đã ẩn (như extension).

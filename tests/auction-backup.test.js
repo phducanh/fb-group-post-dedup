@@ -11,7 +11,13 @@ const local = {
   auctionWatch: { 'a:1': { lastPrice: 5 } },
   auctionSamples: { huge: 'not exported' },
 };
-const sync = { auctionGroups: ['1', '2'], auctionKeywords: ['sony'], auctionMaxAgeDays: 7, unrelated: true };
+const sync = {
+  auctionGroups: ['1', '2'],
+  auctionKeywords: ['sony'],
+  auctionDeals: [{ keyword: 'sony', maxPrice: 5000000, aliases: [] }],
+  auctionMaxAgeDays: 7,
+  unrelated: true,
+};
 
 test('buildBackup keeps only the known keys', () => {
   const backup = buildBackup(local, sync, NOW);
@@ -19,7 +25,7 @@ test('buildBackup keeps only the known keys', () => {
   assert.equal(backup.app, 'group-post-dedup');
   assert.equal(backup.exportedAt, NOW);
   assert.deepEqual(Object.keys(backup.local).sort(), ['auctionFinished', 'auctionWatch', 'auctions']);
-  assert.deepEqual(Object.keys(backup.sync).sort(), ['auctionGroups', 'auctionKeywords', 'auctionMaxAgeDays']);
+  assert.deepEqual(Object.keys(backup.sync).sort(), ['auctionDeals', 'auctionGroups', 'auctionKeywords', 'auctionMaxAgeDays']);
 });
 
 test('a backup round-trips through JSON', () => {

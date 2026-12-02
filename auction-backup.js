@@ -20,6 +20,8 @@
     isObject(value) && Object.values(value).every((item) => Number.isFinite(item));
   const isObjectMap = (value) => isObject(value) && Object.values(value).every(isObject);
   const isArrayMap = (value) => isObject(value) && Object.values(value).every(Array.isArray);
+  const isDealList = (value) =>
+    Array.isArray(value) && value.every((item) => isObject(item) && typeof item.keyword === 'string' && Number.isFinite(item.maxPrice));
   const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value));
 
   // Khoá trong chrome.storage.local và cách kiểm tra từng khoá.
@@ -36,6 +38,7 @@
   const SYNC_VALIDATORS = {
     auctionGroups: isStringList,
     auctionKeywords: isStringList,
+    auctionDeals: isDealList,
     auctionMaxAgeDays: (value) => Number.isFinite(value) && value > 0,
     auctionSkipLocked: (value) => typeof value === 'boolean',
     auctionReminders: (value) => ['off', 'watched', 'all'].includes(value),

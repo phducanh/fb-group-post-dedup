@@ -283,6 +283,9 @@ input[aria-invalid='true'] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dang
 .chip-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 0; border-radius: 999px; background: var(--fill); }
 .chip-btn:hover { background: var(--fill-hover); }
 .add-field { display: flex; gap: 8px; }
+.deal-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.deal-form input { min-width: 0; flex: 1 1 140px; }
+.deal-form .deal-aliases { flex-basis: 260px; }
 
 /* ---------- Sheet + toast ---------- */
 .sheet {

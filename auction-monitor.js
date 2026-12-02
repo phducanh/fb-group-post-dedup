@@ -19,7 +19,7 @@
   const HOUR_MS = 60 * 60 * 1000;
   const STATE_KEY = 'auctionAlertState';
   const STATUS_KEY = 'auctionSweepStatus';
-  const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionPace', 'auctionQuietHours'];
+  const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours'];
   const NOTIFICATION_PREFIX = 'auction:';
   const ICON = 'icons/icon128.png';
   const FACEBOOK_ORIGIN = 'https://www.facebook.com/';
@@ -109,7 +109,7 @@
     return { ...state, healthAlertAt: latest.at };
   }
 
-  /** Kiểm tra một lượt: nhắc giờ, báo giá, báo từ khoá, lịch sử giá, cảnh báo bộ đọc hỏng. */
+  /** Kiểm tra một lượt: nhắc giờ, báo giá, báo từ khoá, săn kèo rẻ, lịch sử giá, cảnh báo bộ đọc hỏng. */
   async function check(now = Date.now()) {
     const data = await readAll();
     const { AuctionAlerts, AuctionHistory } = root;
@@ -131,8 +131,14 @@
       sent: data.state.keywords,
       now,
     });
+    const deals = AuctionAlerts.dealAlerts({
+      records,
+      deals: settings.deals,
+      sent: data.state.deals,
+      now,
+    });
 
-    const outgoing = [...reminders.due, ...prices.alerts, ...outbid.alerts, ...keywords.alerts];
+    const outgoing = [...reminders.due, ...prices.alerts, ...outbid.alerts, ...keywords.alerts, ...deals.alerts];
     for (const item of outgoing) await notify(item);
 
     const healthState = await alertOnHealth(data.health, data.state);
@@ -140,6 +146,7 @@
       ...healthState,
       reminders: AuctionAlerts.pruneByKeys(reminders.sent, records),
       keywords: AuctionAlerts.pruneByKeys(keywords.sent, records),
+      deals: AuctionAlerts.pruneByKeys(deals.sent, records),
     };
     const watch = await mergeField(WATCH_KEY, prices.watch, 'lastPrice');
     const myBids = await mergeField(MYBIDS_KEY, outbid.myBids, 'lastAlertPrice');

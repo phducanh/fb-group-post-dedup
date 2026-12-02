@@ -6,7 +6,7 @@
   const { formatMoney, formatRemaining } = root.AppFormat;
   const { statusOf } = root.AppViews;
   const { highestPrice } = root.AuctionCore;
-  const { matchedKeywords } = root.AuctionAlerts;
+  const { matchedKeywords, findDeal } = root.AuctionAlerts;
   const STAGGER_ROWS = 14;
   const STAGGER_MS = 16;
   const BID_TAGS = { leading: ['Dẫn đầu', 'ok'], outbid: ['Bị vượt giá', 'bad'], 'over-limit': ['Vượt giới hạn', 'bad'] };
@@ -77,6 +77,7 @@
     const selected = ctx.ui.selectedKey === record.key;
     const watched = Boolean(ctx.state.watch[record.key]);
     const keywordHits = matchedKeywords(record, ctx.state.alertSettings.keywords);
+    const dealHit = status.kind !== 'ended' ? findDeal(record, ctx.state.alertSettings.deals) : null;
     const bidStatus = root.AppViews.myBidStatus(record, ctx.state.myBids[record.key]);
     const bidTag = bidStatus && status.kind !== 'ended' ? BID_TAGS[bidStatus] : null;
     const price = priceParts(record);
@@ -119,7 +120,7 @@
       h(
         'div',
         { class: 'row-main' },
-        h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: titleOf(record) }), bidTag ? h('span', { class: `tag ${bidTag[1]}`, text: bidTag[0] }) : null, keywordHits.length > 0 ? h('span', { class: 'tag', text: 'Từ khoá' }) : null),
+        h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: titleOf(record) }), bidTag ? h('span', { class: `tag ${bidTag[1]}`, text: bidTag[0] }) : null, keywordHits.length > 0 ? h('span', { class: 'tag', text: 'Từ khoá' }) : null, dealHit ? h('span', { class: 'tag', text: 'Kèo rẻ', title: `Dưới giá trần ${dealHit.deal.maxPrice.toLocaleString('vi-VN')} ₫` }) : null),
         h('div', { class: 'row-sub', text: byline })
       ),
       h(

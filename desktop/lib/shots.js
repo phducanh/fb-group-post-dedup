@@ -49,7 +49,13 @@ function demoData(now) {
       auctionHiddenAuthors: ['Spam Shop'],
       auctionSweepStatus: { running: false, result: 'done', finishedAt: now - 5 * MIN },
     },
-    sync: { auctionKeywords: ['leica', 'sony a7'], auctionGroups: ['316605308060947', '426208205081'] },
+    sync: {
+      auctionKeywords: ['leica', 'sony a7'],
+      auctionDeals: [
+        { keyword: 'sony a7', maxPrice: 25000000, aliases: ['a7iii'] },
+        { keyword: 'jbl', maxPrice: 1500000, aliases: [] },
+      ], auctionGroups: ['316605308060947', '426208205081'],
+    },
   };
 }
 
@@ -102,6 +108,8 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('4-history');
   await click('[data-focus-id="page-settings"]');
   await shot('5-settings');
+  await page("document.querySelector('.page-scroll').scrollTop = 520");
+  await shot('5b-settings-notifications');
   nativeTheme.themeSource = 'dark';
   await click('[data-focus-id="view-running"]');
   await click('.row');

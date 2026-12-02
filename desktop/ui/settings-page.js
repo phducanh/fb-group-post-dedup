@@ -41,6 +41,29 @@
     return h('div', { class: 'add-field' }, input, h('button', { type: 'button', class: 'btn', onClick: submit }, buttonLabel));
   }
 
+  // Săn kèo rẻ: từ khoá + giá trần (+ tên khác, vd viết tắt / viết lái). Bài khớp và giá không quá trần sẽ được báo.
+  function dealsBlock(ctx) {
+    const { store, sheets, state } = ctx;
+    const { deals } = state.alertSettings;
+    const field = (placeholder, className) => h('input', { type: 'text', class: className, placeholder, autocomplete: 'off', 'aria-label': placeholder });
+    const keyword = field('Từ khoá, vd: gạo gấu', 'deal-keyword');
+    const price = field('Giá trần, vd: 300k', 'deal-price');
+    const aliases = field('Tên khác, cách nhau dấu phẩy (tuỳ chọn)', 'deal-aliases');
+    const submit = () => {
+      const deal = root.AuctionAlerts.buildDeal({ keyword: keyword.value, price: price.value, aliases: aliases.value });
+      if (!deal) return sheets.toast('Nhập từ khoá và giá trần hợp lệ, ví dụ 300k hoặc 8tr.');
+      store.saveDeals([...deals.filter((item) => item.keyword !== deal.keyword), deal]);
+      [keyword, price, aliases].forEach((input) => { input.value = ''; });
+      return undefined;
+    };
+    [keyword, price, aliases].forEach((input) => input.addEventListener('keydown', (event) => event.key === 'Enter' && submit()));
+    const money = new Intl.NumberFormat('vi-VN');
+    const list = deals.length === 0
+      ? h('span', { class: 'secondary small', text: 'Chưa có mục nào' })
+      : h('div', { class: 'chips' }, deals.map((deal) => h('button', { type: 'button', class: 'chip-btn', title: deal.aliases.length ? `Tên khác: ${deal.aliases.join(', ')}` : 'Bỏ', onClick: () => store.saveDeals(deals.filter((item) => item !== deal)) }, `${deal.keyword} ≤ ${money.format(deal.maxPrice)} ₫`, icon('close', 11))));
+    return h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Săn kèo rẻ' }), h('small', { class: 'hint', text: 'Báo khi bài còn đấu được khớp từ khoá (hoặc tên khác) và giá hiện tại hoặc giá mua đứt không quá giá trần.' })), list, h('div', { class: 'deal-form' }, keyword, price, aliases, h('button', { type: 'button', class: 'btn', onClick: submit }, 'Thêm')));
+  }
+
   // Giờ yên lặng: trong khoảng này app không tự quét nền (nhắc giờ và thông báo vẫn hoạt động).
   function quietRow(ctx) {
     const quiet = ctx.state.alertSettings.quietHours;
@@ -116,6 +139,7 @@
             row('Nhắc trước giờ kết thúc', select([['watched', 'Bài đang theo dõi'], ['all', 'Mọi bài còn hạn'], ['off', 'Tắt']], alertSettings.reminders, (value) => store.saveSetting('auctionReminders', value), 'Nhắc trước giờ kết thúc'), 'Nhắc khi còn 30, 10 và 2 phút.'),
             row('Kiểm tra thông báo', h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.testNotification() }, 'Gửi thử'), h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openNotificationSettings() }, 'Cài đặt macOS…')), 'Không thấy thông báo thử thì bật quyền cho app trong Cài đặt hệ thống > Thông báo.'),
             h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Từ khoá theo dõi' }), h('small', { class: 'hint', text: 'Báo khi có bài mới chứa tất cả các từ.' })), chips(alertSettings.keywords, (keyword) => store.saveKeywords(alertSettings.keywords.filter((item) => item !== keyword)), 'Chưa có từ khoá'), addField('Thêm từ khoá, vd: sony a7', 'Thêm', (value) => store.saveKeywords([...alertSettings.keywords, value]))),
+            dealsBlock(ctx),
           ]
         ),
         group('Nhóm theo dõi', [

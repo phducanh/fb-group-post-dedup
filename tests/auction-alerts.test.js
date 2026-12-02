@@ -266,10 +266,10 @@ test('cleanDeals keeps valid entries, dedupes by keyword and drops bad prices', 
 });
 
 test('buildDeal reads Vietnamese prices and comma separated aliases, rejects invalid input', () => {
-  assert.deepEqual(alerts.buildDeal({ keyword: 'gạo gấu', price: '8,5tr', aliases: 'gao au, gạo ấu ,' }), {
+  assert.deepEqual(alerts.buildDeal({ keyword: 'gạo gấu', price: '8,5tr', aliases: 'gao au, ấu 5kg ,' }), {
     keyword: 'gạo gấu',
     maxPrice: 8500000,
-    aliases: ['gao au', 'gạo ấu'],
+    aliases: ['gao au', 'ấu 5kg'],
   });
   assert.equal(alerts.buildDeal({ keyword: '  ', price: '8tr' }), null);
   assert.equal(alerts.buildDeal({ keyword: 'sony', price: 'abc' }), null);
