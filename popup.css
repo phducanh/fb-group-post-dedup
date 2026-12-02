@@ -99,3 +99,19 @@ textarea {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
+
+#authorAllowlist {
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.blocked-list {
+  margin: 6px 0;
+  padding-left: 18px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+details summary {
+  cursor: pointer;
+}

@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "Group Post Dedup",
   "short_name": "Post Dedup",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Thu gọn hoặc ẩn các bài trùng nội dung của cùng một người đăng ở nhiều nhóm trên bảng tin, để bạn không đọc lại.",
-  "permissions": ["storage", "alarms"],
+  "permissions": ["storage", "alarms", "notifications"],
   "background": {
     "service_worker": "background.js"
   },
@@ -27,6 +27,7 @@
       "js": [
         "core.js",
         "auction-core.js",
+        "auction-records.js",
         "content.js",
         "comment-block.js",
         "profile-block.js",

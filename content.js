@@ -4,7 +4,7 @@
   if (globalThis.__fbFeedDedupLoaded) return;
   globalThis.__fbFeedDedupLoaded = true;
 
-  const { DEFAULT_OPTIONS, createRegistry, isCommentLabel } = globalThis.DedupCore;
+  const { DEFAULT_OPTIONS, createRegistry, isCommentLabel, isAllowedAuthor, bumpDaily } = globalThis.DedupCore;
 
   const MAX_EXTRACT_ATTEMPTS = 60;
   const DIAGNOSE_MAX_ARTICLES = 12;
@@ -38,7 +38,10 @@
   const PROFILE_PATH = /^\/([A-Za-z0-9.]+)\/?$/;
 
   const SEEN_STORAGE_KEY = 'seenPosts';
+  const DAILY_STORAGE_KEY = 'dedupDaily';
+  const ALLOWLIST_KEY = 'authorAllowlist';
   const PERSIST_DEBOUNCE_MS = 1000;
+  const DAILY_DEBOUNCE_MS = 2000;
 
   const settings = {
     ...DEFAULT_OPTIONS,
@@ -55,6 +58,10 @@
   const shownRoots = new Map();
   let scanFrame = null;
   let persistTimer = null;
+  // Bộ đếm "đã thu gọn hôm nay" (popup hiển thị): mỗi bài trùng chỉ đếm một lần trong lần mở trang này.
+  const countedHidden = new Set();
+  let pendingHidden = 0;
+  let dailyTimer = null;
   // Chỉ quét sau khi đã nạp xong bài đã nhớ, để không phân loại thiếu dữ liệu.
   let isReady = false;
   let onDetailPage = false;
@@ -226,7 +233,36 @@
       : `Bài trùng nội dung của ${author}, đã xem trước đó${group}`;
   }
 
-  function buildBanner(article, original, isOlderCopy) {
+  function countHidden(identity) {
+    if (countedHidden.has(identity)) return;
+    countedHidden.add(identity);
+    pendingHidden += 1;
+    if (dailyTimer === null) dailyTimer = setTimeout(flushDaily, DAILY_DEBOUNCE_MS);
+  }
+
+  function flushDaily() {
+    dailyTimer = null;
+    const amount = pendingHidden;
+    pendingHidden = 0;
+    if (amount === 0) return;
+    chrome.storage.local.get(DAILY_STORAGE_KEY, (stored) => {
+      if (chrome.runtime.lastError) return;
+      chrome.storage.local.set({ [DAILY_STORAGE_KEY]: bumpDaily(stored[DAILY_STORAGE_KEY], Date.now(), amount) });
+    });
+  }
+
+  // "Luôn hiện người này": thêm tên người đăng vào danh sách không bao giờ lọc (đồng bộ qua sync,
+  // popup cũng sửa được danh sách này). Đổi cài đặt làm trang tự lọc lại từ đầu.
+  function allowAuthor(authorName) {
+    chrome.storage.sync.get(ALLOWLIST_KEY, (stored) => {
+      if (chrome.runtime.lastError) return;
+      const current = Array.isArray(stored[ALLOWLIST_KEY]) ? stored[ALLOWLIST_KEY] : [];
+      if (isAllowedAuthor(authorName, current)) return;
+      chrome.storage.sync.set({ [ALLOWLIST_KEY]: [...current, authorName] });
+    });
+  }
+
+  function buildBanner(article, original, isOlderCopy, authorName = '') {
     const banner = document.createElement('div');
     banner.className = 'dedup-banner';
 
@@ -245,16 +281,24 @@
     });
 
     banner.append(text, toggle);
+    if (authorName) {
+      const allow = document.createElement('button');
+      allow.type = 'button';
+      allow.className = 'dedup-banner__toggle';
+      allow.textContent = 'Luôn hiện người này';
+      allow.addEventListener('click', () => allowAuthor(authorName));
+      banner.append(allow);
+    }
     return banner;
   }
 
-  function markDuplicate(article, original, isOlderCopy = false) {
+  function markDuplicate(article, original, isOlderCopy = false, authorName = '') {
     signatures.set(article, signatureOf(article));
     verified.add(article);
     article.dataset.dedupState = 'duplicate';
     article.style.display = 'none';
     if (settings.mode === 'collapse') {
-      const banner = buildBanner(article, original, isOlderCopy);
+      const banner = buildBanner(article, original, isOlderCopy, authorName);
       banner.dataset.dedupBanner = '1';
       article.before(banner);
     }
@@ -287,6 +331,11 @@
     attempts.set(article, tries);
 
     const post = extractPost(article);
+    // Người đăng trong danh sách "không bao giờ lọc": giữ nguyên bài, không đưa vào so trùng.
+    if (isAllowedAuthor(post.authorName, settings.authorAllowlist)) {
+      handled.add(article);
+      return;
+    }
     const result = registry.classify(post, {
       ...settings,
       isNewerThan: (originalIdentity) => isNewerThanShown(article, originalIdentity),
@@ -298,7 +347,8 @@
 
     handled.add(article);
     if (result.status === 'duplicate') {
-      markDuplicate(article, result.original);
+      markDuplicate(article, result.original, false, post.authorName);
+      countHidden(result.identity);
       return;
     }
 
@@ -312,7 +362,8 @@
     const oldRoot = shownRoots.get(oldIdentity);
     shownRoots.delete(oldIdentity);
     if (!oldRoot || !oldRoot.isConnected || oldRoot.dataset.dedupState) return;
-    markDuplicate(oldRoot, newestPost, true);
+    markDuplicate(oldRoot, newestPost, true, newestPost.authorName);
+    countHidden(oldIdentity);
   }
 
   // Trả wrapper về trạng thái ban đầu để được phân loại lại.

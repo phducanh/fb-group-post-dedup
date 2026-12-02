@@ -11,7 +11,7 @@ const {
   highestPrice,
   textKey,
   compareNewest,
-} = require('../auction-core.js');
+} = require('../auction-records.js');
 
 // Thứ 5, 31/10/2024 10:00 giờ máy.
 const REFERENCE = new Date(2024, 9, 31, 10, 0).getTime();
@@ -143,7 +143,7 @@ test('highestPrice prefers the larger of comment bids and stated current price',
   assert.equal(highestPrice({}), null);
 });
 
-const { parsePostTime, isOlderThan, isExcluded, readSettings } = require('../auction-core.js');
+const { parsePostTime, isOlderThan, isExcluded, readSettings } = require('../auction-records.js');
 
 test('parsePostTime reads relative Facebook timestamps', () => {
   assert.equal(parsePostTime('Vừa xong', REFERENCE), REFERENCE);
@@ -198,7 +198,7 @@ test('isExcluded applies locked comments and maximum age settings', () => {
   assert.equal(isExcluded({ postedAt: now - 6 * day, commentsLocked: true }, relaxed, now), false);
 });
 
-const { isBuyoutComment, isEnded } = require('../auction-core.js');
+const { isBuyoutComment, isEnded } = require('../auction-records.js');
 
 test('parseBid reads many Vietnamese bid styles', () => {
   const cases = {
@@ -283,7 +283,7 @@ test('a bought-out auction is ended and priced at the buy-now price', () => {
   assert.equal(isEnded({ deadlineAt: REFERENCE + 1e9 }, REFERENCE), false);
 });
 
-const { dedupeRecords } = require('../auction-core.js');
+const { dedupeRecords } = require('../auction-records.js');
 
 function rec(key, overrides) {
   return { key, groupKey: 'g', postId: '', textKey: 'abc', firstSeenAt: 10, updatedAt: 10, ...overrides };
@@ -323,7 +323,7 @@ test('unavailable posts count as ended', () => {
   assert.equal(isEnded({ unavailable: true, deadlineAt: REFERENCE + 1e9 }, REFERENCE), true);
 });
 
-const { parseLotBid, parseLots, mergeLots, lotsFromBids } = require('../auction-core.js');
+const { parseLotBid, parseLots, mergeLots, lotsFromBids } = require('../auction-records.js');
 
 const MULTI_LOT_POST = `Bid scan, gậy aba đỏ, book dcd
 S1 gậy aba đỏ trạng như video mình ko bao lên chưa test
@@ -391,7 +391,7 @@ test('lotsFromBids and mergeLots keep the highest price per lot', () => {
   assert.deepEqual(merged['1'], { title: 'gậy', highestBid: 70000, bidCount: 2 });
 });
 
-const { missingInfo, unreadComments, reparseFromSample } = require('../auction-core.js');
+const { missingInfo, unreadComments, reparseFromSample } = require('../auction-records.js');
 
 test('missingInfo lists what could not be read', () => {
   assert.deepEqual(missingInfo({ postId: '', title: 'x' }), ['link', 'deadline', 'price']);
@@ -422,7 +422,7 @@ test('reparseFromSample never overwrites information already read', () => {
   assert.equal(next.startPrice, 999000);
 });
 
-const { productName } = require('../auction-core.js');
+const { productName } = require('../auction-records.js');
 
 test('product names skip auction labels and session info', () => {
   const cases = {
@@ -456,7 +456,7 @@ test('a starting price of 0 is a real price, not missing information', () => {
   assert.deepEqual(missingInfo({ postId: '1', deadlineAt: 1, startPrice: null }), ['price']);
 });
 
-const { applyManual, isFinished, postIdFromLink } = require('../auction-core.js');
+const { applyManual, isFinished, postIdFromLink } = require('../auction-records.js');
 
 test('applyManual overlays typed-in info without touching the scanned fields', () => {
   const record = {
@@ -524,7 +524,7 @@ test('dedupeRecords prefers the full copy over the truncated one', () => {
   assert.equal(merged['g:123'].deadlineAt, 5);
 });
 
-const { conditionOf, conditionsOf } = require('../auction-core.js');
+const { conditionOf, conditionsOf } = require('../auction-records.js');
 
 test('every condition in a post is listed, in order and without duplicates', () => {
   const text = [
@@ -597,7 +597,7 @@ test('a truncated record still shows the condition found in the visible part', (
   assert.equal(draft.condition, 'Cũ, trầy nhẹ');
 });
 
-const { scrapedFacts } = require('../auction-core.js');
+const { scrapedFacts } = require('../auction-records.js');
 
 test('scrapedFacts lists what could be read from a post that is missing other info', () => {
   const text = 'Đấu giá\nĐèn bàn Pixar\nTình trạng: mới 95%\nGiá khởi điểm 100k\nEnd 21h 2/11';
@@ -642,7 +642,7 @@ test('a post that opens with rules and greetings does not take them as the produ
   assert.equal(productName('Đấu giá nè\nBàn phím cơ Keychron K2\nEnd 22h'), 'Bàn phím cơ Keychron K2');
 });
 
-const { compareByDeadline, isInGracePeriod } = require('../auction-core.js');
+const { compareByDeadline, isInGracePeriod } = require('../auction-records.js');
 
 test('a post that ended less than 30 minutes ago stays among the running ones, oldest deadline first', () => {
   const now = 1_000_000_000;
@@ -697,4 +697,150 @@ test('reads a dash-bulleted bid post that writes the deadline without a year', (
   assert.equal(post.startPrice, 100000);
   assert.equal(post.deadline.at, new Date('2026-11-21T22:00:00+07:00').getTime());
   assert.equal(post.buyNowPrice, null);
+});
+
+test('productName strips a product label that follows an auction tag on the same line', () => {
+  const { productName } = require('../auction-records.js');
+
+  assert.equal(productName('[ĐẤU GIÁ] Tên SP: Máy ảnh Sony A7 III body\nGiá khởi điểm: 15tr'), 'Máy ảnh Sony A7 III body');
+  assert.equal(productName('Bid #12 Sản phẩm: Loa JBL\nstart 500k'), 'Loa JBL');
+});
+
+test('isGenericGroupName recognises Facebook headings that are not a group name', () => {
+  const { isGenericGroupName } = require('../auction-records.js');
+
+  assert.equal(isGenericGroupName('Trang chủ'), true);
+  assert.equal(isGenericGroupName('  trang chu '), true);
+  assert.equal(isGenericGroupName('Home'), true);
+  assert.equal(isGenericGroupName('Thông báo'), true);
+  assert.equal(isGenericGroupName(''), true);
+  assert.equal(isGenericGroupName(undefined), true);
+  assert.equal(isGenericGroupName('Hội máy ảnh cũ'), false);
+  assert.equal(isGenericGroupName('Nhóm Mua Bán Đồ Cũ'), false);
+});
+
+test('pickGroupName skips generic headings and falls back to the page title', () => {
+  const { pickGroupName } = require('../auction-records.js');
+
+  assert.equal(pickGroupName({ headings: ['Trang chủ', '  Hội máy   ảnh cũ '] }), 'Hội máy ảnh cũ');
+  assert.equal(pickGroupName({ headings: ['Trang chủ'], title: '(3) Hội máy ảnh cũ | Facebook' }), 'Hội máy ảnh cũ');
+  assert.equal(pickGroupName({ headings: [], title: 'Đồ sưu tầm - Facebook' }), 'Đồ sưu tầm');
+  assert.equal(pickGroupName({ headings: ['Trang chủ'], title: 'Facebook' }), '');
+  assert.equal(pickGroupName({ headings: ['Trang chủ'], title: '(12) Facebook' }), '');
+  assert.equal(pickGroupName({ headings: [], title: '' }), '');
+  assert.equal(pickGroupName({}), '');
+});
+
+test('repairGroupNames replaces generic stored names with the best known name of the same group', () => {
+  const { repairGroupNames } = require('../auction-records.js');
+  const records = [
+    { key: 'a:1', groupKey: 'a', groupName: 'Trang chủ' },
+    { key: 'a:2', groupKey: 'a', groupName: 'Hội máy ảnh cũ' },
+    { key: 'a:3', groupKey: 'a', groupName: '' },
+    { key: 'b:1', groupKey: 'b', groupName: 'Trang chủ' },
+    { key: 'c:1', groupKey: 'c', groupName: 'Đồ sưu tầm' },
+  ];
+  const repaired = repairGroupNames(records);
+
+  assert.deepEqual(repaired.map((item) => item.groupName), ['Hội máy ảnh cũ', 'Hội máy ảnh cũ', 'Hội máy ảnh cũ', '', 'Đồ sưu tầm']);
+  assert.equal(records[0].groupName, 'Trang chủ');
+});
+
+test('pickPostImage takes the largest real photo and skips avatars, emoji and tiny icons', () => {
+  const { pickPostImage } = require('../auction-records.js');
+  const photo = (src, width, height) => ({ src, width, height });
+  const images = [
+    photo('https://scontent.fbcdn.net/avatar.jpg', 40, 40),
+    photo('https://static.xx.fbcdn.net/images/emoji.php/v9/x.png', 18, 18),
+    photo('https://scontent.fbcdn.net/small.jpg', 200, 150),
+    photo('https://scontent.fbcdn.net/big.jpg', 500, 400),
+    photo('data:image/gif;base64,AAAA', 600, 600),
+    photo('http://insecure.example/x.jpg', 700, 700),
+  ];
+
+  assert.equal(pickPostImage(images), 'https://scontent.fbcdn.net/big.jpg');
+});
+
+test('pickPostImage returns an empty string when the post has no usable photo', () => {
+  const { pickPostImage } = require('../auction-records.js');
+
+  assert.equal(pickPostImage([]), '');
+  assert.equal(pickPostImage([{ src: 'https://scontent.fbcdn.net/a.jpg', width: 50, height: 50 }]), '');
+  assert.equal(pickPostImage(undefined), '');
+});
+
+test('parseAuctionPost reads the bid step written in the usual ways', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;
+
+  assert.equal(step('Bid máy ảnh\nBước giá: 20k'), 20000);
+  assert.equal(step('Bid máy ảnh\nBước nhảy 50.000đ'), 50000);
+  assert.equal(step('Auction\nstart 500k step 100k'), 100000);
+  assert.equal(step('Giá khởi điểm 15tr, bước 200k'), 200000);
+  assert.equal(step('Bid\nbước nhảy: 1tr'), 1000000);
+  assert.equal(step('Bid\nBước giá +20k'), 20000);
+  assert.equal(step('Bid\nMỗi lần tăng tối thiểu 20k'), 20000);
+  assert.equal(step('Bid\nBG: 30k'), 30000);
+});
+
+test('parseAuctionPost does not mistake a numbered step or a missing step for a bid step', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;
+
+  assert.equal(step('Bid máy ảnh\nBước 1: chuẩn bị tiền\nBước 2: chuyển khoản'), null);
+  assert.equal(step('Bid máy ảnh\nGiá khởi điểm 15tr'), null);
+  assert.equal(step(''), null);
+});
+
+test('the bid step does not disturb the start price and vice versa', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const parsed = parseAuctionPost('Bid Sony\nGiá khởi điểm 15tr\nBước giá 200k\nKết thúc 21h30 2/11', REFERENCE);
+
+  assert.equal(parsed.startPrice, 15000000);
+  assert.equal(parsed.stepPrice, 200000);
+});
+
+test('stepPrice flows through merging, re-reading saved samples, manual input and scraped facts', () => {
+  const { dedupeRecords, reparseFromSample, applyManual, scrapedFacts } = require('../auction-records.js');
+  const base = { key: 'g:1', groupKey: 'g', postId: '1', url: 'https://www.facebook.com/groups/g/posts/1/', textKey: 'abc', textLength: 10, updatedAt: 1 };
+
+  const merged = dedupeRecords({
+    'g:1': { ...base, stepPrice: 20000 },
+    'g:tabc': { ...base, key: 'g:tabc', postId: '', textLength: 5, stepPrice: null },
+  });
+  assert.equal(Object.values(merged)[0].stepPrice, 20000);
+
+  const reparsed = reparseFromSample({ ...base, stepPrice: null }, { text: 'Bid Sony\nBước giá 50k\nKết thúc 21h30 2/11', capturedAt: REFERENCE, unreadComments: [] });
+  assert.equal(reparsed.stepPrice, 50000);
+  assert.equal(reparseFromSample({ ...base, stepPrice: 10000 }, { text: 'Bid Sony\nBước giá 50k', capturedAt: REFERENCE, unreadComments: [] }).stepPrice, 10000);
+
+  assert.equal(applyManual({ ...base, stepPrice: 10000, manual: { stepPrice: 30000 } }).stepPrice, 30000);
+  assert.equal(scrapedFacts({ ...base, stepPrice: 20000 }, 'Bid').stepPrice, 20000);
+  assert.equal(scrapedFacts(base, 'Bid Sony\nBước giá 50k', REFERENCE).stepPrice, 50000);
+});
+
+test('pickBidder keeps the higher bid, keeps the first of equal bids, and ignores missing bidders', () => {
+  const { pickBidder } = require('../auction-records.js');
+  const an = { name: 'An', profileUrl: 'https://www.facebook.com/an', amount: 100000 };
+  const binh = { name: 'Bình', profileUrl: 'https://www.facebook.com/binh', amount: 150000 };
+  const cuong = { name: 'Cường', profileUrl: 'https://www.facebook.com/cuong', amount: 100000 };
+
+  assert.equal(pickBidder(an, binh), binh);
+  assert.equal(pickBidder(binh, an), binh);
+  assert.equal(pickBidder(an, cuong), an);
+  assert.equal(pickBidder(undefined, an), an);
+  assert.equal(pickBidder(an, null), an);
+  assert.equal(pickBidder(null, undefined), null);
+});
+
+test('combining duplicate records keeps the highest bidder', () => {
+  const { dedupeRecords } = require('../auction-records.js');
+  const base = { groupKey: 'g', textKey: 'abc', textLength: 10, updatedAt: 1, url: 'https://www.facebook.com/x' };
+  const low = { name: 'An', profileUrl: 'https://www.facebook.com/an', amount: 100000 };
+  const high = { name: 'Bình', profileUrl: 'https://www.facebook.com/binh', amount: 150000 };
+  const merged = Object.values(
+    dedupeRecords({ 'g:1': { ...base, key: 'g:1', postId: '1', highestBidder: low }, 'g:tabc': { ...base, key: 'g:tabc', postId: '', highestBidder: high } })
+  )[0];
+
+  assert.equal(merged.highestBidder.name, 'Bình');
 });

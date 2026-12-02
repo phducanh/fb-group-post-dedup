@@ -2,11 +2,21 @@
 
 // Service worker: mở tab nền để chặn qua trang cá nhân (khi menu comment không có mục
 // "Chặn"), xác nhận đúng tab đó với profile-block.js, đóng tab và báo kết quả về tab gốc.
-// Điều phối quét bài đấu giá nằm ở auction-sweep.js.
-importScripts('core.js', 'auction-core.js', 'auction-sweep.js');
+// Điều phối quét bài đấu giá nằm ở auction-sweep.js; nhắc giờ, báo giá và quét nền nằm ở
+// auction-monitor.js.
+importScripts(
+  'core.js',
+  'auction-core.js',
+  'auction-records.js',
+  'auction-alerts.js',
+  'auction-ai-match.js',
+  'auction-history.js',
+  'auction-sweep.js',
+  'auction-monitor.js'
+);
 
 const { toProfileUrl } = globalThis.DedupCore;
-const { AuctionSweep } = globalThis;
+const { AuctionSweep, AuctionMonitor } = globalThis;
 
 const STORAGE_KEY = 'blockTabs';
 const BLOCK_HASH = '#dedup-block';
@@ -83,7 +93,9 @@ async function handleMessage(message, sender) {
     case 'openAuctions':
       return openAuctions();
     case 'startAuctionSweep':
-      return AuctionSweep.start({ force: Boolean(message.force) });
+      return AuctionSweep.start({ force: Boolean(message.force), watchedOnly: Boolean(message.watchedOnly) });
+    case 'checkAuctionNow':
+      return AuctionMonitor.check().then(() => ({ ok: true }));
     case 'stopAuctionSweep':
       return AuctionSweep.stop();
     case 'auctionSweepStepDone':
@@ -109,4 +121,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 chrome.tabs.onRemoved.addListener((tabId) => removeEntry(tabId));
 chrome.tabs.onUpdated.addListener((tabId, info) => AuctionSweep.onTabUpdated(tabId, info));
 chrome.windows.onRemoved.addListener((windowId) => AuctionSweep.onWindowRemoved(windowId));
-chrome.alarms.onAlarm.addListener((alarm) => AuctionSweep.onAlarm(alarm));
+chrome.alarms.onAlarm.addListener((alarm) =>
+  Promise.all([AuctionSweep.onAlarm(alarm), AuctionMonitor.onAlarm(alarm)])
+);
+chrome.storage.onChanged.addListener((changes, area) => AuctionMonitor.onStorageChanged(changes, area));
+chrome.notifications.onClicked.addListener((id) => AuctionMonitor.onNotificationClicked(id));
+AuctionSweep.recoverInterrupted().catch(() => {});
+AuctionMonitor.ensureAlarm();

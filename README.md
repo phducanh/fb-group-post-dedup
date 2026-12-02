@@ -15,6 +15,9 @@ Chrome extension (Manifest V3), không liên kết với Meta/Facebook. Thu gọ
 - Thu gọn (có nút Hiện bài) hoặc ẩn hoàn toàn.
 - Độ giống tối thiểu (mặc định 85%).
 - Hiện nút **Chặn** nhanh ở mỗi comment (mặc định bật).
+- **Ghi nhật ký tài khoản đã chặn** (mặc định bật): xem lại ở mục *Tài khoản đã chặn* trong popup (20 mới nhất, tối đa 200 được giữ), có nút **Xóa nhật ký**. Chỉ lưu tên, link hồ sơ và ngày chặn trong máy.
+- **Người đăng không bao giờ bị lọc**: mỗi dòng một tên (không phân biệt hoa thường, dấu). Cũng thêm được ngay từ nút **Luôn hiện người này** trên dòng "Bài trùng…".
+- Popup hiện thêm **số bài trùng đã thu gọn hôm nay**. Số này cộng dồn theo từng lần mở trang nên reload trang có thể đếm lại cùng một bài.
 
 ## Cách hoạt động
 
@@ -38,6 +41,18 @@ Mỗi comment của người khác có thêm nút **Chặn** cạnh "Trả lời
 - Tắt hẳn nút bằng công tắc **Hiện nút Chặn nhanh ở mỗi comment**.
 
 ## Theo dõi bài đấu giá
+
+Trang danh sách có thêm các phần sau (chi tiết ở các mục bên dưới):
+
+- **Theo dõi bài (☆/★)** và **nhắc trước giờ kết thúc**: nút *Theo dõi* ở mỗi dòng. Bài đang theo dõi được nhắc bằng thông báo của Chrome khi còn **30, 10 và 2 phút** (mỗi mốc một lần, tới trễ thì chỉ nhắc mốc gần nhất), và được báo khi **có người trả giá cao hơn** lúc bắt đầu theo dõi. Chọn *Nhắc trước giờ kết thúc* = *Mọi bài còn hạn* để nhắc cả bài chưa theo dõi, hoặc *Tắt*. Bấm thông báo để mở bài. Kiểm tra chạy mỗi phút bằng `chrome.alarms` nên chỉ hoạt động khi Chrome đang mở.
+- **Từ khoá theo dõi**: mỗi dòng một cụm (bài phải chứa tất cả các từ, không phân biệt hoa thường, dấu). Bài mới thấy trong 6 giờ qua khớp từ khoá được báo một lần (tối đa 5 thông báo mỗi lượt) và được đánh dấu *Khớp: …* trong danh sách.
+- **Săn kèo rẻ** (app desktop, Cài đặt → Thông báo): mỗi mục gồm từ khoá, giá trần (viết kiểu `300k`, `8tr`, `1tr2`) và các tên khác của cùng món (viết tắt, viết lái, cách nhau dấu phẩy; so khớp không phân biệt hoa thường, dấu). Bài còn đấu được khớp một mục và có giá hiện tại (hoặc khởi điểm khi chưa ai trả, hoặc giá mua đứt) không quá giá trần sẽ được báo một lần, bài rẻ so với giá trần nhất báo trước (tối đa 5 thông báo mỗi lượt) và gắn nhãn *Kèo rẻ* trong danh sách. Khác từ khoá thường: không giới hạn bài mới, vì kèo rẻ còn đấu được thì vẫn đáng báo.
+- **Gemini nhận ra tên viết tắt / viết lái** (app desktop, Cài đặt → Gemini, mặc định tắt): với các bài còn đấu được, có giá không quá giá trần nhưng chưa khớp bằng từ khoá hay tên khác, app nhờ Gemini xét xem bài có đang bán món trong mục săn kèo không (vd. "gạo ấu" cho "gạo gấu"). Cần khoá API lấy ở Google AI Studio; khoá chỉ lưu trong máy và không nằm trong file sao lưu. App chỉ gửi tên món và 400 ký tự đầu của bài (không gửi tên người bán), tối đa 8 bài mỗi yêu cầu, một yêu cầu mỗi 20 giây và 100 yêu cầu mỗi ngày; mỗi cặp (bài, món) chỉ hỏi một lần rồi nhớ kết quả (khoá `auctionAiCache`). Gặp lỗi (hết hạn mức, khoá sai, mất mạng) thì tạm nghỉ 5–60 phút rồi tự thử lại, lỗi hiện trong Cài đặt. Model mặc định `gemini-flash-lite-latest` (đổi được).
+- **Tự quét nền** (mặc định tắt): *Bài theo dõi khi còn dưới 15 phút* mở lại các bài đang theo dõi mỗi 2 phút; *Thêm quét đủ mỗi giờ* quét như bấm **Quét ngay**. Cửa sổ quét tự mở không giành focus; nút **Quét bài theo dõi** quét tay riêng các bài đang theo dõi.
+- **Lọc và tìm**: ô tìm (tên sản phẩm, người bán, nhóm), khoảng giá (viết như `100k`, `2tr`; tính theo giá cao nhất, chưa có thì giá khởi điểm), chọn nhóm, chỉ bài đang theo dõi. Nút **Ẩn người bán** ở mỗi dòng ẩn mọi bài của người đó; bấm tên trong mục *Người bán đã ẩn* để hiện lại.
+- **Lịch sử giá**: giá cuối của các phiên đã xong (có giá và tên món) được lưu tới 1 năm, tối đa 1.500 phiên, nên vẫn còn sau khi bài bị dọn khỏi danh sách. Bài đang xem có phiên tương tự (so tên món, không tính các từ chung của bài đấu giá) thì hiện *Phiên tương tự đã xong: n (lần cuối …, giữa …)*. Mục *Lịch sử giá* liệt kê 50 phiên gần nhất và cũng lọc theo ô tìm. **Xóa hết** không xoá lịch sử giá, bài theo dõi và người bán đã ẩn.
+- **Sao lưu / khôi phục**: tải một file JSON gồm danh sách bài, bài đã xong, bài theo dõi, lịch sử giá, người bán đã ẩn và cài đặt (nhóm, từ khoá, kèo rẻ, nhắc, quét nền). Khi khôi phục chỉ nhận đúng các khoá đã biết và đúng kiểu dữ liệu, link phải là link Facebook; mục nào không hợp lệ bị bỏ qua và được báo lại.
+- **Cảnh báo bộ đọc hỏng**: sau mỗi lượt quét đủ, extension ghi số bài thấy trên trang và số bài nhận ra là bài đấu giá. Nếu lượt mới nhất thấy ≥ 10 bài mà nhận được 0 bài (trong khi thường có), hoặc số bài nhận được tụt dưới 1/4 mức thường ngày (trung vị 3 lượt trước trở lên), danh sách hiện cảnh báo đỏ và Chrome báo một lần. Khi đó mở nhóm và bấm **Chẩn đoán** trong popup.
 
 Quét bài đấu giá trong các nhóm theo dõi (mặc định `316605308060947`, `426208205081`, `345439196133641`, `1707439593022578`, `640737300538643`) và liệt kê: hạn kết thúc (ngày, giờ), giá cao nhất hiện tại, link bài.
 
@@ -64,7 +79,64 @@ Quét bài đấu giá trong các nhóm theo dõi (mặc định `31660530806094
 - **Cài đặt quét** (trong trang danh sách): chỉ quét bài đăng trong **5 ngày** gần nhất (đổi được) và **bỏ qua bài đã khoá bình luận** (mặc định bật). Ngày đăng đọc từ nhãn thời gian của bài ("3 giờ", "2 ngày", "Hôm qua lúc…", "3 tháng 11 lúc…"); không đọc được thì vẫn biết chắc bài cũ nếu extension đã thấy nó từ trước mốc, hoặc có bài id lớn hơn đã quá mốc. Bài khoá bình luận nhận ra qua dòng "đã tắt tính năng bình luận" hoặc có nút Thích mà không có nút Bình luận. Bài bị bỏ qua vẫn được giữ trong máy nhưng ẩn khỏi danh sách và không được mở khi quét; đổi cài đặt là hiện lại. Khi quét nhóm (xếp theo bài mới), gặp 5 bài quá số ngày thì thôi cuộn.
 - Bảng tin chỉ hiện vài comment; lượt quét tự động mở từng bài để đọc hết bình luận. Khi tự mở một bài, extension cũng bấm "Xem thêm bình luận" (tối đa 40 lần). Giá đã thấy không bao giờ bị giảm.
 - Dữ liệu chỉ lưu trong máy (`chrome.storage.local`, khóa `auctions`); bài hết hạn quá 7 ngày được xóa. Danh sách nhóm sửa được trong trang danh sách (dán id, tên hoặc link nhóm). Nếu Facebook đổi URL nhóm sang tên riêng, thêm tên đó vào danh sách.
-- Phần đọc chữ nằm ở `auction-core.js` (có test), phần đọc DOM ở `auction.js`.
+- Phần đọc chữ nằm ở `auction-core.js` (hạn, giá, tên món) và `auction-records.js` (quản lý bản ghi: hết hạn, gộp trùng, nhập tay); phần đọc DOM ở `auction.js`. Logic của các tính năng nhắc / theo dõi / lọc / lịch sử / sao lưu là hàm thuần ở `auction-alerts.js`, `auction-filter.js`, `auction-history.js`, `auction-backup.js`; `auction-monitor.js` (service worker) nối chúng với storage và thông báo; `auctions-extras.js` là phần giao diện tương ứng.
+- Khi gặp kiểu viết bài mới đọc sai, thêm mẫu vào `tests/fixtures/auction-posts.json` (kèm kết quả đúng) rồi sửa bộ đọc; `tests/auction-fixtures.test.js` sẽ báo ngay nếu một thay đổi làm đổi kết quả của các mẫu cũ. Các mẫu hiện có do tự soạn theo kiểu bài thường gặp, chưa phải bài thật.
+
+## App macOS (thư mục `desktop/`)
+
+App Electron quét và quản lý bài đấu giá mà không cần mở Chrome. Dùng lại nguyên bộ đọc và logic nền của extension: `background.js` chạy trong tiến trình chính của app qua lớp tương thích `chrome.*` (`desktop/lib/chrome-shim.js`), còn `auction.js` được nạp vào cửa sổ quét Facebook của app như một content script. Không sửa file nào của extension.
+
+Giao diện app viết riêng (`desktop/ui/`) theo phong cách macOS: thanh bên mờ theo hình nền (vibrancy) với các màn hình *Đang diễn ra / Sắp kết thúc / Đang theo dõi / Chưa rõ hạn / Đã kết thúc / Tất cả* và danh sách nhóm, danh sách bài ở giữa, ngăn chi tiết bên phải (giá, thời hạn, phiên tương tự đã xong, thao tác), cài đặt dạng nhóm bo góc như Cài đặt hệ thống, tự đổi sáng/tối và dùng màu nhấn của hệ thống. Phím tắt: ⌘F tìm, ⌘R quét/dừng, ⌘, cài đặt, ⌘1…⌘7 đổi màn hình, ↑/↓ chọn bài, Esc bỏ chọn.
+
+**Chuyển động và thao tác kiểu macOS**
+- Ngăn chi tiết **trượt ra/vào** khi chọn hoặc bỏ chọn bài (có nút ✕ và phím Esc), dòng được chọn **mờ dần** sang màu nhấn thay vì nhảy, đổi màn hình thì tiêu đề và danh sách hiện dần lần lượt, sheet trượt từ trên xuống và biến mất có chuyển động, popover và thông báo nhỏ xuất hiện mượt, đường kẻ dưới thanh công cụ chỉ hiện khi nội dung cuộn dưới nó, thanh tiến trình mảnh chạy khi đang quét. Tất cả tắt khi bật *Giảm chuyển động* trong Cài đặt hệ thống > Trợ năng.
+- **Menu chuột phải** (menu native của macOS) trên dòng bài: theo dõi, đang đấu, mở Facebook, sao chép link, nhập tay, ẩn người bán.
+- Danh sách và thanh bên cập nhật theo khoá, chỉ thay phần tử khi nội dung thật sự đổi (không còn mất cú bấm lúc app đang quét). Smoke test đo chuyển động thật bằng cách lấy mẫu mỗi khung hình.
+
+**Bước giá, người trả cao nhất, bình luận nhanh**
+- **Bước giá** được đọc từ bài ("Bước giá: 20k", "Bước nhảy 50.000đ", "step 100k", "bước 200k", "mỗi lần tăng tối thiểu 20k"…; "Bước 1: chuẩn bị tiền" không bị nhận nhầm). Hiện ở thẻ giá, nhập tay sửa được, và dùng để gợi ý mức trả kế tiếp. Cả extension và app đều đọc được (`stepPrice`).
+- **Người trả cao nhất:** bộ đọc ghi lại chủ bình luận có số tiền lớn nhất (cùng mức thì người trả trước; bài nhiều suất thì không xác định). Thẻ *Người trả cao nhất* trong ngăn chi tiết có nút **Chặn người này…**: hỏi xác nhận, rồi app mở trang cá nhân của họ trong cửa sổ ẩn và chặn qua Facebook (dùng lại `profile-block.js` của extension). Kết quả báo lại bằng thông báo nhỏ; chặn không được thì cửa sổ hiện lên để bạn chặn thủ công.
+- **Trả giá nhanh:** thẻ *Trả giá nhanh* gợi ý 3 mức kế tiếp theo bước giá (chưa biết bước giá thì tự nhập số tiền). Bấm vào một mức sẽ hiện hộp xác nhận với nội dung bình luận **sửa được** (vd. `21tr2`); bấm *Gửi bình luận* thì app mở bài trong cửa sổ ẩn, gõ chữ và nhấn Enter bằng sự kiện thật của Electron, rồi kiểm tra bình luận đã xuất hiện mới báo thành công và tự ghi bài vào *Tôi đang đấu*. **Không bao giờ tự gửi lại:** nếu không xác nhận được bình luận đã lên, app báo "chưa xác nhận, hãy kiểm tra trên Facebook" thay vì gửi lần nữa. Các lần gửi xếp hàng, cách nhau ít nhất 5 giây. Không hỗ trợ bài nhiều suất (cần ghi đúng suất).
+- Hai tính năng này tác động trực tiếp lên tài khoản Facebook của bạn nên luôn hỏi xác nhận, và chỉ có trong app (extension giữ nút Chặn nhanh ở từng comment như trước).
+
+**Độ tin cậy**
+- **Phát hiện phiên Facebook hết hạn / checkpoint:** ngay khi cửa sổ quét tải xong, app kiểm tra cookie đăng nhập và địa chỉ trang (`/login`, `/checkpoint`, `/two_step_verification`…). Có vấn đề thì không bắt đầu quét, dừng lượt quét đang chạy, hiện cảnh báo đỏ ở thanh bên và trang Cài đặt, gửi một thông báo (không quá 1 lần mỗi 6 giờ). Đăng nhập lại thành công thì cảnh báo tự biến mất.
+- **Sao lưu tự động:** mỗi ngày một file JSON trong `~/Library/Application Support/Dau Gia Tracker/backups/` (giữ 7 bản), cùng định dạng với nút Sao lưu nên khôi phục được bằng *Khôi phục từ file*. Trước mỗi lần khôi phục, app lưu thêm một bản `dau-gia-truoc-khoi-phuc-*.json` (giữ 3 bản).
+- **Kiểm tra thông báo:** Cài đặt > Thông báo > *Gửi thử* và *Cài đặt macOS…* để bật quyền nếu không thấy thông báo.
+
+**Tiện dùng**
+- **Menu bar** hiện đếm ngược phiên sắp kết thúc gần nhất (trong 3 giờ; ưu tiên bài đang theo dõi hoặc đang đấu), **Dock** có badge số bài theo dõi/đang đấu sắp hết giờ.
+- **Tôi đang đấu**: bấm *Tôi đang đấu bài này* ở chi tiết bài, nhập mức mình đã trả (và giới hạn tối đa, tuỳ chọn). App tự theo dõi bài đó, hiện *Dẫn đầu / Bị vượt giá / Vượt giới hạn* và gửi thông báo mỗi khi có mức giá mới cao hơn bạn. Có màn hình riêng *Tôi đang đấu* (⌘4).
+- **Diễn biến giá**: biểu đồ bậc thang giá cao nhất theo thời gian (tối đa 80 mốc mỗi bài, bắt đầu từ lúc app thấy bài).
+- **Icon riêng** (búa đấu giá) tạo bằng `npm run icon` (cần Python + Pillow).
+
+**An toàn với tài khoản Facebook**
+- **Tốc độ quét** (Cài đặt > Quét): *Nhanh* (không nghỉ, như extension), *Bình thường* (nghỉ ngẫu nhiên 2–6 giây giữa các lần mở trang, tối đa 20 lượt tự quét mỗi giờ), *Cẩn thận* (6–15 giây, 8 lượt mỗi giờ). App mặc định *Bình thường* ở lần chạy đầu; extension mặc định *Nhanh* nên không đổi hành vi cũ.
+- **Giờ yên lặng**: không tự quét nền trong khoảng đã chọn (qua nửa đêm được). Nhắc giờ và thông báo vẫn hoạt động.
+- Đừng chạy extension Chrome và app cùng lúc trên một tài khoản.
+
+Chỉ phần **đấu giá** có trong app. Lọc bài trùng và nút Chặn nhanh vẫn ở extension vì chúng làm việc trên bảng tin Facebook trong Chrome.
+
+- **Cửa sổ quét ẩn**: không giành màn hình, không bị ngừng vẽ khi bị che (khác cửa sổ của Chrome). Đã kiểm tra: cửa sổ ẩn báo `visibilityState = visible`, timer và `requestAnimationFrame` chạy bình thường. Nếu quét không ra bài, bật **Hiện cửa sổ quét** trong thanh *Ứng dụng máy tính* để xem Facebook đang hiện gì.
+- **Menu bar**: mở danh sách, Quét ngay, Quét bài đang theo dõi, Dừng quét, Đăng nhập Facebook. Đóng cửa sổ chỉ ẩn đi, app vẫn chạy nền để nhắc giờ và quét. Tuỳ chọn **Mở app khi đăng nhập macOS**.
+- **Thông báo** là thông báo của macOS (nhắc 30/10/2 phút, giá tăng, từ khoá khớp, kèo rẻ), chạy mỗi phút khi app đang chạy, không cần Chrome.
+- **Dữ liệu** lưu ở `~/Library/Application Support/Dau Gia Tracker/data.json`, tách riêng với extension. Chuyển dữ liệu từ extension: *Tải file sao lưu* ở extension rồi *Khôi phục từ file…* ở app.
+- **Đăng nhập Facebook** một lần trong app (phiên đăng nhập tách riêng với Chrome, lưu trong phân vùng `persist:facebook`). Facebook có thể yêu cầu xác minh vì đây là "thiết bị" mới; app không lưu mật khẩu.
+
+Chạy và đóng gói (cần Node, máy Apple Silicon):
+
+```
+cd desktop
+npm install
+npm start              # chạy thử
+npm run smoke          # kiểm tra nhanh đầu-cuối, không truy cập Facebook
+npm run shots          # chụp ảnh giao diện với dữ liệu mẫu vào desktop/shots (xem bằng mắt khi chỉnh UI)
+npm run package        # tạo out/Dau Gia Tracker-darwin-arm64/Dau Gia Tracker.app (ký ad-hoc)
+```
+
+`npm start`, `smoke` và `shots` tự chạy `npm run stage` (chép file extension dùng chung vào `desktop/ext`). Smoke và shots dùng thư mục dữ liệu tạm nên không đụng dữ liệu thật. Trong VS Code, các cấu hình có sẵn ở `.vscode/launch.json` (Run and Debug): chạy app, debug tiến trình chính, smoke test, chụp ảnh, chạy test.
+
+Chép file `.app` vào `/Applications` để dùng. App chưa ký bằng Apple Developer ID nên chỉ chạy trên máy tự đóng gói; chuyển sang máy khác qua mạng sẽ bị Gatekeeper chặn. `npm run smoke` và `tests/desktop-lib.test.js` (lưu trữ, alarm, lớp tương thích, chạy `background.js` thật) là lưới an toàn khi sửa.
 
 ## Test
 

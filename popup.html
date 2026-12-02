@@ -36,6 +36,11 @@
         <span>Nhớ bài đã thấy giữa các lần mở trang (24 giờ)</span>
       </label>
 
+      <label class="row">
+        <input type="checkbox" id="logBlocked" />
+        <span>Ghi nhật ký tài khoản đã chặn</span>
+      </label>
+
       <label class="field">
         <span>Cách xử lý bài trùng</span>
         <select id="mode">
@@ -48,6 +53,17 @@
         <span>Độ giống tối thiểu: <output id="thresholdValue"></output></span>
         <input type="range" id="threshold" min="0.6" max="1" step="0.05" />
       </label>
+
+      <label class="field">
+        <span>Người đăng không bao giờ bị lọc (mỗi dòng một tên)</span>
+        <textarea id="authorAllowlist" rows="3" spellcheck="false"></textarea>
+      </label>
+
+      <details id="blockedBox">
+        <summary>Tài khoản đã chặn (<span id="blockedCount">0</span>)</summary>
+        <ul id="blockedList" class="blocked-list"></ul>
+        <button type="button" id="clearBlocked" class="secondary">Xóa nhật ký</button>
+      </details>
 
       <button type="button" id="openAuctions" class="primary">Xem bài đấu giá</button>
       <button type="button" id="clearSeen" class="secondary">Xóa dữ liệu đã nhớ</button>

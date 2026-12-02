@@ -57,6 +57,8 @@
   const TEXT_KEY_LENGTH = 80;
   const FNV_OFFSET_BASIS = 0x811c9dc5;
   const FNV_PRIME = 0x01000193;
+  // Ảnh có cạnh ngắn dưới mức này (px) là avatar hoặc biểu tượng, không phải ảnh món đồ.
+  const IMAGE_MIN_SIDE = 120;
 
   const AUCTION_PATTERN =
     /\b(dau gia|auction|auc|buoc gia|buoc nhay|buoc|gia khoi (diem|dau)|khoi diem|gkd|bid|dg|phien|start|step|chot phien|ket thuc phien)\b/;
@@ -67,6 +69,11 @@
   ];
   const START_PRICE_PATTERN =
     /(gia khoi diem|khoi diem|gia khoi dau|gkd|gia start|starting bid|starting price|start price|start|gia mo|mo gia|gia goc)\s*[:\-=]?\s*/g;
+  // Bước giá: cách viết rõ ràng trước ("bước giá", "bước nhảy", "step"...); "bước 200k" ngắn gọn chỉ nhận khi
+  // theo sau là số tiền có đơn vị, để "Bước 1: chuẩn bị tiền" không bị đọc thành bước giá.
+  const STEP_PRICE_PATTERN =
+    /(buoc gia|buoc nhay|nhay gia|\bnhay|\bstep|min bid|moi lan tang(?: toi thieu| them)?|tang toi thieu|tang them|\bbg)\s*[:\-=+]?\s*/g;
+  const SHORT_STEP_PATTERN = /\bbuoc\s*[:\-=+]?\s*(?=\d[\d.,]*\s*(?:k|tr|trieu|nghin|ngan|d|vnd)\b|\d{4,})/g;
   const CURRENT_PRICE_PATTERN =
     /(gia hien tai|hien tai|gia cao nhat|cao nhat|top bid|current bid|current price|current|dang o muc|gia dang)\s*[:\-=]?\s*/g;
   const BUY_NOW_PATTERN = /(gia mua ngay|mua ngay|gia mua dut|mua dut|gia dut|\bdut\b|\bbin\b|buy now)\s*[:\-=]?\s*/g;
@@ -254,6 +261,10 @@
     return null;
   }
 
+  function stepPriceOf(normalized) {
+    return priceAfter(normalized, STEP_PRICE_PATTERN) || priceAfter(normalized, SHORT_STEP_PATTERN);
+  }
+
   function parseTime(segment) {
     let hour;
     let minute = 0;
@@ -434,6 +445,9 @@
         if (!prefix || prefix[0].length === 0) break;
         rest = rest.slice(prefix[0].length);
       }
+      // Nhãn "Tên SP:" đứng sau nhãn đấu giá trên cùng một dòng.
+      const label = foldSameLength(rest).match(PRODUCT_LABEL_PATTERN);
+      if (label) rest = rest.slice(label[0].length);
       if (PRODUCT_META_LINE_PATTERN.test(foldSameLength(rest))) continue;
       const cut = foldSameLength(rest).search(PRODUCT_META_PATTERN);
       const value = cleanProduct(cut >= 0 ? rest.slice(0, cut) : rest);
@@ -541,6 +555,21 @@
     return name.charAt(0).toUpperCase() + name.slice(1);
   }
 
+  // Ảnh đại diện của bài: ảnh https lớn nhất trong bài, bỏ avatar, emoji và biểu tượng nhỏ.
+  // candidates: [{ src, width, height }] đo theo kích thước hiển thị.
+  function pickPostImage(candidates) {
+    let best = null;
+    let bestArea = 0;
+    (candidates || []).forEach(({ src, width, height }) => {
+      const area = (width || 0) * (height || 0);
+      const isUsable = /^https:\/\//.test(src || '') && !/emoji\.php|\/rsrc\.php/.test(src);
+      if (!isUsable || Math.min(width || 0, height || 0) < IMAGE_MIN_SIDE || area <= bestArea) return;
+      best = src;
+      bestArea = area;
+    });
+    return best || '';
+  }
+
   // Khoá tạm cho bài chưa lấy được id (link thời gian của Facebook vẫn là "#").
   function textKey(text) {
     const head = normalize(text)
@@ -573,6 +602,7 @@
       condition: conditionOf(text),
       deadline: parseDeadline(text, reference),
       startPrice: priceAfter(normalized, START_PRICE_PATTERN, { allowZero: true }),
+      stepPrice: stepPriceOf(normalized),
       currentPrice: priceAfter(normalized, CURRENT_PRICE_PATTERN),
       buyNowPrice: priceAfter(normalized, BUY_NOW_PATTERN),
       soldOut: POST_SOLD_PATTERN.test(normalized),
@@ -661,292 +691,6 @@
     return null;
   }
 
-  function numericId(record) {
-    return /^\d+$/.test(record.postId || '') ? BigInt(record.postId) : null;
-  }
-
-  /**
-   * Bài đăng trước mốc cutoff chưa? Có ngày đăng thì so trực tiếp. Không có thì dùng hai
-   * cận chắc chắn: bài được đăng trước lần đầu extension thấy nó, và trước mọi bài có id lớn
-   * hơn (id Facebook tăng theo thời gian) đã biết ngày đăng. Không chắc thì coi là chưa quá hạn.
-   */
-  function isOlderThan(record, cutoff, anchors = []) {
-    if (record.postedAt) return record.postedAt < cutoff;
-    let latestPossible = record.firstSeenAt || Infinity;
-    const id = numericId(record);
-    if (id !== null) {
-      anchors.forEach((anchor) => {
-        const anchorId = numericId(anchor);
-        if (anchor.postedAt && anchorId !== null && anchorId > id) {
-          latestPossible = Math.min(latestPossible, anchor.postedAt);
-        }
-      });
-    }
-    return latestPossible < cutoff;
-  }
-
-  const DEFAULT_SETTINGS = Object.freeze({ maxAgeDays: 5, skipLockedComments: true });
-
-  function readSettings(stored) {
-    const days = Number(stored && stored.auctionMaxAgeDays);
-    const skip = stored && stored.auctionSkipLocked;
-    return {
-      maxAgeDays: Number.isFinite(days) && days > 0 ? days : DEFAULT_SETTINGS.maxAgeDays,
-      skipLockedComments: typeof skip === 'boolean' ? skip : DEFAULT_SETTINGS.skipLockedComments,
-    };
-  }
-
-  // Bài bị bỏ qua theo cài đặt: khoá bình luận, hoặc đăng quá số ngày tối đa.
-  // Đã kết thúc: có người mua đứt, bài đã bị xoá/ẩn, hoặc đã qua hạn.
-  function isEnded(record, now) {
-    if (record.boughtOut || record.unavailable || record.done) return true;
-    return Boolean(record.deadlineAt) && record.deadlineAt <= now;
-  }
-
-  // Sau hạn chừng này mới coi là xong hẳn (hạn đọc được có thể lệch vài phút).
-  const FINISHED_GRACE_MS = 30 * MINUTE_MS;
-
-  // Vừa quá hạn chưa tới 30 phút (còn giờ tỉa, hạn đọc được có thể lệch): vẫn coi là đang diễn ra.
-  function isInGracePeriod(record, now) {
-    if (record.boughtOut || record.unavailable || record.done || !record.deadlineAt) return false;
-    return record.deadlineAt <= now && record.deadlineAt > now - FINISHED_GRACE_MS;
-  }
-
-  // Đang diễn ra hoặc vừa quá hạn <30 phút (hạn cũ nhất trước) -> không đọc được hạn
-  // -> đã kết thúc hẳn (mới kết thúc trước).
-  function compareByDeadline(now) {
-    const rank = (record) => {
-      if (isInGracePeriod(record, now)) return 0;
-      return isEnded(record, now) ? 2 : record.deadlineAt ? 0 : 1;
-    };
-    return (a, b) => {
-      const byRank = rank(a) - rank(b);
-      if (byRank !== 0) return byRank;
-      if (rank(a) === 0) return a.deadlineAt - b.deadlineAt;
-      if (rank(a) === 2) return (b.deadlineAt || 0) - (a.deadlineAt || 0);
-      return b.updatedAt - a.updatedAt;
-    };
-  }
-
-  /**
-   * Bài đã xong, không cần mở lại ở các lượt quét sau: có người mua đứt, bị xoá/ẩn, được
-   * đánh dấu xong bằng tay, hoặc đã qua hạn và đã từng được mở qua link để đọc.
-   */
-  function isFinished(record, now) {
-    if (record.boughtOut || record.unavailable || record.done) return true;
-    return Boolean(record.deadlineAt && record.deepScannedAt) && record.deadlineAt < now - FINISHED_GRACE_MS;
-  }
-
-  /**
-   * Phủ thông tin nhập tay (record.manual) lên thông tin quét được. Không ghi đè vào bản ghi
-   * để lần quét sau vẫn cập nhật phần còn lại; giá quét được giữ ở scannedPrice để so.
-   * manual: { deadlineAt, price, startPrice, buyNowPrice, product, done }
-   */
-  function applyManual(record) {
-    const manual = record.manual;
-    if (!manual) return record;
-    const next = { ...record };
-    if (manual.product) next.product = manual.product;
-    if (manual.deadlineAt) {
-      next.deadlineAt = manual.deadlineAt;
-      next.deadlineApproximate = false;
-      next.deadlineRaw = 'Nhập tay';
-    }
-    if (manual.price) {
-      next.scannedPrice = highestPrice(record);
-      next.highestBid = manual.price;
-      next.currentPrice = null;
-      next.lots = {};
-    }
-    if (manual.startPrice != null) next.startPrice = manual.startPrice;
-    if (manual.buyNowPrice) next.buyNowPrice = manual.buyNowPrice;
-    if (manual.done) next.done = true;
-    return next;
-  }
-
-  // Id bài trong link Facebook dán vào: /posts/<id>, /permalink/<id>, ?story_fbid=<id>.
-  function postIdFromLink(text) {
-    const match = String(text || '').match(
-      /\/(?:posts|permalink)\/(\d+|pfbid\w+)|[?&](?:story_fbid|multi_permalinks)=(\d+|pfbid\w+)/
-    );
-    return match ? match[1] || match[2] : '';
-  }
-
-  function isNumericPostId(record) {
-    return /^\d+$/.test(record.postId || '');
-  }
-
-  // Bản tạm (chưa có id) mang textKey trong khoá: "<nhóm>:t<textKey>".
-  function textKeyOf(record) {
-    if (record.textKey) return record.textKey;
-    const match = /:t(\w+)$/.exec(record.key || '');
-    return match ? match[1] : '';
-  }
-
-  const TEXT_FIELDS = [
-    'title', 'product', 'condition', 'text', 'textLength', 'deadlineAt', 'deadlineRaw', 'deadlineApproximate',
-    'startPrice', 'currentPrice', 'buyNowPrice', 'truncated',
-  ];
-
-  function maxOrNull(...values) {
-    const present = values.filter((value) => value > 0);
-    return present.length ? Math.max(...present) : null;
-  }
-
-  // Gộp hai bản ghi của cùng một bài: giữ khoá/link của bản có id số, nội dung của bản đọc
-  // được dài hơn, giá và lượt trả giá lớn nhất, trạng thái "đã kết thúc" nếu bản nào có.
-  function combineRecords(a, b) {
-    const score = (record) => (isNumericPostId(record) ? 2 : record.postId ? 1 : 0);
-    const [keep, drop] = score(b) > score(a) ? [b, a] : [a, b];
-    const richer = (keep.textLength || 0) >= (drop.textLength || 0) ? keep : drop;
-    const merged = { ...drop, ...keep };
-    TEXT_FIELDS.forEach((field) => {
-      merged[field] = richer[field];
-    });
-    return {
-      ...merged,
-      textKey: textKeyOf(keep) || textKeyOf(drop),
-      firstSeenAt: Math.min(keep.firstSeenAt || Infinity, drop.firstSeenAt || Infinity) || keep.firstSeenAt,
-      updatedAt: Math.max(keep.updatedAt || 0, drop.updatedAt || 0),
-      highestBid: maxOrNull(keep.highestBid, drop.highestBid),
-      bidCount: Math.max(keep.bidCount || 0, drop.bidCount || 0),
-      deepScannedAt: maxOrNull(keep.deepScannedAt, drop.deepScannedAt),
-      postedAt: keep.postedAt || drop.postedAt || null,
-      boughtOut: Boolean(keep.boughtOut || drop.boughtOut),
-      lots: mergeLots(drop.lots, keep.lots),
-      ...(keep.manual || drop.manual ? { manual: { ...drop.manual, ...keep.manual } } : {}),
-    };
-  }
-
-  /**
-   * Gộp các bản ghi trùng của cùng một bài: cùng nhóm, cùng đầu bài (textKey), và ít nhất
-   * một bản không có id số (bản tạm hoặc id dạng pfbid). Hai id số khác nhau luôn là hai bài
-   * khác nhau, vì người bán hay dùng chung một mẫu bài cho nhiều món.
-   * records: { key: record } -> { key: record }
-   */
-  function dedupeRecords(records) {
-    const result = {};
-    const loose = new Map();
-    Object.values(records || {}).forEach((record) => {
-      const twinKey = `${record.groupKey}|${textKeyOf(record)}`;
-      const canMerge = Boolean(textKeyOf(record));
-      const twin = canMerge ? loose.get(twinKey) : null;
-      if (twin && (!isNumericPostId(twin) || !isNumericPostId(record))) {
-        delete result[twin.key];
-        const merged = combineRecords(twin, record);
-        result[merged.key] = merged;
-        loose.set(twinKey, merged);
-        return;
-      }
-      result[record.key] = record;
-      // Bản có id số chỉ làm đích gộp cho bản tạm/pfbid; nhớ bản đầu tiên của mỗi đầu bài.
-      if (canMerge && (!twin || !isNumericPostId(record))) loose.set(twinKey, record);
-    });
-    return result;
-  }
-
-  function isExcluded(record, settings, now, anchors) {
-    if (settings.skipLockedComments && record.commentsLocked) return true;
-    return isOlderThan(record, now - settings.maxAgeDays * DAY_MS, anchors);
-  }
-
-  const PRICE_FIELDS = ['startPrice', 'currentPrice', 'buyNowPrice'];
-  // Comment có con số mà không đọc được thành giá: có thể là kiểu trả giá chưa hỗ trợ.
-  const MAX_UNREAD_COMMENTS = 20;
-
-  function hasLotPrice(record) {
-    return Object.values(record.lots || {}).some((lot) => lot.highestBid > 0);
-  }
-
-  /**
-   * Thông tin còn thiếu của một bài: 'link' (chưa có id bài), 'content' (mới đọc được phần đầu,
-   * còn "Xem thêm"), 'deadline' (chưa đọc được hạn), 'price' (không có giá nào). Bài đã có người mua đứt hoặc đã bị xoá thì không cần hạn/giá.
-   */
-  function missingInfo(record) {
-    const missing = [];
-    if (!record.postId) missing.push('link');
-    if (record.boughtOut || record.unavailable || record.done) return missing;
-    if (record.truncated) missing.push('content');
-    if (!record.deadlineAt) missing.push('deadline');
-    const hasPrice = highestPrice(record) || record.startPrice != null || hasLotPrice(record);
-    if (!hasPrice) missing.push('price');
-    return missing;
-  }
-
-  /**
-   * Những gì đọc được từ một bài dù còn thiếu thông tin khác: ưu tiên bản ghi đã lưu, chỗ nào
-   * chưa có thì đọc lại từ nội dung. Bài mới đọc được phần đầu thì tên món chỉ là đoán tạm.
-   */
-  function scrapedFacts(record, text, reference) {
-    const source = String(text || record.text || '');
-    const parsed = parseAuctionPost(source, record.firstSeenAt || reference);
-    const stored = String(record.product || '').trim();
-    const product = stored || parsed.product || '';
-    const conditions = record.condition ? record.condition.split(CONDITION_SEPARATOR).filter(Boolean) : conditionsOf(source);
-    const deadline = record.deadlineAt ? record.deadlineAt : parsed.deadline ? parsed.deadline.at : null;
-    const approximate = record.deadlineAt ? Boolean(record.deadlineApproximate) : Boolean(parsed.deadline && parsed.deadline.approximate);
-    return {
-      product,
-      isProductProvisional: Boolean(product && !stored && record.truncated),
-      conditions,
-      deadlineAt: deadline,
-      deadlineApproximate: approximate,
-      startPrice: record.startPrice ?? parsed.startPrice,
-      price: highestPrice(record) || parsed.currentPrice || null,
-      buyNowPrice: record.buyNowPrice || parsed.buyNowPrice || null,
-      bidCount: record.bidCount || 0,
-      lotCount: Object.keys(record.lots || parsed.lots || {}).length,
-      boughtOut: Boolean(record.boughtOut || parsed.soldOut),
-      authorName: record.authorName || '',
-      groupName: record.groupName || '',
-    };
-  }
-
-  function unreadComments(comments) {
-    return comments
-      .map((comment) => String(comment || '').trim())
-      .filter((comment) => /\d/.test(comment) && !parseLotBid(comment) && !isBuyoutComment(comment))
-      .slice(0, MAX_UNREAD_COMMENTS);
-  }
-
-  /**
-   * Đọc lại mẫu nội dung đã lưu (nội dung bài + comment chưa đọc được) bằng bộ đọc hiện tại,
-   * chỉ điền thông tin còn thiếu. Dùng sau khi cập nhật extension để sửa bài cũ không cần mở lại.
-   */
-  function reparseFromSample(record, sample) {
-    // Tên sản phẩm luôn tính lại bằng bộ đọc hiện tại, từ nội dung đầy đủ nhất đang có.
-    // Bài mới đọc được phần đầu thì phần đó thường là nội quy, không đoán tên món từ đó.
-    const source = record.text || (sample && sample.text) || '';
-    const product = record.truncated ? record.product : productName(source) || record.product || productName(record.title);
-    // Tình trạng cũng tính lại từ nội dung đang có, để bài lưu từ bản đọc cũ được bổ sung đủ.
-    const condition = conditionOf(source) || record.condition;
-    const base = { ...record, product, ...(condition ? { condition } : {}) };
-    if (!sample || !sample.text) {
-      return product === record.product && condition === record.condition ? record : base;
-    }
-    const parsed = parseAuctionPost(sample.text, record.firstSeenAt || sample.capturedAt);
-    const next = base;
-    if (!next.condition && parsed.condition) next.condition = parsed.condition;
-    if (!next.deadlineAt && parsed.deadline) {
-      next.deadlineAt = parsed.deadline.at;
-      next.deadlineRaw = parsed.deadline.raw;
-      next.deadlineApproximate = parsed.deadline.approximate;
-    }
-    PRICE_FIELDS.forEach((field) => {
-      if (next[field] == null && parsed[field] != null) next[field] = parsed[field];
-    });
-    if (parsed.soldOut) next.boughtOut = true;
-    if ((sample.unreadComments || []).some(isBuyoutComment)) next.boughtOut = true;
-
-    const lotBids = (sample.unreadComments || []).map(parseLotBid).filter(Boolean);
-    const titles = Object.fromEntries(Object.entries(parsed.lots).map(([lot, title]) => [lot, { title }]));
-    const lots = mergeLots(next.lots, titles, lotsFromBids(lotBids));
-    if (Object.keys(lots).length > 0) next.lots = lots;
-    const highest = maxOrNull(next.highestBid, ...lotBids.map((bid) => bid.amount));
-    if (highest) next.highestBid = highest;
-    return next;
-  }
-
   const api = {
     normalize,
     isAuctionPost,
@@ -960,27 +704,14 @@
     parseDeadline,
     parseAuctionPost,
     productName,
+    CONDITION_SEPARATOR,
     conditionOf,
     conditionsOf,
-    scrapedFacts,
     highestPrice,
     textKey,
+    pickPostImage,
     compareNewest,
     parsePostTime,
-    isOlderThan,
-    isExcluded,
-    isEnded,
-    isInGracePeriod,
-    compareByDeadline,
-    isFinished,
-    applyManual,
-    postIdFromLink,
-    dedupeRecords,
-    missingInfo,
-    unreadComments,
-    reparseFromSample,
-    readSettings,
-    DEFAULT_SETTINGS,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

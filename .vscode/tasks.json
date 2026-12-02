@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "desktop: chép file extension",
+      "type": "shell",
+      "command": "npm run stage",
+      "options": { "cwd": "${workspaceFolder}/desktop" },
+      "problemMatcher": []
+    },
+    {
+      "label": "desktop: đóng gói .app",
+      "type": "shell",
+      "command": "npm run package",
+      "options": { "cwd": "${workspaceFolder}/desktop" },
+      "problemMatcher": []
+    },
+    {
+      "label": "extension: đóng gói zip",
+      "type": "shell",
+      "command": "bash scripts/package.sh",
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ]
+}

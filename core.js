@@ -406,7 +406,38 @@
     return { classify, snapshot, restore, stats, reset };
   }
 
+  // Người đăng trong danh sách "không bao giờ lọc" (so tên không phân biệt hoa thường, dấu).
+  function isAllowedAuthor(name, allowlist) {
+    const wanted = normalizeText(name);
+    if (!wanted) return false;
+    return (Array.isArray(allowlist) ? allowlist : []).some((item) => normalizeText(item) === wanted);
+  }
+
+  function localDateKey(ms) {
+    const date = new Date(ms);
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  // Bộ đếm số bài trùng đã thu gọn trong ngày: sang ngày mới thì đếm lại từ 0.
+  function bumpDaily(stored, now, amount) {
+    const today = localDateKey(now);
+    const base = stored && stored.date === today ? stored.hidden || 0 : 0;
+    return { date: today, hidden: base + amount };
+  }
+
+  const BLOCKED_LOG_MAX = 200;
+
+  // Thêm một tài khoản vừa chặn vào nhật ký (mới nhất trước, bỏ bản cũ cùng hồ sơ, giữ tối đa 200).
+  function appendBlocked(log, entry) {
+    const same = (item) => (entry.profileUrl ? item.profileUrl === entry.profileUrl : item.name === entry.name);
+    return [entry, ...(Array.isArray(log) ? log : []).filter((item) => !same(item))].slice(0, BLOCKED_LOG_MAX);
+  }
+
   const api = {
+    isAllowedAuthor,
+    bumpDaily,
+    appendBlocked,
     DEFAULT_OPTIONS,
     PERSIST_DEFAULTS,
     normalizeText,

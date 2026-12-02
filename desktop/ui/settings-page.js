@@ -1,0 +1,200 @@
+'use strict';
+
+// Trang "Cài đặt" dạng nhóm bo góc như Cài đặt hệ thống macOS: tài khoản, quét, thông báo, từ khoá,
+// nhóm theo dõi, người bán đã ẩn, dữ liệu.
+(function (root) {
+  const { h, icon, swapIfChanged } = root.AppDom;
+  const { parseBackup } = root.AuctionBackup;
+  const MAX_AGE_RANGE = { min: 1, max: 60 };
+
+  function row(label, control, hint) {
+    return h('div', { class: 'prefs-row' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: label }), hint ? h('small', { class: 'hint', text: hint }) : null), h('div', { class: 'prefs-control' }, control));
+  }
+
+  function group(title, rows, footnote) {
+    return h('section', { class: 'prefs-group' }, h('h2', { text: title }), h('div', { class: 'prefs-card' }, rows), footnote ? h('p', { class: 'footnote', text: footnote }) : null);
+  }
+
+  function toggle(checked, onChange, label) {
+    return h('input', { type: 'checkbox', class: 'switch', checked, 'aria-label': label, onChange: (event) => onChange(event.target.checked) });
+  }
+
+  function select(options, value, onChange, label) {
+    const node = h('select', { class: 'popup-button', 'aria-label': label, onChange: (event) => onChange(event.target.value) }, options.map(([id, text]) => h('option', { value: id, text })));
+    node.value = value;
+    return node;
+  }
+
+  function chips(items, onRemove, emptyText) {
+    if (items.length === 0) return h('span', { class: 'secondary small', text: emptyText });
+    return h('div', { class: 'chips' }, items.map((item) => h('button', { type: 'button', class: 'chip-btn', title: 'Bỏ', onClick: () => onRemove(item) }, item, icon('close', 11))));
+  }
+
+  function addField(placeholder, buttonLabel, onAdd) {
+    const input = h('input', { type: 'text', placeholder, autocomplete: 'off', 'aria-label': placeholder });
+    const submit = () => {
+      if (!input.value.trim()) return;
+      onAdd(input.value.trim());
+      input.value = '';
+    };
+    input.addEventListener('keydown', (event) => event.key === 'Enter' && submit());
+    return h('div', { class: 'add-field' }, input, h('button', { type: 'button', class: 'btn', onClick: submit }, buttonLabel));
+  }
+
+  // Săn kèo rẻ: từ khoá + giá trần (+ tên khác, vd viết tắt / viết lái). Bài khớp và giá không quá trần sẽ được báo.
+  function dealsBlock(ctx) {
+    const { store, sheets, state } = ctx;
+    const { deals } = state.alertSettings;
+    const field = (placeholder, className) => h('input', { type: 'text', class: className, placeholder, autocomplete: 'off', 'aria-label': placeholder });
+    const keyword = field('Từ khoá, vd: gạo gấu', 'deal-keyword');
+    const price = field('Giá trần, vd: 300k', 'deal-price');
+    const aliases = field('Tên khác, cách nhau dấu phẩy (tuỳ chọn)', 'deal-aliases');
+    const submit = () => {
+      const deal = root.AuctionAlerts.buildDeal({ keyword: keyword.value, price: price.value, aliases: aliases.value });
+      if (!deal) return sheets.toast('Nhập từ khoá và giá trần hợp lệ, ví dụ 300k hoặc 8tr.');
+      store.saveDeals([...deals.filter((item) => item.keyword !== deal.keyword), deal]);
+      [keyword, price, aliases].forEach((input) => { input.value = ''; });
+      return undefined;
+    };
+    [keyword, price, aliases].forEach((input) => input.addEventListener('keydown', (event) => event.key === 'Enter' && submit()));
+    const money = new Intl.NumberFormat('vi-VN');
+    const list = deals.length === 0
+      ? h('span', { class: 'secondary small', text: 'Chưa có mục nào' })
+      : h('div', { class: 'chips' }, deals.map((deal) => h('button', { type: 'button', class: 'chip-btn', title: deal.aliases.length ? `Tên khác: ${deal.aliases.join(', ')}` : 'Bỏ', onClick: () => store.saveDeals(deals.filter((item) => item !== deal)) }, `${deal.keyword} ≤ ${money.format(deal.maxPrice)} ₫`, icon('close', 11))));
+    return h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Săn kèo rẻ' }), h('small', { class: 'hint', text: 'Báo khi bài còn đấu được khớp từ khoá (hoặc tên khác) và giá hiện tại hoặc giá mua đứt không quá giá trần.' })), list, h('div', { class: 'deal-form' }, keyword, price, aliases, h('button', { type: 'button', class: 'btn', onClick: submit }, 'Thêm')));
+  }
+
+  // Gemini: nhận ra bài bán món trong "Săn kèo rẻ" dù tên viết tắt / viết lái. Mặc định tắt; khoá chỉ nằm trong máy.
+  function aiGroup(ctx) {
+    const { store, sheets, state } = ctx;
+    const { ai } = state.alertSettings;
+    const { dayOf, DAILY_LIMIT } = root.AuctionAiMatch;
+    const keyInput = h('input', { type: 'password', class: 'ai-key', placeholder: ai.apiKey ? 'Đã lưu khoá (dán khoá mới để thay)' : 'Dán khoá API Gemini', autocomplete: 'off', spellcheck: false, 'aria-label': 'Khoá API Gemini' });
+    const saveKey = async () => {
+      if (!keyInput.value.trim()) return;
+      await store.saveAiKey(keyInput.value);
+      keyInput.value = '';
+      sheets.toast('Đã lưu khoá Gemini');
+    };
+    keyInput.addEventListener('keydown', (event) => event.key === 'Enter' && saveKey());
+    const model = h('input', { type: 'text', class: 'ai-model', value: ai.model, autocomplete: 'off', spellcheck: false, 'aria-label': 'Tên model Gemini' });
+    model.addEventListener('change', () => store.saveAi({ model: model.value.trim() }));
+    const used = state.aiUsage.day === dayOf(Date.now()) ? state.aiUsage.count : 0;
+    const status = state.aiStatus;
+    const statusText = !status ? 'Chưa gọi lần nào.' : status.ok ? `Lần gần nhất: thành công, ${root.AppFormat.formatAgo(Date.now() - status.at)} trước.` : `Lần gần nhất lỗi: ${status.error}.`;
+    return group(
+      'Gemini (tên viết tắt, viết lái)',
+      [
+        row('Nhờ Gemini nhận ra món', toggle(ai.enabled, (enabled) => store.saveAi({ enabled }), 'Nhờ Gemini nhận ra món'), 'Chỉ hỏi bài còn đấu được, giá không quá giá trần và chưa khớp bằng từ khoá. Gửi tên món và đoạn đầu bài tới Google, không gửi tên người bán.'),
+        row('Khoá API', h('span', { class: 'inline' }, keyInput, h('button', { type: 'button', class: 'btn', onClick: saveKey }, 'Lưu'), ai.apiKey ? h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveAiKey('') }, 'Xoá') : null), 'Lấy miễn phí ở Google AI Studio. Khoá chỉ lưu trong máy này và không nằm trong file sao lưu.'),
+        row('Model', model, 'Mặc định luôn trỏ tới bản Flash-Lite mới nhất.'),
+        row('Hôm nay', h('span', { class: 'secondary', text: `${used}/${DAILY_LIMIT} lượt` }), statusText),
+      ],
+      'Mỗi cặp (bài, món) chỉ hỏi một lần. Lỗi hoặc hết hạn mức thì app tạm nghỉ rồi tự thử lại.'
+    );
+  }
+
+  // Giờ yên lặng: trong khoảng này app không tự quét nền (nhắc giờ và thông báo vẫn hoạt động).
+  function quietRow(ctx) {
+    const quiet = ctx.state.alertSettings.quietHours;
+    const save = (patch) => ctx.store.saveSetting('auctionQuietHours', { ...quiet, ...patch });
+    const time = (value, key, label) => h('input', { type: 'time', value, 'aria-label': label, onChange: (event) => event.target.value && save({ [key]: event.target.value }) });
+    return row(
+      'Giờ yên lặng',
+      h('span', { class: 'inline' }, toggle(quiet.enabled, (enabled) => save({ enabled }), 'Bật giờ yên lặng'), time(quiet.from, 'from', 'Từ giờ'), h('span', { text: 'đến' }), time(quiet.to, 'to', 'Đến giờ')),
+      'Không tự quét nền trong khoảng này. Nhắc giờ và thông báo vẫn hoạt động.'
+    );
+  }
+
+  function groupName(state, key) {
+    const known = state.records.find((record) => record.groupKey === key && record.groupName);
+    return known ? known.groupName : '';
+  }
+
+  function download(text, filename) {
+    const link = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: filename });
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  async function importFile(file, ctx) {
+    const text = await file.text();
+    const preview = parseBackup(text);
+    if (!preview.ok) return ctx.sheets.toast(`Không khôi phục được: ${preview.error}`);
+    const names = [...Object.keys(preview.local), ...Object.keys(preview.sync)].join(', ');
+    const ok = await ctx.sheets.confirmSheet({ title: 'Khôi phục dữ liệu?', message: `Sẽ ghi đè các mục: ${names}.`, confirmLabel: 'Khôi phục' });
+    if (!ok) return;
+    await ctx.store.importBackupText(text);
+    ctx.sheets.toast(preview.problems.length ? `Đã khôi phục (bỏ qua ${preview.problems.length} mục không hợp lệ)` : 'Đã khôi phục dữ liệu');
+  }
+
+  function render(container, ctx) {
+    const { state, store, sheets } = ctx;
+    const { app, scanSettings, alertSettings } = state;
+    const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onChange: (event) => { const [file] = event.target.files; event.target.value = ''; if (file) importFile(file, ctx); } });
+
+    const age = h('input', { type: 'number', class: 'stepper', min: MAX_AGE_RANGE.min, max: MAX_AGE_RANGE.max, step: 1, value: scanSettings.maxAgeDays, 'aria-label': 'Số ngày' });
+    age.addEventListener('change', () => {
+      const days = Math.round(Number(age.value));
+      if (days >= MAX_AGE_RANGE.min && days <= MAX_AGE_RANGE.max) store.saveSetting('auctionMaxAgeDays', days);
+      else age.value = scanSettings.maxAgeDays;
+    });
+
+    const page = h(
+      'div',
+      { class: 'page-scroll' },
+      h(
+        'div',
+        { class: 'page-inner' },
+        group('Tài khoản Facebook', [
+          state.session ? row(state.session.status === 'checkpoint' ? 'Facebook đang yêu cầu xác minh' : 'Phiên đăng nhập đã hết hạn', h('button', { type: 'button', class: 'btn primary', onClick: () => root.desktopApp.openLogin() }, 'Xử lý'), 'Quét đang tạm dừng. Hoàn tất trong cửa sổ Facebook, app sẽ tự quét lại.') : null,
+          row(app.loggedIn ? 'Đã đăng nhập' : 'Chưa đăng nhập', h('button', { type: 'button', class: `btn ${app.loggedIn ? '' : 'primary'}`, onClick: () => root.desktopApp.openLogin() }, app.loggedIn ? 'Mở cửa sổ Facebook' : 'Đăng nhập'), 'App có phiên đăng nhập riêng, không dùng chung với Chrome và không lưu mật khẩu.'),
+        ]),
+        group(
+          'Quét',
+          [
+            row('Chỉ quét bài đăng trong', h('span', { class: 'inline' }, age, h('span', { text: 'ngày gần nhất' }))),
+            row('Bỏ qua bài đã khoá bình luận', toggle(scanSettings.skipLockedComments, (value) => store.saveSetting('auctionSkipLocked', value), 'Bỏ qua bài đã khoá bình luận')),
+            row('Tự quét nền', select([['off', 'Tắt'], ['watched', 'Bài theo dõi sắp hết hạn'], ['all', 'Thêm quét đủ mỗi giờ']], alertSettings.backgroundSweep, (value) => store.saveSetting('auctionBackgroundSweep', value), 'Tự quét nền'), 'Quét bài đang theo dõi mỗi 2 phút khi còn dưới 15 phút.'),
+            row('Tốc độ quét', select([['fast', 'Nhanh'], ['normal', 'Bình thường (khuyên dùng)'], ['careful', 'Cẩn thận']], alertSettings.pace, (value) => store.saveSetting('auctionPace', value), 'Tốc độ quét'), 'Nghỉ ngẫu nhiên giữa các lần mở trang và giới hạn số lượt tự quét mỗi giờ, để không dồn dập tài khoản Facebook.'),
+            quietRow(ctx),
+            row('Hiện cửa sổ quét', toggle(app.showSweepWindow, (value) => root.desktopApp.setPref('showSweepWindow', value), 'Hiện cửa sổ quét'), 'Bật để xem Facebook đang hiện gì khi quét không ra bài.'),
+            row('Mở app khi đăng nhập macOS', toggle(app.openAtLogin, (value) => root.desktopApp.setPref('openAtLogin', value), 'Mở app khi đăng nhập macOS')),
+          ],
+          'Đừng chạy extension Chrome và app cùng lúc trên một tài khoản: hai bên cùng quét sẽ gấp đôi số lần mở trang.'
+        ),
+        group(
+          'Thông báo',
+          [
+            row('Nhắc trước giờ kết thúc', select([['watched', 'Bài đang theo dõi'], ['all', 'Mọi bài còn hạn'], ['off', 'Tắt']], alertSettings.reminders, (value) => store.saveSetting('auctionReminders', value), 'Nhắc trước giờ kết thúc'), 'Nhắc khi còn 30, 10 và 2 phút.'),
+            row('Kiểm tra thông báo', h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.testNotification() }, 'Gửi thử'), h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openNotificationSettings() }, 'Cài đặt macOS…')), 'Không thấy thông báo thử thì bật quyền cho app trong Cài đặt hệ thống > Thông báo.'),
+            h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Từ khoá theo dõi' }), h('small', { class: 'hint', text: 'Báo khi có bài mới chứa tất cả các từ.' })), chips(alertSettings.keywords, (keyword) => store.saveKeywords(alertSettings.keywords.filter((item) => item !== keyword)), 'Chưa có từ khoá'), addField('Thêm từ khoá, vd: sony a7', 'Thêm', (value) => store.saveKeywords([...alertSettings.keywords, value]))),
+            dealsBlock(ctx),
+          ]
+        ),
+        aiGroup(ctx),
+        group('Nhóm theo dõi', [
+          ...state.groups.map((key) => row(groupName(state, key) || key, h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveGroups(state.groups.filter((item) => item !== key)) }, 'Bỏ'), groupName(state, key) ? key : '')),
+          h('div', { class: 'prefs-row stack' }, addField('Dán link nhóm hoặc id', 'Thêm nhóm', (value) => store.addGroup(value))),
+        ]),
+        group('Người bán đã ẩn', [h('div', { class: 'prefs-row stack' }, chips(state.hiddenAuthors, (name) => store.showAuthor(name), 'Chưa ẩn ai'))], 'Bấm tên để hiện lại bài của người đó.'),
+        group(
+          'Dữ liệu',
+          [
+            row('Sao lưu', h('button', { type: 'button', class: 'btn', onClick: async () => { download(await store.exportBackupJson(), `dau-gia-sao-luu-${new Date().toISOString().slice(0, 10)}.json`); sheets.toast('Đã tạo file sao lưu'); } }, 'Tải file…'), 'Danh sách bài, lịch sử giá, bài theo dõi, người bán đã ẩn và cài đặt.'),
+            row('Sao lưu tự động', h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openBackups() }, 'Mở thư mục'), app.lastBackupAt ? `Mỗi ngày một bản, giữ 7 bản. Gần nhất: ${root.AppFormat.formatAgo(Date.now() - app.lastBackupAt)}.` : 'Mỗi ngày một bản, giữ 7 bản. Chưa có bản nào.'),
+            row('Khôi phục', h('button', { type: 'button', class: 'btn', onClick: () => fileInput.click() }, 'Chọn file…'), 'Dùng được cho file sao lưu của extension.'),
+            row('Xoá dữ liệu quét', h('button', { type: 'button', class: 'btn danger-text', onClick: async () => { const ok = await sheets.confirmSheet({ title: 'Xoá dữ liệu quét?', message: 'Xoá danh sách bài, mẫu nội dung và danh sách bài đã xong. Lịch sử giá, bài theo dõi và người bán đã ẩn được giữ lại.', confirmLabel: 'Xoá', danger: true }); if (ok) { await store.clearScanData(); sheets.toast('Đã xoá dữ liệu quét'); } } }, 'Xoá…')),
+          ],
+          app.dataFile ? `Dữ liệu lưu tại ${app.dataFile}` : ''
+        ),
+        fileInput
+      )
+    );
+    const scroller = container.querySelector('.page-scroll');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
+    if (swapIfChanged(container, [page]) && scrollTop) container.querySelector('.page-scroll').scrollTop = scrollTop;
+  }
+
+  root.AppSettings = { render };
+})(globalThis);

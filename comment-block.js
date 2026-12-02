@@ -4,8 +4,15 @@
   if (globalThis.__groupPostDedupBlockLoaded) return;
   globalThis.__groupPostDedupBlockLoaded = true;
 
-  const { isCommentLabel, toProfileUrl, waitFor, realisticClick, matchesName, CONFIRM_BUTTON_PATTERN } =
-    globalThis.DedupCore;
+  const {
+    isCommentLabel,
+    toProfileUrl,
+    waitFor,
+    realisticClick,
+    matchesName,
+    appendBlocked,
+    CONFIRM_BUTTON_PATTERN,
+  } = globalThis.DedupCore;
 
   const ARTICLE_SELECTOR = '[role="article"]';
   // Menu "..." của comment người khác. Comment của chính mình có nhãn khác
@@ -22,7 +29,8 @@
   const DIALOG_CLOSE_WAIT_MS = 2500;
   const FEEDBACK_MS = 2500;
 
-  const settings = { showBlockButton: true, blockWithoutConfirm: true };
+  const BLOCKED_LOG_KEY = 'blockedLog';
+  const settings = { showBlockButton: true, blockWithoutConfirm: true, logBlocked: true };
   const pendingProfileBlocks = new Map();
   let scanFrame = null;
 
@@ -69,6 +77,20 @@
     );
   }
 
+  // Ghi tài khoản vừa chặn vào nhật ký (khi bật "Ghi nhật ký tài khoản đã chặn") để rà lại sau.
+  function logBlocked(entry) {
+    if (!settings.logBlocked || !entry.name) return;
+    chrome.storage.local.get(BLOCKED_LOG_KEY, (stored) => {
+      if (chrome.runtime.lastError) return;
+      chrome.storage.local.set({ [BLOCKED_LOG_KEY]: appendBlocked(stored[BLOCKED_LOG_KEY], { ...entry, at: Date.now() }) });
+    });
+  }
+
+  function profileUrlOf(article) {
+    const link = authorLinkOf(article);
+    return link ? toProfileUrl(link.getAttribute('href'), location.href) : '';
+  }
+
   function showFeedback(button, message) {
     button.textContent = message;
     setTimeout(() => {
@@ -90,7 +112,7 @@
     if (!confirmed) return;
 
     const requestId = crypto.randomUUID();
-    pendingProfileBlocks.set(requestId, button);
+    pendingProfileBlocks.set(requestId, { button, name, profileUrl });
     showFeedback(button, 'Đang chặn…');
     chrome.runtime.sendMessage({ type: 'startProfileBlock', url: profileUrl, requestId }, (reply) => {
       if (!chrome.runtime.lastError && reply && reply.ok) return;
@@ -102,6 +124,8 @@
   // Mở menu comment, bấm mục "Chặn <tên>" rồi bấm "Xác nhận" của hộp thoại Facebook.
   // Menu và hộp thoại được ẩn (trong suốt) trong lúc chạy nên người dùng chỉ thấy kết quả.
   async function runInPageBlock(article, button, name) {
+    // Đọc link hồ sơ trước khi chặn: sau đó Facebook có thể gỡ comment khỏi trang.
+    const profileUrl = profileUrlOf(article);
     const menuButton = article.querySelector(MENU_BUTTON_SELECTOR);
     if (!menuButton) return showFeedback(button, 'Không thấy menu');
 
@@ -119,6 +143,7 @@
 
     const closed = await waitFor(() => !findConfirmDialog(article, name), DIALOG_CLOSE_WAIT_MS);
     showFeedback(button, closed ? 'Đã chặn' : 'Đã bấm xác nhận');
+    if (closed) logBlocked({ name, profileUrl });
   }
 
   // Mặc định bấm là chặn luôn; tắt "blockWithoutConfirm" để hỏi lại trước khi chặn.
@@ -217,9 +242,11 @@
     if (!message) return;
     if (message.type === 'diagnoseComments') sendResponse(diagnoseComments());
     if (message.type === 'blockResult') {
-      const button = pendingProfileBlocks.get(message.requestId);
+      const pending = pendingProfileBlocks.get(message.requestId);
       pendingProfileBlocks.delete(message.requestId);
-      if (button) showFeedback(button, message.ok ? 'Đã chặn' : message.message || 'Chặn thất bại');
+      if (!pending) return;
+      showFeedback(pending.button, message.ok ? 'Đã chặn' : message.message || 'Chặn thất bại');
+      if (message.ok) logBlocked({ name: pending.name, profileUrl: pending.profileUrl });
     }
   });
 
@@ -230,18 +257,19 @@
     if (typeof stored.blockWithoutConfirm === 'boolean') {
       settings.blockWithoutConfirm = stored.blockWithoutConfirm;
     }
+    if (typeof stored.logBlocked === 'boolean') settings.logBlocked = stored.logBlocked;
     if (settings.showBlockButton) scheduleScan();
     else removeAllButtons();
   }
 
-  chrome.storage.sync.get({ showBlockButton: true, blockWithoutConfirm: true }, (stored) => {
+  chrome.storage.sync.get({ showBlockButton: true, blockWithoutConfirm: true, logBlocked: true }, (stored) => {
     if (!chrome.runtime.lastError) applySettings(stored);
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync') return;
     const updates = {};
-    ['showBlockButton', 'blockWithoutConfirm'].forEach((key) => {
+    ['showBlockButton', 'blockWithoutConfirm', 'logBlocked'].forEach((key) => {
       if (changes[key]) updates[key] = changes[key].newValue;
     });
     if (Object.keys(updates).length > 0) applySettings(updates);

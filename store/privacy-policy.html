@@ -88,6 +88,19 @@
           from the extension popup (“Xóa dữ liệu đã nhớ”), or by removing the extension.
         </li>
         <li>
+          <strong>Auction tracker data</strong> (only if you use the auction list), saved with
+          <code>chrome.storage.local</code>: the auction posts found in the groups you chose
+          (post text excerpt, author and group names, prices, deadline, link), the posts you
+          follow, sellers you hid, a price history of finished auctions (kept up to one year),
+          keywords you entered, and optionally a log of accounts you blocked with the quick block
+          button (name, profile link, date), and for each auction the display name and profile link of the
+          commenter with the highest bid. A daily counter of collapsed duplicates is also kept. The desktop app
+          only posts a comment or blocks an account when you confirm that specific action.
+          All of it stays on your device; you can delete it from the auction page (“Xóa hết”,
+          “Xóa nhật ký” in the popup) or by removing the extension. The “Sao lưu” button writes a
+          file only to a location you choose.
+        </li>
+        <li>
           <strong>Temporary tab bookkeeping</strong>, saved with <code>chrome.storage.session</code>
           (kept in memory, cleared when the browser closes). Only when you use the “block” button
           on a comment and Facebook’s comment menu has no block option, the extension remembers
@@ -113,6 +126,13 @@
         <li>
           <strong><code>storage</code></strong>: required to save the settings and remembered
           posts described above.
+        </li>
+        <li>
+          <strong><code>alarms</code></strong> and <strong><code>notifications</code></strong>:
+          required to check followed auctions once a minute and to show a local desktop
+          notification shortly before an auction ends, when a followed auction gets a higher bid,
+          or when a new post matches a keyword you entered. Notifications are created on your
+          device and nothing is sent to any server.
         </li>
       </ul>
 
