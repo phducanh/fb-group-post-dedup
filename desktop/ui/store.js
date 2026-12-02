@@ -1,0 +1,139 @@
+'use strict';
+
+// Kho dữ liệu của giao diện: nạp từ chrome.storage (qua IPC), suy ra danh sách bài đã gộp trùng /
+// phủ nhập tay, báo cho giao diện khi có thay đổi, và gói các thao tác ghi. Cùng khoá lưu trữ với
+// extension nên file sao lưu dùng chung được.
+(function (root) {
+  const { dedupeRecords, applyManual, reparseFromSample, readSettings } = root.AuctionCore;
+  const { readAlertSettings, healthVerdict } = root.AuctionAlerts;
+  const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
+  const actions = root.AppActions;
+
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus'];
+  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords'];
+  const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643'];
+  const NOTIFY_DELAY_MS = 40;
+
+  const state = {
+    ready: false,
+    records: [],
+    recordsByKey: {},
+    watch: {},
+    history: {},
+    hiddenAuthors: [],
+    health: [],
+    sweep: {},
+    groups: DEFAULT_GROUPS,
+    scanSettings: readSettings({}),
+    alertSettings: readAlertSettings({}),
+    app: { loggedIn: false, accent: '', openAtLogin: false, showSweepWindow: false, dataFile: '' },
+  };
+  const listeners = [];
+  let raw = { local: {}, sync: {} };
+  let timer = null;
+
+  function derive() {
+    const samples = raw.local.auctionSamples || {};
+    const byKey = dedupeRecords(raw.local.auctions || {});
+    Object.keys(byKey).forEach((key) => {
+      byKey[key] = applyManual(reparseFromSample(byKey[key], samples[key]));
+    });
+    state.recordsByKey = byKey;
+    state.records = Object.values(byKey);
+    state.watch = raw.local.auctionWatch || {};
+    state.history = raw.local.auctionHistory || {};
+    state.hiddenAuthors = raw.local.auctionHiddenAuthors || [];
+    state.health = raw.local.auctionHealth || [];
+    state.sweep = raw.local.auctionSweepStatus || {};
+    const groups = raw.sync.auctionGroups;
+    state.groups = Array.isArray(groups) && groups.length > 0 ? groups.map(String) : DEFAULT_GROUPS;
+    state.scanSettings = readSettings(raw.sync);
+    state.alertSettings = readAlertSettings(raw.sync);
+  }
+
+  function notify() {
+    timer = null;
+    derive();
+    listeners.forEach((listener) => listener(state));
+  }
+
+  // Gom nhiều thay đổi liên tiếp (lượt quét ghi liên tục) thành một lần vẽ lại.
+  function scheduleNotify() {
+    if (timer === null) timer = setTimeout(notify, NOTIFY_DELAY_MS);
+  }
+
+  async function refreshApp() {
+    state.app = await root.desktopApp.getState();
+  }
+
+  async function load() {
+    const [local, sync] = await Promise.all([chrome.storage.local.get(LOCAL), chrome.storage.sync.get(SYNC)]);
+    raw = { local, sync };
+    await refreshApp();
+    state.ready = true;
+    notify();
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (!['local', 'sync'].includes(area)) return;
+    Object.entries(changes).forEach(([key, change]) => {
+      if (change.newValue === undefined) delete raw[area][key];
+      else raw[area][key] = change.newValue;
+    });
+    scheduleNotify();
+  });
+  root.desktopApp.onStateChanged(async () => {
+    await refreshApp();
+    scheduleNotify();
+  });
+
+  const setLocal = (values) => chrome.storage.local.set(values);
+  const setSync = (values) => chrome.storage.sync.set(values);
+
+  async function saveManual(key, manual, postId) {
+    const result = actions.applyManualEdit(
+      { auctions: raw.local.auctions, samples: raw.local.auctionSamples, finished: raw.local.auctionFinished },
+      key,
+      manual,
+      postId,
+      Date.now()
+    );
+    if (!result) return;
+    await setLocal({ auctions: result.auctions, auctionSamples: result.samples, auctionFinished: result.finished });
+  }
+
+  const send = (message) => chrome.runtime.sendMessage(message);
+
+  async function exportBackupJson() {
+    const [local, sync] = await Promise.all([chrome.storage.local.get(LOCAL_KEYS), chrome.storage.sync.get(SYNC_KEYS)]);
+    return JSON.stringify(buildBackup(local, sync, Date.now()));
+  }
+
+  async function importBackupText(text) {
+    const result = parseBackup(text);
+    if (!result.ok) return result;
+    await Promise.all([setLocal(result.local), setSync(result.sync)]);
+    return result;
+  }
+
+  root.AppStore = {
+    state,
+    load,
+    subscribe: (listener) => listeners.push(listener),
+    verdict: () => healthVerdict(state.health),
+    toggleWatch: (record) => setLocal({ auctionWatch: actions.toggleWatch(state.watch, record, Date.now()) }),
+    saveManual,
+    hideAuthor: (name) => setLocal({ auctionHiddenAuthors: actions.hideAuthor(state.hiddenAuthors, name) }),
+    showAuthor: (name) => setLocal({ auctionHiddenAuthors: actions.showAuthor(state.hiddenAuthors, name) }),
+    saveGroups: (groups) => setSync({ auctionGroups: groups.length > 0 ? groups : DEFAULT_GROUPS }),
+    addGroup: (text) => setSync({ auctionGroups: actions.addGroup(state.groups, text) }),
+    saveSetting: (key, value) => setSync({ [key]: value }),
+    saveKeywords: (keywords) => setSync({ auctionKeywords: root.AuctionAlerts.cleanKeywords(keywords) }),
+    startSweep: (options) => send({ type: 'startAuctionSweep', ...options }),
+    stopSweep: () => send({ type: 'stopAuctionSweep' }),
+    // Giữ lại lịch sử giá, bài theo dõi và người bán đã ẩn (như extension).
+    clearScanData: () => chrome.storage.local.remove(['auctions', 'auctionSamples', 'auctionFinished', 'auctionSweepStatus']),
+    exportBackupJson,
+    importBackupText,
+  };
+})(globalThis);

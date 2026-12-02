@@ -1,0 +1,125 @@
+'use strict';
+
+// Trang "Cài đặt" dạng nhóm bo góc như Cài đặt hệ thống macOS: tài khoản, quét, thông báo, từ khoá,
+// nhóm theo dõi, người bán đã ẩn, dữ liệu.
+(function (root) {
+  const { h, icon } = root.AppDom;
+  const { parseBackup } = root.AuctionBackup;
+  const MAX_AGE_RANGE = { min: 1, max: 60 };
+
+  function row(label, control, hint) {
+    return h('div', { class: 'prefs-row' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: label }), hint ? h('small', { class: 'hint', text: hint }) : null), h('div', { class: 'prefs-control' }, control));
+  }
+
+  function group(title, rows, footnote) {
+    return h('section', { class: 'prefs-group' }, h('h2', { text: title }), h('div', { class: 'prefs-card' }, rows), footnote ? h('p', { class: 'footnote', text: footnote }) : null);
+  }
+
+  function toggle(checked, onChange, label) {
+    return h('input', { type: 'checkbox', class: 'switch', checked, 'aria-label': label, onChange: (event) => onChange(event.target.checked) });
+  }
+
+  function select(options, value, onChange, label) {
+    const node = h('select', { class: 'popup-button', 'aria-label': label, onChange: (event) => onChange(event.target.value) }, options.map(([id, text]) => h('option', { value: id, text })));
+    node.value = value;
+    return node;
+  }
+
+  function chips(items, onRemove, emptyText) {
+    if (items.length === 0) return h('span', { class: 'secondary small', text: emptyText });
+    return h('div', { class: 'chips' }, items.map((item) => h('button', { type: 'button', class: 'chip-btn', title: 'Bỏ', onClick: () => onRemove(item) }, item, icon('close', 11))));
+  }
+
+  function addField(placeholder, buttonLabel, onAdd) {
+    const input = h('input', { type: 'text', placeholder, autocomplete: 'off', 'aria-label': placeholder });
+    const submit = () => {
+      if (!input.value.trim()) return;
+      onAdd(input.value.trim());
+      input.value = '';
+    };
+    input.addEventListener('keydown', (event) => event.key === 'Enter' && submit());
+    return h('div', { class: 'add-field' }, input, h('button', { type: 'button', class: 'btn', onClick: submit }, buttonLabel));
+  }
+
+  function groupName(state, key) {
+    const known = state.records.find((record) => record.groupKey === key && record.groupName);
+    return known ? known.groupName : '';
+  }
+
+  function download(text, filename) {
+    const link = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: filename });
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  async function importFile(file, ctx) {
+    const text = await file.text();
+    const preview = parseBackup(text);
+    if (!preview.ok) return ctx.sheets.toast(`Không khôi phục được: ${preview.error}`);
+    const names = [...Object.keys(preview.local), ...Object.keys(preview.sync)].join(', ');
+    const ok = await ctx.sheets.confirmSheet({ title: 'Khôi phục dữ liệu?', message: `Sẽ ghi đè các mục: ${names}.`, confirmLabel: 'Khôi phục' });
+    if (!ok) return;
+    await ctx.store.importBackupText(text);
+    ctx.sheets.toast(preview.problems.length ? `Đã khôi phục (bỏ qua ${preview.problems.length} mục không hợp lệ)` : 'Đã khôi phục dữ liệu');
+  }
+
+  function render(container, ctx) {
+    const { state, store, sheets } = ctx;
+    const { app, scanSettings, alertSettings } = state;
+    const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onChange: (event) => { const [file] = event.target.files; event.target.value = ''; if (file) importFile(file, ctx); } });
+
+    const age = h('input', { type: 'number', class: 'stepper', min: MAX_AGE_RANGE.min, max: MAX_AGE_RANGE.max, step: 1, value: scanSettings.maxAgeDays, 'aria-label': 'Số ngày' });
+    age.addEventListener('change', () => {
+      const days = Math.round(Number(age.value));
+      if (days >= MAX_AGE_RANGE.min && days <= MAX_AGE_RANGE.max) store.saveSetting('auctionMaxAgeDays', days);
+      else age.value = scanSettings.maxAgeDays;
+    });
+
+    const page = h(
+      'div',
+      { class: 'page-scroll' },
+      h(
+        'div',
+        { class: 'page-inner' },
+        group('Tài khoản Facebook', [
+          row(app.loggedIn ? 'Đã đăng nhập' : 'Chưa đăng nhập', h('button', { type: 'button', class: `btn ${app.loggedIn ? '' : 'primary'}`, onClick: () => root.desktopApp.openLogin() }, app.loggedIn ? 'Mở cửa sổ Facebook' : 'Đăng nhập'), 'App có phiên đăng nhập riêng, không dùng chung với Chrome và không lưu mật khẩu.'),
+        ]),
+        group(
+          'Quét',
+          [
+            row('Chỉ quét bài đăng trong', h('span', { class: 'inline' }, age, h('span', { text: 'ngày gần nhất' }))),
+            row('Bỏ qua bài đã khoá bình luận', toggle(scanSettings.skipLockedComments, (value) => store.saveSetting('auctionSkipLocked', value), 'Bỏ qua bài đã khoá bình luận')),
+            row('Tự quét nền', select([['off', 'Tắt'], ['watched', 'Bài theo dõi sắp hết hạn'], ['all', 'Thêm quét đủ mỗi giờ']], alertSettings.backgroundSweep, (value) => store.saveSetting('auctionBackgroundSweep', value), 'Tự quét nền'), 'Quét bài đang theo dõi mỗi 2 phút khi còn dưới 15 phút.'),
+            row('Hiện cửa sổ quét', toggle(app.showSweepWindow, (value) => root.desktopApp.setPref('showSweepWindow', value), 'Hiện cửa sổ quét'), 'Bật để xem Facebook đang hiện gì khi quét không ra bài.'),
+            row('Mở app khi đăng nhập macOS', toggle(app.openAtLogin, (value) => root.desktopApp.setPref('openAtLogin', value), 'Mở app khi đăng nhập macOS')),
+          ]
+        ),
+        group(
+          'Thông báo',
+          [
+            row('Nhắc trước giờ kết thúc', select([['watched', 'Bài đang theo dõi'], ['all', 'Mọi bài còn hạn'], ['off', 'Tắt']], alertSettings.reminders, (value) => store.saveSetting('auctionReminders', value), 'Nhắc trước giờ kết thúc'), 'Nhắc khi còn 30, 10 và 2 phút.'),
+            h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Từ khoá theo dõi' }), h('small', { class: 'hint', text: 'Báo khi có bài mới chứa tất cả các từ.' })), chips(alertSettings.keywords, (keyword) => store.saveKeywords(alertSettings.keywords.filter((item) => item !== keyword)), 'Chưa có từ khoá'), addField('Thêm từ khoá, vd: sony a7', 'Thêm', (value) => store.saveKeywords([...alertSettings.keywords, value]))),
+          ]
+        ),
+        group('Nhóm theo dõi', [
+          ...state.groups.map((key) => row(groupName(state, key) || key, h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveGroups(state.groups.filter((item) => item !== key)) }, 'Bỏ'), groupName(state, key) ? key : '')),
+          h('div', { class: 'prefs-row stack' }, addField('Dán link nhóm hoặc id', 'Thêm nhóm', (value) => store.addGroup(value))),
+        ]),
+        group('Người bán đã ẩn', [h('div', { class: 'prefs-row stack' }, chips(state.hiddenAuthors, (name) => store.showAuthor(name), 'Chưa ẩn ai'))], 'Bấm tên để hiện lại bài của người đó.'),
+        group(
+          'Dữ liệu',
+          [
+            row('Sao lưu', h('button', { type: 'button', class: 'btn', onClick: async () => { download(await store.exportBackupJson(), `dau-gia-sao-luu-${new Date().toISOString().slice(0, 10)}.json`); sheets.toast('Đã tạo file sao lưu'); } }, 'Tải file…'), 'Danh sách bài, lịch sử giá, bài theo dõi, người bán đã ẩn và cài đặt.'),
+            row('Khôi phục', h('button', { type: 'button', class: 'btn', onClick: () => fileInput.click() }, 'Chọn file…'), 'Dùng được cho file sao lưu của extension.'),
+            row('Xoá dữ liệu quét', h('button', { type: 'button', class: 'btn danger-text', onClick: async () => { const ok = await sheets.confirmSheet({ title: 'Xoá dữ liệu quét?', message: 'Xoá danh sách bài, mẫu nội dung và danh sách bài đã xong. Lịch sử giá, bài theo dõi và người bán đã ẩn được giữ lại.', confirmLabel: 'Xoá', danger: true }); if (ok) { await store.clearScanData(); sheets.toast('Đã xoá dữ liệu quét'); } } }, 'Xoá…')),
+          ],
+          app.dataFile ? `Dữ liệu lưu tại ${app.dataFile}` : ''
+        ),
+        fileInput
+      )
+    );
+    container.replaceChildren(page);
+  }
+
+  root.AppSettings = { render };
+})(globalThis);

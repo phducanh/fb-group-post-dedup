@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'" />
+    <title>Đấu giá</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside id="sidebar" class="sidebar" aria-label="Điều hướng"></aside>
+      <main id="content" class="content"></main>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="sheet" class="sheet"></dialog>
+
+    <script src="../ext/auction-core.js"></script>
+    <script src="../ext/auction-records.js"></script>
+    <script src="../ext/auction-alerts.js"></script>
+    <script src="../ext/auction-history.js"></script>
+    <script src="../ext/auction-filter.js"></script>
+    <script src="../ext/auction-backup.js"></script>
+    <script src="format.js"></script>
+    <script src="views.js"></script>
+    <script src="actions.js"></script>
+    <script src="dom.js"></script>
+    <script src="store.js"></script>
+    <script src="sheets.js"></script>
+    <script src="sidebar.js"></script>
+    <script src="toolbar.js"></script>
+    <script src="list.js"></script>
+    <script src="edit-sheet.js"></script>
+    <script src="detail.js"></script>
+    <script src="history-page.js"></script>
+    <script src="settings-page.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
