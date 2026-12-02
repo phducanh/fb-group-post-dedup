@@ -132,8 +132,8 @@ function bootBackground() {
   const alarms = createAlarms({ schedule: timers.schedule, cancel: timers.cancel });
   const { host, calls } = buildHost();
   const { chrome, dispatch } = createChrome({ storage, alarms, host });
-  startBackground({ extRoot: EXT_ROOT, chrome });
-  return { storage, dispatch, calls, timers };
+  const context = startBackground({ extRoot: EXT_ROOT, chrome });
+  return { storage, dispatch, calls, timers, context };
 }
 
 test('shim: callback and promise styles of storage both work', async () => {
@@ -144,6 +144,21 @@ test('shim: callback and promise styles of storage both work', async () => {
   assert.deepEqual(await chrome.storage.local.get('a'), { a: 1 });
   const viaCallback = await new Promise((resolve) => chrome.storage.local.get(['a'], resolve));
   assert.deepEqual(viaCallback, { a: 1 });
+});
+
+test('the real background.js can sync with GitHub: the globals it needs exist and a bad setup is reported', async () => {
+  const { dispatch, storage, context } = bootBackground();
+  ['TextEncoder', 'TextDecoder', 'atob', 'btoa', 'fetch'].forEach((name) => assert.equal(typeof context[name], 'function', name));
+
+  const idle = await dispatch.message({ type: 'ghSyncNow' }, {});
+  assert.equal(idle.ok, true);
+  assert.equal(idle.skipped, true);
+
+  storage.area('sync').set({ auctionGhSync: { enabled: true, repo: 'not a repo' }, auctionGhToken: 'x' });
+  const reply = await dispatch.message({ type: 'ghSyncNow' }, {});
+  assert.equal(reply.ok, false);
+  assert.match(reply.error, /Repo/);
+  assert.match(storage.area('local').get(['auctionGhSyncStatus']).auctionGhSyncStatus.lastError, /Repo/);
 });
 
 test('the real background.js runs: a sweep message opens a window and the page load triggers the first step', async () => {

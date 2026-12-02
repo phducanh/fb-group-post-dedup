@@ -13,6 +13,8 @@ module.exports = [
   'auction-history.js',
   'auction-sweep.js',
   'auction-monitor.js',
+  'auction-sync-merge.js',
+  'auction-gh-sync.js',
   'auction.js',
   'profile-block.js',
   'auction-filter.js',

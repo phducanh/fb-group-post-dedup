@@ -90,6 +90,7 @@
       animate: navPending,
       toggleScan,
       scanWatched: () => store.startSweep({ force: true, watchedOnly: true }),
+      reloadPost,
       edit: (record) => root.AppEditSheet.open(record, { store, sheets }),
       bid: (record) => root.AppBidSheet.open(record, { store, sheets }),
       quickBid: (record, amount) => root.AppSocial.quickBid(record, amount, { store }),
@@ -102,6 +103,21 @@
         }
       },
     };
+  }
+
+  const RELOAD_FAILURES = {
+    busy: 'Đang quét, đợi quét xong rồi tải lại bài này',
+    'no-link': 'Bài này chưa có link, hãy quét nhóm hoặc nhập link trước',
+    unknown: 'Không tìm thấy bài này',
+  };
+
+  // Tải lại giá/hạn của đúng một bài (nút ⟳ ở dòng, chi tiết và menu chuột phải).
+  async function reloadPost(record) {
+    if (!store.state.app.loggedIn || store.state.session) return root.desktopApp.openLogin();
+    if (store.state.sweep.running) return sheets.toast(RELOAD_FAILURES.busy);
+    const reply = await store.reloadPost(record.key);
+    if (!reply || !reply.ok) sheets.toast(RELOAD_FAILURES[reply && reply.reason] || 'Không tải lại được bài này');
+    return undefined;
   }
 
   function toggleScan() {
@@ -253,6 +269,33 @@
     },
     true
   );
+
+  // Phím Back của Android: đóng lớp trên cùng (hộp thoại, ngăn kéo, popover, chi tiết, trang con); true nếu đã xử lý.
+  root.AppBack = () => {
+    const sheet = document.getElementById('sheet');
+    if (sheet.open) {
+      sheet.close();
+      return true;
+    }
+    if (root.AppMobile && root.AppMobile.isDrawerOpen()) {
+      root.AppMobile.closeDrawer();
+      return true;
+    }
+    const popover = document.querySelector('.popover:popover-open');
+    if (popover) {
+      popover.hidePopover();
+      return true;
+    }
+    if (ui.selectedKey) {
+      select(null);
+      return true;
+    }
+    if (ui.page !== 'list') {
+      go({ page: 'list' });
+      return true;
+    }
+    return false;
+  };
 
   store.subscribe(() => render());
   setInterval(() => render(), TICK_MS);

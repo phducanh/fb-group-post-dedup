@@ -102,7 +102,8 @@
 
   /**
    * Thuộc tính sự kiện cho mục bấm được: kích hoạt ngay khi nhấn chuột xuống (như mục trong Finder/Mail, không
-   * phụ thuộc phần tử còn nguyên đến lúc nhả chuột) và khi dùng bàn phím (click không có chuột, detail = 0).
+   * phụ thuộc phần tử còn nguyên đến lúc nhả chuột), khi dùng bàn phím (click không có chuột, detail = 0) và khi
+   * chạm màn hình cảm ứng (kích hoạt lúc nhấc tay để vuốt cuộn không bấm nhầm).
    */
   function activate(handler) {
     return {
@@ -110,7 +111,7 @@
         if (event.button === 0 && !event.ctrlKey && event.pointerType !== 'touch') handler(event);
       },
       onClick: (event) => {
-        if (event.detail === 0) handler(event);
+        if (event.detail === 0 || event.pointerType === 'touch') handler(event);
       },
     };
   }

@@ -52,6 +52,7 @@
       { id: 'watch', label: state.watch[record.key] ? 'Bỏ theo dõi' : 'Theo dõi' },
       { id: 'bid', label: state.myBids[record.key] ? 'Sửa giá của tôi…' : 'Tôi đang đấu bài này…', enabled: !ended || Boolean(state.myBids[record.key]) },
       { separator: true },
+      { id: 'reload', label: 'Tải lại giá bài này', enabled: !state.sweep.running },
       { id: 'open', label: 'Mở trên Facebook' },
       { id: 'copy', label: 'Sao chép link' },
       { separator: true },
@@ -61,6 +62,7 @@
     const handlers = {
       watch: () => ctx.store.toggleWatch(record),
       bid: () => ctx.bid(record),
+      reload: () => ctx.reloadPost(record),
       open: () => root.desktopApp.openExternal(record.url),
       copy: async () => {
         await navigator.clipboard.writeText(record.url);
@@ -100,6 +102,22 @@
       icon('star', 15)
     );
 
+    const reload = h(
+      'button',
+      {
+        type: 'button',
+        class: 'row-reload',
+        'aria-label': 'Tải lại bài này',
+        title: 'Tải lại giá bài này',
+        disabled: Boolean(ctx.state.sweep.running),
+        onClick: (event) => {
+          event.stopPropagation();
+          ctx.reloadPost(record);
+        },
+      },
+      icon('refresh', 15)
+    );
+
     return h(
       'li',
       {
@@ -115,7 +133,7 @@
           openContextMenu(record, ctx);
         },
         // Bấm vào sao thì chỉ bật/tắt theo dõi, không chọn dòng.
-        ...activate((event) => !event.target.closest('.row-star') && ctx.select(record.key)),
+        ...activate((event) => !event.target.closest('.row-star, .row-reload') && ctx.select(record.key)),
       },
       thumb(record, status),
       h(
@@ -132,7 +150,7 @@
           ? h('div', { class: 'row-time scanning', role: 'status' }, h('span', { class: 'spinner small', 'aria-hidden': 'true' }), 'Đang quét lại…')
           : h('div', { class: `row-time ${status.kind}`, text: timeText(record, status) })
       ),
-      star
+      h('div', { class: 'row-actions' }, reload, star)
     );
   }
 
