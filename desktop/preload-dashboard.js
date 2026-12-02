@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('desktopApp', {
   getState: () => ipcRenderer.invoke('app:get-state'),
   openLogin: () => ipcRenderer.invoke('app:open-login'),
   setPref: (name, value) => ipcRenderer.invoke('app:set-pref', name, value),
+  listBrowsers: (options) => ipcRenderer.invoke('app:list-browsers', options),
   openExternal: (url) => ipcRenderer.invoke('chrome:openUrl', url),
   postComment: (request) => ipcRenderer.invoke('app:post-comment', request),
   showContextMenu: (items) => ipcRenderer.invoke('app:context-menu', items),

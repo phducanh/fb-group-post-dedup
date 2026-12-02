@@ -25,6 +25,26 @@
     return node;
   }
 
+  // Danh sách trình duyệt trên máy (chỉ app desktop có): đọc một lần ở nền, lần vẽ lại sau sẽ hiện.
+  let browserList = null;
+  let browserLoading = false;
+
+  function loadBrowsers() {
+    if (browserList || browserLoading || !root.desktopApp.listBrowsers) return;
+    browserLoading = true;
+    root.desktopApp.listBrowsers().then((list) => { browserList = list; }, () => { browserList = []; }).finally(() => { browserLoading = false; });
+  }
+
+  function browserRow(app, ctx) {
+    if (typeof app.browserPath !== 'string' || !root.desktopApp.listBrowsers) return [];
+    loadBrowsers();
+    const options = [['', 'Trình duyệt mặc định của macOS'], ...(browserList || []).map((item) => [item.path, item.name])];
+    // Trình duyệt đã chọn mà không còn trên máy: vẫn hiện để biết app sẽ quay về mặc định.
+    if (app.browserPath && !options.some(([id]) => id === app.browserPath)) options.push([app.browserPath, `${app.browserPath.split('/').pop().replace(/\.app$/, '')} (không tìm thấy)`]);
+    const choose = (value) => root.desktopApp.setPref('browserPath', value).catch(() => ctx.sheets.toast('Không chọn được trình duyệt này'));
+    return [row('Mở link Facebook bằng', select(options, app.browserPath, choose, 'Trình duyệt mở link'), 'Áp dụng cho nút Mở trên Facebook và link trong app. Không tìm thấy hoặc mở lỗi thì dùng trình duyệt mặc định.')];
+  }
+
   function chips(items, onRemove, emptyText) {
     if (items.length === 0) return h('span', { class: 'secondary small', text: emptyText });
     return h('div', { class: 'chips' }, items.map((item) => h('button', { type: 'button', class: 'chip-btn', title: 'Bỏ', onClick: () => onRemove(item) }, item, icon('close', 11))));
@@ -197,6 +217,7 @@
             row('Tốc độ quét', select([['fast', 'Nhanh'], ['normal', 'Bình thường (khuyên dùng)'], ['careful', 'Cẩn thận']], alertSettings.pace, (value) => store.saveSetting('auctionPace', value), 'Tốc độ quét'), 'Nghỉ ngẫu nhiên giữa các lần mở trang và giới hạn số lượt tự quét mỗi giờ, để không dồn dập tài khoản Facebook.'),
             quietRow(ctx),
             ...(store.can('sweepWindow') ? [row('Hiện cửa sổ quét', toggle(app.showSweepWindow, (value) => root.desktopApp.setPref('showSweepWindow', value), 'Hiện cửa sổ quét'), 'Bật để xem Facebook đang hiện gì khi quét không ra bài.')] : []),
+            ...browserRow(app, ctx),
             ...(store.can('openAtLogin') ? [row('Mở app khi đăng nhập macOS', toggle(app.openAtLogin, (value) => root.desktopApp.setPref('openAtLogin', value), 'Mở app khi đăng nhập macOS'))] : []),
             ...(app.platform === 'android' ? [row('Chạy nền để nhắc giờ', toggle(app.runInBackground, (value) => root.desktopApp.setPref('runInBackground', value), 'Chạy nền để nhắc giờ'), 'Hiện một thông báo cố định để Android không tắt app. Quét Facebook chỉ chạy khi app đang mở.')] : []),
           ],

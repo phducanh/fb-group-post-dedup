@@ -14,6 +14,7 @@ const { startBackground } = require('./lib/background-host.js');
 const { createHost } = require('./lib/host-electron.js');
 const { createTray } = require('./lib/tray.js');
 const { createBackups } = require('./lib/backups.js');
+const { createBrowsers } = require('./lib/browsers.js');
 const { createCommentPoster } = require('./lib/comment-poster.js');
 const { sessionProblem, MESSAGES } = require('./lib/facebook-session.js');
 const { trayInfo, deriveRecords } = require('./lib/tray-info.js');
@@ -24,7 +25,7 @@ const IS_SMOKE = process.env.DEDUP_SMOKE === '1';
 const IS_SHOTS = Boolean(process.env.DEDUP_SHOTS_DIR);
 const PREFS_KEY = 'desktopPrefs';
 const DATA_FILE_NAME = 'data.json';
-const SETTABLE_PREFS = ['openAtLogin', 'showSweepWindow'];
+const SETTABLE_PREFS = ['openAtLogin', 'showSweepWindow', 'browserPath'];
 const DASHBOARD_SIZE = { width: 1180, height: 780, minWidth: 900, minHeight: 540 };
 const LOGIN_SIZE = { width: 520, height: 780 };
 const LOGIN_URL = 'https://www.facebook.com/login';
@@ -52,6 +53,7 @@ let dashboard = null;
 let loginWindow = null;
 let isQuitting = false;
 let hostApi = null;
+const browsers = createBrowsers();
 let backups = null;
 let commentPoster = null;
 let tray = null;
@@ -59,13 +61,28 @@ let trayTimer = null;
 
 function getPrefs() {
   const stored = storage.area('local').get(PREFS_KEY)[PREFS_KEY] || {};
-  return { showSweepWindow: Boolean(stored.showSweepWindow) };
+  return { showSweepWindow: Boolean(stored.showSweepWindow), browserPath: typeof stored.browserPath === 'string' ? stored.browserPath : '' };
 }
 
-function setPref(name, value) {
+// Link ra ngoài mở bằng trình duyệt đã chọn trong Cài đặt; chưa chọn hoặc mở lỗi thì dùng trình duyệt mặc định.
+async function openInBrowser(url) {
+  const { browserPath } = getPrefs();
+  if (!browserPath) return shell.openExternal(url);
+  try {
+    return await browsers.open(browserPath, url);
+  } catch (error) {
+    log(`Không mở được bằng ${browserPath}, dùng trình duyệt mặc định: ${error.message}`);
+    return shell.openExternal(url);
+  }
+}
+
+async function setPref(name, value) {
   if (!SETTABLE_PREFS.includes(name)) throw new Error(`Không có tuỳ chọn ${name}`);
   if (name === 'openAtLogin') app.setLoginItemSettings({ openAtLogin: Boolean(value) });
-  else storage.area('local').set({ [PREFS_KEY]: { ...getPrefs(), [name]: Boolean(value) } });
+  else if (name === 'browserPath') {
+    if (!(await browsers.isKnown(value))) throw new Error('Trình duyệt không có trong danh sách');
+    storage.area('local').set({ [PREFS_KEY]: { ...getPrefs(), browserPath: value } });
+  } else storage.area('local').set({ [PREFS_KEY]: { ...getPrefs(), [name]: Boolean(value) } });
   broadcast('app:state-changed');
 }
 
@@ -98,6 +115,7 @@ async function getAppState() {
     backupDir: backups ? backups.dir : '',
     openAtLogin: app.getLoginItemSettings().openAtLogin,
     showSweepWindow: getPrefs().showSweepWindow,
+    browserPath: getPrefs().browserPath,
     dataFile: path.join(app.getPath('userData'), DATA_FILE_NAME),
   };
 }
@@ -105,7 +123,7 @@ async function getAppState() {
 // Link ra ngoài (target=_blank) mở bằng trình duyệt mặc định, chỉ nhận link Facebook.
 function openLinksExternally(contents) {
   contents.setWindowOpenHandler(({ url }) => {
-    if (hostApi.isFacebookUrl(url)) shell.openExternal(url);
+    if (hostApi.isFacebookUrl(url)) openInBrowser(url);
     return { action: 'deny' };
   });
 }
@@ -230,6 +248,7 @@ function registerIpc() {
   ipcMain.handle('app:get-state', getAppState);
   ipcMain.handle('app:open-login', openLogin);
   ipcMain.handle('app:set-pref', (_event, name, value) => setPref(name, value));
+  ipcMain.handle('app:list-browsers', (_event, options) => browsers.list({ refresh: Boolean(options && options.refresh) }));
   // Menu chuột phải native: items = [{ id, label, enabled? } | { separator: true }]; trả về id được chọn hoặc null.
   ipcMain.handle('app:context-menu', (event, items) => {
     if (!Array.isArray(items) || items.length > MAX_MENU_ITEMS) throw new Error('Menu không hợp lệ');
@@ -276,7 +295,7 @@ async function boot() {
     onSessionOk: handleSessionOk,
     log,
     allowLocalPages: IS_SMOKE,
-    openExternal: IS_SMOKE || IS_SHOTS ? () => {} : undefined,
+    openExternal: IS_SMOKE || IS_SHOTS ? () => {} : openInBrowser,
   });
   const shim = createChrome({ storage, alarms: createAlarms(), host: hostApi.host });
   dispatch = shim.dispatch;
