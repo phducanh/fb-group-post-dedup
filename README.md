@@ -80,6 +80,35 @@ Quét bài đấu giá trong các nhóm theo dõi (mặc định `31660530806094
 - Phần đọc chữ nằm ở `auction-core.js` (hạn, giá, tên món) và `auction-records.js` (quản lý bản ghi: hết hạn, gộp trùng, nhập tay); phần đọc DOM ở `auction.js`. Logic của các tính năng nhắc / theo dõi / lọc / lịch sử / sao lưu là hàm thuần ở `auction-alerts.js`, `auction-filter.js`, `auction-history.js`, `auction-backup.js`; `auction-monitor.js` (service worker) nối chúng với storage và thông báo; `auctions-extras.js` là phần giao diện tương ứng.
 - Khi gặp kiểu viết bài mới đọc sai, thêm mẫu vào `tests/fixtures/auction-posts.json` (kèm kết quả đúng) rồi sửa bộ đọc; `tests/auction-fixtures.test.js` sẽ báo ngay nếu một thay đổi làm đổi kết quả của các mẫu cũ. Các mẫu hiện có do tự soạn theo kiểu bài thường gặp, chưa phải bài thật.
 
+## App macOS (thư mục `desktop/`)
+
+App Electron quét và quản lý bài đấu giá mà không cần mở Chrome. Dùng lại nguyên bộ đọc và logic nền của extension: `background.js` chạy trong tiến trình chính của app qua lớp tương thích `chrome.*` (`desktop/lib/chrome-shim.js`), còn `auction.js` được nạp vào cửa sổ quét Facebook của app như một content script. Không sửa file nào của extension.
+
+Giao diện app viết riêng (`desktop/ui/`) theo phong cách macOS: thanh bên mờ theo hình nền (vibrancy) với các màn hình *Đang diễn ra / Sắp kết thúc / Đang theo dõi / Chưa rõ hạn / Đã kết thúc / Tất cả* và danh sách nhóm, danh sách bài ở giữa, ngăn chi tiết bên phải (giá, thời hạn, phiên tương tự đã xong, thao tác), cài đặt dạng nhóm bo góc như Cài đặt hệ thống, tự đổi sáng/tối và dùng màu nhấn của hệ thống. Phím tắt: ⌘F tìm, ⌘R quét/dừng, ⌘, cài đặt, ⌘1…⌘6 đổi màn hình, ↑/↓ chọn bài, Esc bỏ chọn.
+
+Chỉ phần **đấu giá** có trong app. Lọc bài trùng và nút Chặn nhanh vẫn ở extension vì chúng làm việc trên bảng tin Facebook trong Chrome.
+
+- **Cửa sổ quét ẩn**: không giành màn hình, không bị ngừng vẽ khi bị che (khác cửa sổ của Chrome). Đã kiểm tra: cửa sổ ẩn báo `visibilityState = visible`, timer và `requestAnimationFrame` chạy bình thường. Nếu quét không ra bài, bật **Hiện cửa sổ quét** trong thanh *Ứng dụng máy tính* để xem Facebook đang hiện gì.
+- **Menu bar**: mở danh sách, Quét ngay, Quét bài đang theo dõi, Dừng quét, Đăng nhập Facebook. Đóng cửa sổ chỉ ẩn đi, app vẫn chạy nền để nhắc giờ và quét. Tuỳ chọn **Mở app khi đăng nhập macOS**.
+- **Thông báo** là thông báo của macOS (nhắc 30/10/2 phút, giá tăng, từ khoá khớp), chạy mỗi phút khi app đang chạy, không cần Chrome.
+- **Dữ liệu** lưu ở `~/Library/Application Support/Dau Gia Tracker/data.json`, tách riêng với extension. Chuyển dữ liệu từ extension: *Tải file sao lưu* ở extension rồi *Khôi phục từ file…* ở app.
+- **Đăng nhập Facebook** một lần trong app (phiên đăng nhập tách riêng với Chrome, lưu trong phân vùng `persist:facebook`). Facebook có thể yêu cầu xác minh vì đây là "thiết bị" mới; app không lưu mật khẩu.
+
+Chạy và đóng gói (cần Node, máy Apple Silicon):
+
+```
+cd desktop
+npm install
+npm start              # chạy thử
+npm run smoke          # kiểm tra nhanh đầu-cuối, không truy cập Facebook
+npm run shots          # chụp ảnh giao diện với dữ liệu mẫu vào desktop/shots (xem bằng mắt khi chỉnh UI)
+npm run package        # tạo out/Dau Gia Tracker-darwin-arm64/Dau Gia Tracker.app (ký ad-hoc)
+```
+
+`npm start`, `smoke` và `shots` tự chạy `npm run stage` (chép file extension dùng chung vào `desktop/ext`). Smoke và shots dùng thư mục dữ liệu tạm nên không đụng dữ liệu thật. Trong VS Code, các cấu hình có sẵn ở `.vscode/launch.json` (Run and Debug): chạy app, debug tiến trình chính, smoke test, chụp ảnh, chạy test.
+
+Chép file `.app` vào `/Applications` để dùng. App chưa ký bằng Apple Developer ID nên chỉ chạy trên máy tự đóng gói; chuyển sang máy khác qua mạng sẽ bị Gatekeeper chặn. `npm run smoke` và `tests/desktop-lib.test.js` (lưu trữ, alarm, lớp tương thích, chạy `background.js` thật) là lưới an toàn khi sửa.
+
 ## Test
 
 ```
