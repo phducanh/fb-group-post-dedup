@@ -137,6 +137,9 @@ function lockToLocalFiles(contents) {
 }
 
 function createDashboard({ show = true, plain = false } = {}) {
+  // Vibrancy chỉ có trên macOS. Ở Windows/Linux, nền trong suốt khiến Chromium tắt ClearType
+  // nên chữ bị nhoè/vỡ nét → dùng nền đặc.
+  if (process.platform !== 'darwin') plain = true;
   const win = new BrowserWindow({
     ...DASHBOARD_SIZE,
     show: false,
@@ -146,7 +149,7 @@ function createDashboard({ show = true, plain = false } = {}) {
     trafficLightPosition: { x: 18, y: 18 },
     vibrancy: plain ? undefined : 'sidebar',
     visualEffectState: 'followWindow',
-    backgroundColor: plain ? '#ffffff' : '#00000000',
+    backgroundColor: plain ? (electron.nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff') : '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload-dashboard.js'),
       contextIsolation: true,
