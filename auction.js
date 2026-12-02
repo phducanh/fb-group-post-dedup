@@ -56,13 +56,13 @@
   const MAX_MORE_COMMENTS_CLICKS = 40;
   const AUTO_SCROLL_INTERVAL_MS = 2000;
   const AUTO_SCROLL_MAX_STEPS = 60;
-  const AUTO_SCROLL_MAX_IDLE_STEPS = 6;
+  const AUTO_SCROLL_MAX_IDLE_STEPS = 10;
   const MAX_RECORDS = 500;
   const RECORD_TEXT_LIMIT = 1500;
   const KEEP_AFTER_DEADLINE_MS = 7 * 24 * 60 * 60 * 1000;
   const KEEP_UNDATED_MS = 4 * 24 * 60 * 60 * 1000;
   // Quét tự động (auction-sweep.js mở tab này và gửi từng bước).
-  const SWEEP_PAGE_WAIT_MS = 20000;
+  const SWEEP_PAGE_WAIT_MS = 60000;
   const SWEEP_SCROLL_STEPS = 100;
   const SWEEP_MAX_COMMENT_CLICKS = 80;
   const SWEEP_IDLE_CHECKS = 3;
@@ -127,6 +127,8 @@
   let panel = null;
   let autoScrollDone = null;
   let sweeping = false;
+  // Lý do bước quét hiện tại dừng (gửi kèm khi báo xong để background ghi nhật ký).
+  let sweepReason = '';
   let finishedKeys = new Set();
 
   function isComment(article) {
@@ -572,7 +574,7 @@
 
     const group = currentGroup();
     if (!group) {
-      stopAutoScroll();
+      stopAutoScroll(`mất nhận diện nhóm (đường dẫn ${location.pathname})`);
       if (panel) panel.node.hidden = true;
       return;
     }
@@ -632,8 +634,9 @@
     scanTimer = setTimeout(scan, SCAN_DEBOUNCE_MS);
   }
 
-  function stopAutoScroll() {
+  function stopAutoScroll(reason = 'dừng cuộn') {
     if (autoScrollTimer === null) return;
+    sweepReason = reason;
     clearInterval(autoScrollTimer);
     autoScrollTimer = null;
     renderPanel();
@@ -643,7 +646,8 @@
   }
 
   // Tự cuộn để Facebook tải thêm bài; dừng khi trang không dài thêm nữa hoặc đủ số bước.
-  function startAutoScroll(maxSteps = AUTO_SCROLL_MAX_STEPS, onDone = null, shouldStop = () => false) {
+  // shouldStop trả về lý do dừng (chuỗi) hoặc chuỗi rỗng nếu cứ cuộn tiếp.
+  function startAutoScroll(maxSteps = AUTO_SCROLL_MAX_STEPS, onDone = null, shouldStop = () => '') {
     autoScrollDone = onDone;
     let steps = 0;
     let idle = 0;
@@ -653,7 +657,10 @@
       idle = height > lastHeight ? 0 : idle + 1;
       lastHeight = height;
       steps += 1;
-      if (steps > maxSteps || idle > AUTO_SCROLL_MAX_IDLE_STEPS || shouldStop()) return stopAutoScroll();
+      if (steps > maxSteps) return stopAutoScroll(`hết ${maxSteps} bước cuộn`);
+      if (idle > AUTO_SCROLL_MAX_IDLE_STEPS) return stopAutoScroll('trang không tải thêm bài');
+      const reason = shouldStop();
+      if (reason) return stopAutoScroll(reason);
       window.scrollBy(0, window.innerHeight * 0.9);
     }, AUTO_SCROLL_INTERVAL_MS);
     renderPanel();
@@ -771,17 +778,18 @@
   }
 
   async function sweepGroup() {
-    if (!(await waitFor(pageReady, SWEEP_PAGE_WAIT_MS))) return;
+    if (!(await waitFor(pageReady, SWEEP_PAGE_WAIT_MS))) {
+      sweepReason = `trang nhóm không có bài sau ${SWEEP_PAGE_WAIT_MS / 1000}s`;
+      return;
+    }
     await sortFeedByNewest();
     await new Promise((resolve) =>
-      startAutoScroll(
-        SWEEP_SCROLL_STEPS,
-        resolve,
-        () =>
-          oldPostCount >= OLD_POSTS_TO_STOP ||
-          knownRun >= KNOWN_POSTS_TO_STOP ||
-          endedPostCount >= ENDED_POSTS_TO_STOP
-      )
+      startAutoScroll(SWEEP_SCROLL_STEPS, resolve, () => {
+        if (oldPostCount >= OLD_POSTS_TO_STOP) return `gặp ${oldPostCount} bài quá ${settings.maxAgeDays} ngày`;
+        if (knownRun >= KNOWN_POSTS_TO_STOP) return `gặp ${knownRun} bài đã có liên tiếp`;
+        if (endedPostCount >= ENDED_POSTS_TO_STOP) return `gặp ${endedPostCount} bài đã kết thúc quá 1 ngày`;
+        return '';
+      })
     );
   }
 
@@ -792,10 +800,15 @@
   // Mở bài qua link để lấy trạng thái mới nhất. Trả về true nếu bài đã bị xoá/ẩn.
   async function sweepPost() {
     await waitFor(() => pageReady() || isUnavailable(), SWEEP_PAGE_WAIT_MS);
-    if (!pageReady()) return isUnavailable();
+    if (!pageReady()) {
+      const unavailable = isUnavailable();
+      sweepReason = unavailable ? 'bài bị xoá hoặc ẩn' : `trang bài không tải được sau ${SWEEP_PAGE_WAIT_MS / 1000}s`;
+      return unavailable;
+    }
     await delay(SWEEP_SETTLE_MS);
     await showAllComments();
     await expandAllComments();
+    sweepReason = 'đã mở hết bình luận';
     return false;
   }
 
@@ -856,13 +869,32 @@
   // Bài chưa có id: mở trang tìm kiếm trong nhóm theo đầu bài, đọc kết quả để lấy link thật
   // (bản tạm được gộp vào bản có id khi ghi).
   async function sweepSearch() {
-    if (!(await waitFor(pageReady, SWEEP_PAGE_WAIT_MS))) return;
+    if (!(await waitFor(pageReady, SWEEP_PAGE_WAIT_MS))) {
+      sweepReason = `trang tìm kiếm không có bài sau ${SWEEP_PAGE_WAIT_MS / 1000}s`;
+      return;
+    }
     await new Promise((resolve) => startAutoScroll(SEARCH_SCROLL_STEPS, resolve));
+  }
+
+  // Tóm tắt bước vừa chạy: dùng để biết vì sao một nhóm cho ra ít bài.
+  function sweepReport() {
+    return {
+      reason: sweepReason || 'xong',
+      path: location.pathname,
+      detectedGroup: currentGroup() || 'không nhận diện được',
+      postRoots: postRoots().length,
+      seen: seenThisPage.size,
+      old: oldPostCount,
+      known: knownRun,
+      ended: endedPostCount,
+    };
   }
 
   async function runSweepStep(step) {
     sweeping = true;
+    sweepReason = '';
     let unavailable = false;
+    let failure = '';
     try {
       if (step.mode === 'group') {
         sweepKnownIds = new Set((step.knownIds || []).map(String));
@@ -883,10 +915,17 @@
       }
       await new Promise((resolve) => persistNow(resolve));
       if (step.mode === 'post' && !unavailable) await saveSample(step);
+    } catch (error) {
+      failure = `lỗi: ${error && error.message ? error.message : error}`;
     } finally {
       sweeping = false;
       sweepKnownIds = null;
-      chrome.runtime.sendMessage({ type: 'auctionSweepStepDone', unavailable }, () => void chrome.runtime.lastError);
+      const report = sweepReport();
+      if (failure) report.reason = failure;
+      chrome.runtime.sendMessage(
+        { type: 'auctionSweepStepDone', unavailable, report },
+        () => void chrome.runtime.lastError
+      );
     }
   }
 

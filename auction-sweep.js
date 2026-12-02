@@ -19,7 +19,7 @@
     '640737300538643',
   ];
   const WATCHDOG_ALARM = 'auctionSweepWatchdog';
-  const STEP_TIMEOUT_MIN = { group: 6, post: 2, search: 2 };
+  const STEP_TIMEOUT_MIN = { group: 8, post: 4, search: 3 };
   const SAMPLES_KEY = 'auctionSamples';
   // Bài đã xong (hết hạn và đã đọc, mua đứt, bị xoá, đánh dấu xong): { khoá: lúc xong }.
   // Giữ lâu hơn danh sách bài để quét nhóm gặp lại bài cũ cũng không đọc lại.
@@ -35,9 +35,13 @@
   // Bài đã mở link mà vẫn không đọc được hạn, hoặc đã tìm link mà không ra: mở lại chẳng thêm được gì,
   // chỉ thử lại sau chừng này (có thể Facebook đổi giao diện hoặc bài được sửa).
   const INCOMPLETE_RETRY_MS = 6 * 60 * 60 * 1000;
-  const SEND_RETRIES = 3;
+  const SEND_RETRIES = 5;
   const SEND_RETRY_MS = 2000;
   const WINDOW_SIZE = { width: 520, height: 820 };
+  // Nhật ký từng bước (nhóm nào, thấy bao nhiêu bài, dừng vì sao) để biết vì sao lượt quét ít bài.
+  const MAX_LOG_ENTRIES = 100;
+  const NO_REPLY_REASON = 'hết giờ chờ, không có phản hồi';
+  const NOT_REACHED_REASON = 'không gửi được lệnh tới trang (extension chưa chạy trên trang này)';
 
   async function readState() {
     const stored = await chrome.storage.session.get(STATE_KEY);
@@ -56,6 +60,24 @@
 
   async function setStatus(status) {
     await chrome.storage.local.set({ [STATUS_KEY]: { ...status, updatedAt: Date.now() } });
+  }
+
+  function logEntry(step, report = {}) {
+    const entry = { mode: step.mode, group: step.group, ...report };
+    if (step.kind) entry.kind = step.kind;
+    if (step.postId) entry.postId = step.postId;
+    return entry;
+  }
+
+  // Ghi thêm một dòng nhật ký cho bước đang chạy (ghi cả vào trạng thái để trang danh sách đọc được).
+  async function logCurrentStep(report) {
+    const state = await readState();
+    if (!state || !state.running) return;
+    const step = state.steps[state.index];
+    if (!step) return;
+    const log = [...(state.log || []), logEntry(step, report)].slice(-MAX_LOG_ENTRIES);
+    await writeState({ ...state, log });
+    await setStatus({ running: true, phase: describe(state), startedAt: state.startedAt, log });
   }
 
   async function readGroups() {
@@ -243,9 +265,10 @@
       postsAdded: false,
       stepStarted: false,
       startedAt: Date.now(),
+      log: [],
     };
     await writeState(state);
-    await setStatus({ running: true, phase: 'Đang mở Facebook…', startedAt: state.startedAt });
+    await setStatus({ running: true, phase: 'Đang mở Facebook…', startedAt: state.startedAt, log: [] });
     return { ok: true, running: true };
   }
 
@@ -265,6 +288,7 @@
       result,
       startedAt: state ? state.startedAt : undefined,
       finishedAt: Date.now(),
+      log: state ? state.log || [] : [],
     });
   }
 
@@ -286,8 +310,11 @@
     const step = state.steps[state.index];
     await writeState({ ...state, stepStarted: true });
     await chrome.alarms.create(WATCHDOG_ALARM, { delayInMinutes: STEP_TIMEOUT_MIN[step.mode] });
-    await setStatus({ running: true, phase: describe(state), startedAt: state.startedAt });
-    if (!(await sendRun(state))) await advance();
+    await setStatus({ running: true, phase: describe(state), startedAt: state.startedAt, log: state.log || [] });
+    if (!(await sendRun(state))) {
+      await logCurrentStep({ reason: NOT_REACHED_REASON });
+      await advance();
+    }
   }
 
   async function advance() {
@@ -346,6 +373,7 @@
     const step = state.steps[state.index];
     if (message.unavailable && step && step.mode === 'post') await markUnavailable(step.key);
     if (step && step.mode === 'search') await markSearched(step.key);
+    await logCurrentStep(message.report || {});
     await advance();
     return { ok: true };
   }
@@ -355,11 +383,19 @@
     if (!state || state.windowId !== windowId) return;
     await writeState(null);
     await chrome.alarms.clear(WATCHDOG_ALARM);
-    await setStatus({ running: false, result: 'stopped', startedAt: state.startedAt, finishedAt: Date.now() });
+    await setStatus({
+      running: false,
+      result: 'stopped',
+      startedAt: state.startedAt,
+      finishedAt: Date.now(),
+      log: state.log || [],
+    });
   }
 
   async function onAlarm(alarm) {
-    if (alarm.name === WATCHDOG_ALARM) await advance();
+    if (alarm.name !== WATCHDOG_ALARM) return;
+    await logCurrentStep({ reason: NO_REPLY_REASON });
+    await advance();
   }
 
   async function stop() {

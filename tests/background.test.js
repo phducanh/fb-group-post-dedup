@@ -284,6 +284,32 @@ test('sweep refreshes known auctions by link, then finds new posts in each group
   assert.equal(env.state.local.auctionSweepStatus.result, 'done');
 });
 
+test('each finished step leaves a report line in the sweep status, kept after the sweep ends', async () => {
+  const env = loadBackground();
+  await env.send({ type: 'startAuctionSweep' });
+  await pageLoaded(env);
+  const report = { reason: 'đã tới bài cũ', seen: 3 };
+  await env.send({ type: 'auctionSweepStepDone', report }, SWEEP_TAB);
+
+  const running = env.state.local.auctionSweepStatus;
+  assert.equal(running.log.length, 1);
+  assert.equal(running.log[0].mode, 'group');
+  assert.equal(running.log[0].group, GROUP_A);
+  assert.equal(running.log[0].reason, 'đã tới bài cũ');
+  assert.equal(running.log[0].seen, 3);
+
+  await env.send({ type: 'stopAuctionSweep' });
+  assert.equal(env.state.local.auctionSweepStatus.log.length, 1);
+});
+
+test('a step that never reports (timeout) is logged as such', async () => {
+  const env = loadBackground();
+  await env.send({ type: 'startAuctionSweep' });
+  await pageLoaded(env);
+  await env.state.onAlarm({ name: 'auctionSweepWatchdog' });
+  assert.equal(env.state.local.auctionSweepStatus.log[0].reason, 'hết giờ chờ, không có phản hồi');
+});
+
 test('a post whose link shows "content unavailable" is marked unavailable', async () => {
   const env = loadBackground();
   env.state.local.auctions = byKey(auction('1'));

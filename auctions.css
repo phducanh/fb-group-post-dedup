@@ -118,6 +118,18 @@ button[hidden] {
   display: none;
 }
 
+.sweep-log {
+  margin: 4px 0 0;
+  font-size: 0.85em;
+}
+
+.sweep-log ol {
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding-left: 1.4em;
+  overflow-y: auto;
+}
+
 button.danger {
   color: var(--color-danger);
 }

@@ -53,6 +53,8 @@
     groupsInput: document.getElementById('groupsInput'),
     groupLinks: document.getElementById('groupLinks'),
     sweepStatus: document.getElementById('sweepStatus'),
+    sweepLogBox: document.getElementById('sweepLogBox'),
+    sweepLog: document.getElementById('sweepLog'),
     sweepNow: document.getElementById('sweepNow'),
     sweepStop: document.getElementById('sweepStop'),
     autoSweep: document.getElementById('autoSweep'),
@@ -698,7 +700,32 @@
 
   const timeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
+  const STEP_LABELS = { group: 'Nhóm', search: 'Tìm link', post: 'Bài' };
+
+  // Một dòng nhật ký: bước nào, dừng vì sao, thấy bao nhiêu bài trên trang / nhận được bao nhiêu bài đấu giá.
+  function logLine(entry) {
+    const target = entry.mode === 'post' ? entry.postId || entry.group : entry.group;
+    const counts =
+      entry.postRoots === undefined
+        ? ''
+        : ` — trang có ${entry.postRoots} bài, nhận ${entry.seen} bài đấu giá, nhóm nhận diện: ${entry.detectedGroup}`;
+    return `${STEP_LABELS[entry.mode] || entry.mode} ${target}: ${entry.reason || 'xong'}${counts}`;
+  }
+
+  function renderSweepLog(status) {
+    const log = (status && status.log) || [];
+    nodes.sweepLogBox.hidden = log.length === 0;
+    nodes.sweepLog.replaceChildren(
+      ...log.map((entry) => {
+        const item = document.createElement('li');
+        item.textContent = logLine(entry);
+        return item;
+      })
+    );
+  }
+
   function renderSweepStatus(status) {
+    renderSweepLog(status);
     const running = Boolean(status && status.running);
     nodes.sweepNow.hidden = running;
     nodes.sweepStop.hidden = !running;
