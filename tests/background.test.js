@@ -265,6 +265,7 @@ test('sweep refreshes known auctions by link, then finds new posts in each group
   assert.equal(env.state.windows[0].url, auction('1').url);
   await pageLoaded(env);
   assert.equal(env.state.sent.at(-1)[1].kind, 'known');
+  assert.equal(env.state.local.auctionSweepStatus.currentKey, auction('1').key);
   await pageLoaded(env);
   assert.equal(env.state.sent.length, 1);
   await stepDone(env);
@@ -275,6 +276,7 @@ test('sweep refreshes known auctions by link, then finds new posts in each group
   // 2) Quét nhóm tìm bài mới, kèm id các bài đã có để bỏ qua.
   assert.match(env.state.updated.at(-1)[1].url, new RegExp(`/groups/${GROUP_A}/`));
   await pageLoaded(env);
+  assert.equal(env.state.local.auctionSweepStatus.currentKey, null);
   const groupRun = plain(env.state.sent.at(-1)[1]);
   assert.equal(groupRun.mode, 'group');
   assert.deepEqual([...groupRun.knownIds].sort(), ['0', '1', '2', '3', '4', '6', '7', '8']);
@@ -293,6 +295,7 @@ test('sweep refreshes known auctions by link, then finds new posts in each group
   assert.deepEqual(plain(env.state.removedWindows), [500]);
   assert.equal(env.state.local.auctionSweepStatus.running, false);
   assert.equal(env.state.local.auctionSweepStatus.result, 'done');
+  assert.equal(env.state.local.auctionSweepStatus.currentKey, undefined);
 });
 
 test('each finished step leaves a report line in the sweep status, kept after the sweep ends', async () => {

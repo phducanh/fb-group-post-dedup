@@ -348,7 +348,14 @@
     const step = state.steps[state.index];
     await writeState({ ...state, stepStarted: true });
     await chrome.alarms.create(WATCHDOG_ALARM, { delayInMinutes: STEP_TIMEOUT_MIN[step.mode] });
-    await setStatus({ running: true, phase: describe(state), startedAt: state.startedAt, log: state.log || [] });
+    // currentKey: bài đang được mở/quét lại, để giao diện đánh dấu đúng dòng trong danh sách.
+    await setStatus({
+      running: true,
+      phase: describe(state),
+      currentKey: step.mode === 'group' ? null : step.key,
+      startedAt: state.startedAt,
+      log: state.log || [],
+    });
     if (!(await sendRun(state))) {
       await logCurrentStep({ reason: NOT_REACHED_REASON });
       await advance();

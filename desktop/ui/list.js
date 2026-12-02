@@ -81,6 +81,7 @@
     const bidStatus = root.AppViews.myBidStatus(record, ctx.state.myBids[record.key]);
     const bidTag = bidStatus && status.kind !== 'ended' ? BID_TAGS[bidStatus] : null;
     const price = priceParts(record);
+    const scanning = Boolean(ctx.state.sweep.running) && ctx.state.sweep.currentKey === record.key;
     const byline = [record.authorName, record.groupName || record.groupKey].filter(Boolean).join(' · ');
 
     const star = h(
@@ -103,7 +104,7 @@
       'li',
       {
         id: `row-${record.key}`,
-        class: `row has-thumb${status.kind === 'ended' ? ' is-ended' : ''}`,
+        class: `row has-thumb${status.kind === 'ended' ? ' is-ended' : ''}${scanning ? ' is-scanning' : ''}`,
         role: 'option',
         'aria-selected': String(selected),
         dataset: { key: record.key },
@@ -127,7 +128,9 @@
         'div',
         { class: 'row-side' },
         h('div', { class: 'row-price', text: price.main }),
-        h('div', { class: `row-time ${status.kind}`, text: timeText(record, status) })
+        scanning
+          ? h('div', { class: 'row-time scanning', role: 'status' }, h('span', { class: 'spinner small', 'aria-hidden': 'true' }), 'Đang quét lại…')
+          : h('div', { class: `row-time ${status.kind}`, text: timeText(record, status) })
       ),
       star
     );
