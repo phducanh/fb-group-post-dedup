@@ -5,7 +5,7 @@
 // Thuần (không mạng, không DOM): dùng chung cho tiến trình chính và giao diện.
 (function (root) {
   const catalog = typeof module !== 'undefined' && module.exports ? require('./yahoo-catalog.js') : root.YahooCatalog;
-  const { SERIES } = catalog;
+  const { SERIES, ALIASES } = catalog;
 
   const KINDS = {
     robo: 'Robo hợp thể',
@@ -16,20 +16,35 @@
   };
 
   // Sách, đĩa, thẻ, móc khoá... có tên robo trong tiêu đề nhưng không phải đồ chơi hợp thể.
-  const EXCLUDED = /絵本|ムック|図鑑|雑誌|付録|小学館|講談社|DVD|Blu-?ray|ブルーレイ|VHS|サウンドトラック|トレカ|トレーディングカード|カードダス|ダイスオー|ポスター|チャーム|キーホルダー|ストラップ|消しゴム|ケシゴム|まちぼうけ|一番くじ|Tシャツ|下敷き|ぬいぐるみ|レンジャーキー|ソフビ|パズル|お面|ちょこ|チョコ|マニュアル|ランタン|ペンダント|くっつくんです/i;
+  const EXCLUDED = /絵本|ムック|図鑑|雑誌|付録|小学館|講談社|DVD|Blu-?ray|ブルーレイ|VHS|サウンドトラック|トレカ|トレーディングカード|カードダス|ダイスオー|ポスター|チャーム|キーホルダー|ストラップ|消しゴム|ケシゴム|まちぼうけ|一番くじ|Tシャツ|下敷き|ぬいぐるみ|レンジャーキー|ソフビ|パズル|お面|ちょこ|チョコ|マニュアル|ランタン|ペンダント|くっつくんです|cosplay|\bcos\b|軟膠|公仔鞋|面具|變身器|변신|코스프레|가면|스티커만|카드|만화|Voltron|戰神金剛|のまき|^\s*\d+\s*[：:.]|RS-\d+|\[(?:SR|R|N|C|UR)\]/i;
   // Thẻ bài (レンジャーズストライク, 忍札...) — trừ khi là phụ kiện kèm bộ DX.
   const CARD = /カード|レンジャーズストライク|忍札/;
   const DX_TOY = /DX|ＤＸ|超合金/;
-  const MINI = /(?:^|[^A-Z])HG|ＨＧ|MEGA\s*BLOKS|メガブロック|ミニプラ|SMP|SHOKUGAN|食玩|ROBO\s*UNIVERSE|ロボユニバース|マイティデフォルメ|ガシャポン|ガチャ|フィギュア|キャンディトイ/i;
-  const PART = /パーツ|分売|部品|単品|箱のみ|説明書のみ|シールのみ|武器のみ/;
-  const TOY = /DX|超合金|合体|ロボ|玩具|おもちゃ|オモチャ|バンダイ|BANDAI/i;
+  const MINI = /(?:^|[^A-Z])HG|ＨＧ|MEGA\s*BLOKS|メガブロック|ミニプラ|SMP|SHOKUGAN|食玩|ROBO\s*UNIVERSE|ロボユニバース|マイティデフォルメ|MIGHTY\s*DEFORMED|Action\s*Toys|ガシャポン|ガチャ|フィギュア|キャンディトイ|ミニチュア|盒玩|扭蛋|미니프라|가샤폰|피규어/i;
+  const PART = /パーツ|分売|部品|単品|武器】|武器セット|箱のみ|説明書のみ|シールのみ|武器のみ|부품|단품|개별\s*판매|零件|單售|分售|配件/;
+  const TOY = /DX|超合金|合体|合體|ロボ|玩具|おもちゃ|オモチャ|バンダイ|BANDAI|萬代|機器人|합체|로봇|로보|반다이|초합금/i;
+  const ROBO_HINT = /合体|合體|ロボ|합체|로봇|로보|機器人/;
 
   const isGeneric = (series, jp) => series.mechas.some(([name, , options]) => name === jp && options && options.generic);
 
+  // Tên Latin so không phân biệt hoa thường, bỏ khoảng trắng ("GAOKING" = "Gao King").
+  const latin = (text) => String(text).toLowerCase().replace(/[\s\-_.・]/g, '');
+  const LATIN_MIN = 6;
+
+  function hasName(title, flat, jp, vi) {
+    if (title.includes(jp) || (ALIASES[jp] || []).some((alias) => title.includes(alias))) return true;
+    const name = latin(String(vi).replace(/\(.*\)/, ''));
+    return /^[a-z0-9]+$/.test(name) && name.length >= LATIN_MIN && flat.includes(name);
+  }
+
+  const seriesTerms = (series) => [...series.terms, ...Object.values(series.intl || {}).flat()];
+  const hasTerm = (title, flat, term) => (/^[A-Za-z ]+$/.test(term) ? flat.includes(latin(term)) : title.includes(term));
+
   function findNames(title, series, hasSeriesTerm) {
+    const flat = latin(title);
     const pick = (list, role) =>
       list
-        .filter(([jp, , options]) => title.includes(jp) && (hasSeriesTerm || !(options && options.generic)))
+        .filter(([jp, vi, options]) => hasName(title, flat, jp, vi) && (hasSeriesTerm || !(options && options.generic)))
         .map(([jp, vi]) => ({ jp, vi, role }));
     const robos = pick(series.robos, 'robo');
     // Bỏ tên ngắn nằm trong tên dài đã khớp (旋風神 trong 轟雷旋風神).
@@ -47,7 +62,8 @@
     const title = String(rawTitle || '');
     let best = null;
     SERIES.forEach((series) => {
-      const hasSeriesTerm = series.terms.some((term) => title.includes(term));
+      const flat = latin(title);
+      const hasSeriesTerm = seriesTerms(series).some((term) => hasTerm(title, flat, term));
       const names = findNames(title, series, hasSeriesTerm);
       if (!hasSeriesTerm && names.length === 0) return;
       const score = names.length * 2 + (hasSeriesTerm ? 1 : 0);
@@ -61,7 +77,7 @@
     if (MINI.test(title)) return result('mini');
     if (names.some((name) => name.role === 'robo')) return result('robo');
     if (names.length > 0) return result('mecha');
-    return result(TOY.test(title) && /合体|ロボ/.test(title) ? 'robo' : 'excluded');
+    return result(TOY.test(title) && ROBO_HINT.test(title) ? 'robo' : 'excluded');
   }
 
   const CONDITIONS = {
@@ -129,6 +145,17 @@
     [/シール未使用|シール未貼/, 'Sticker chưa dán', 'good'],
     [/動作確認済|動作OK|動作品|作動確認済/i, 'Người bán đã kiểm tra hoạt động', 'good'],
     [/セット|フルセット|コンプ|揃い/, 'Bán theo bộ / set', 'good'],
+    // Tin đăng ở Hàn / Đài Loan / Hồng Kông.
+    [/祖國版|祖国版|KO版|(?:^|[^A-Za-z])KO(?:[^A-Za-z]|$)|山寨|仿製|仿制|翻版|盜版|짝퉁|복제품|카피/, 'Có thể là hàng nhái (KO / bootleg)', 'bad'],
+    [/파손|損壞|损坏|斷裂/, 'Có chỗ vỡ / hỏng', 'bad'],
+    [/누락|缺件|缺少|欠件|有缺|부속\s*없/, 'Thiếu đồ / thiếu phụ kiện', 'bad'],
+    [/박스\s*없|박스X|無盒|无盒|沒盒|没盒|裸裝|裸装/i, 'Không có hộp (chỉ thân đồ chơi)', 'info'],
+    [/Power\s*Rangers?|파워레인저|金剛戰士/i, 'Có ghi Power Rangers: kiểm tra là bản Nhật hay bản Mỹ/Hàn', 'info'],
+    [/일판|日版|日本版|日貨/, 'Bản Nhật', 'good'],
+    [/미개봉|未拆|未拆封/, 'Chưa bóc seal', 'good'],
+    [/미품|S급|A급/, 'Người bán ghi là đẹp', 'good'],
+    [/全新|새상품|새제품/, 'Hàng mới', 'good'],
+    [/盒完整|附原裝盒|有盒|박스\s*있|박스\s*포함|풀박스|풀박/, 'Có hộp', 'good'],
   ];
   // Nhãn bị câu phủ định loại trừ: "箱なし" thì bỏ "Có hộp", "説明書なし" thì bỏ "Có sách hướng dẫn".
   const CONTRADICTS = { 'Không có hộp (chỉ thân đồ chơi)': 'Có hộp', 'Không có sách hướng dẫn': 'Có sách hướng dẫn' };
@@ -219,17 +246,36 @@
     return { name: shown || `Đồ chơi ${seriesLabel(item.series)}`, kind, series: seriesLabel(item.series) };
   }
 
+  // Người bán và cách mua ở các chợ ngoài Yahoo (app không đọc điểm đánh giá ở đó).
+  const SHOPS = {
+    mercari: { verdict: 'ok', label: 'Xem trên trang', lines: ['Người bán trên Mercari (Nhật)', 'App chưa đọc điểm đánh giá: mở trang để xem'], buy: ['Mua hộ qua Buyee (có sẵn nút "Mua qua Buyee"), rồi gửi về kho AK Express', 'info'] },
+    surugaya: { verdict: 'good', label: 'Chuỗi cửa hàng', lines: ['駿河屋 (Surugaya): chuỗi cửa hàng đồ cũ lớn ở Nhật', 'Hàng do cửa hàng kiểm và xếp tình trạng'], buy: ['Mua qua dịch vụ mua hộ ở Nhật, rồi gửi về kho AK Express', 'info'] },
+    offmall: { verdict: 'good', label: 'Chuỗi cửa hàng', lines: ['Hard Off (Off-Mall): chuỗi cửa hàng đồ cũ lớn ở Nhật', 'Hạng tình trạng S–D do cửa hàng chấm'], buy: ['Off-Mall chỉ gửi trong Nhật: mua qua dịch vụ mua hộ, rồi gửi về kho AK Express', 'info'] },
+    daangn: { verdict: 'warn', label: 'Cá nhân', lines: ['Người bán cá nhân trên Daangn (Hàn)'], buy: ['Daangn chủ yếu giao tay trong khu phố: hỏi người bán có gửi 택배 tới kho mua hộ ở Hàn không', 'warn'] },
+    ruten: { verdict: 'warn', label: 'Cá nhân', lines: ['Người bán trên Ruten (Đài Loan)', 'App chưa đọc điểm đánh giá: mở trang để xem'], buy: ['Thường phải mua qua dịch vụ mua hộ ở Đài Loan', 'info'] },
+    carousell: { verdict: 'warn', label: 'Cá nhân', lines: ['Người bán cá nhân trên Carousell (Hồng Kông)'], buy: ['Nhiều người bán chỉ giao tay (交收): hỏi có gửi 順豐 / 郵寄 tới kho mua hộ không', 'warn'] },
+  };
+  const COUNTRY_CONDITION = { '中古': 'Đồ đã dùng (cửa hàng không ghi mức)', '중고': 'Đồ đã dùng (người bán không ghi mức)' };
+
+  function shopSellerOf(item) {
+    const shop = SHOPS[item.source];
+    const name = item.seller && item.seller.name ? [`Tên người bán: ${item.seller.name}`] : [];
+    return { verdict: shop.verdict, label: shop.label, lines: [...shop.lines, ...(shop.verdict === 'good' ? [] : name)] };
+  }
+
   /** Gói mọi đánh giá cho giao diện. */
   function assess(item) {
-    const condition = conditionOf(item.condition, item.conditionName);
+    const shop = SHOPS[item.source];
+    const known = COUNTRY_CONDITION[item.conditionName];
+    const condition = !item.condition && known ? { code: null, label: known, short: 'Đã dùng', level: 'info' } : conditionOf(item.condition, item.conditionName);
     const notes = notesOf(item.title, item.description);
     const risky = notes.filter((note) => note.level === 'bad').length;
     return {
       heading: headingOf(item),
       condition,
       notes,
-      listing: listingNotes(item),
-      seller: sellerOf(item.seller),
+      listing: shop ? [{ label: shop.buy[0], level: shop.buy[1] }] : listingNotes(item),
+      seller: shop ? shopSellerOf(item) : sellerOf(item.seller),
       risky,
     };
   }

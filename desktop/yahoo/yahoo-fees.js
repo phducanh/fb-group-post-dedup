@@ -47,7 +47,27 @@
     goodsSurchargeVnd: 0,
     shockProofVnd: 0,
     importTaxPct: 0,
+    // Hàn / Đài Loan / Hồng Kông: ƯỚC LƯỢNG, người dùng sửa theo dịch vụ mua hộ / ship của mình.
+    krwRateVnd: 18.5,
+    krwLocalShip: 4000,
+    krwServicePct: 5,
+    krwPerKgVnd: 250000,
+    twdRateVnd: 820,
+    twdLocalShip: 60,
+    twdServicePct: 5,
+    twdPerKgVnd: 200000,
+    hkdRateVnd: 3300,
+    hkdLocalShip: 30,
+    hkdServicePct: 5,
+    hkdPerKgVnd: 180000,
     packages: DEFAULT_PACKAGES,
+  });
+
+  // Tiền của chợ ngoài Nhật → tiền tố khoá phí và tên nước.
+  const REGIONS = Object.freeze({
+    KRW: { key: 'krw', country: 'Hàn Quốc', symbol: '₩' },
+    TWD: { key: 'twd', country: 'Đài Loan', symbol: 'NT$' },
+    HKD: { key: 'hkd', country: 'Hồng Kông', symbol: 'HK$' },
   });
 
   const LIMITS = {
@@ -67,6 +87,18 @@
     goodsSurchargeVnd: [0, 10000000],
     shockProofVnd: [0, 10000000],
     importTaxPct: [0, 100],
+    krwRateVnd: [0.1, 1000],
+    krwLocalShip: [0, 1000000],
+    krwServicePct: [0, 50],
+    krwPerKgVnd: [0, 10000000],
+    twdRateVnd: [1, 10000],
+    twdLocalShip: [0, 100000],
+    twdServicePct: [0, 50],
+    twdPerKgVnd: [0, 10000000],
+    hkdRateVnd: [1, 20000],
+    hkdLocalShip: [0, 100000],
+    hkdServicePct: [0, 50],
+    hkdPerKgVnd: [0, 10000000],
   };
   const PACKAGE_LIMITS = { kg: [0.01, 100], l: [1, 300], w: [1, 300], h: [1, 300] };
 
@@ -134,17 +166,26 @@
   const kgText = (kg) => kg.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
   const kText = (vnd) => `${Math.round(vnd / 1000).toLocaleString('vi-VN')}k`;
 
+  // Yahoo và Mercari mua qua Buyee; Surugaya, Off-Mall qua dịch vụ mua hộ khác (dùng cùng mức phí).
+  const viaBuyee = (item) => !item.source || item.source === 'yahoo' || item.source === 'mercari';
+
   function buyeeLines(item, fees, price) {
     const shipKnown = Number.isFinite(item.shippingJpy);
     const domestic = shipKnown ? item.shippingJpy : fees.fallbackDomesticJpy;
+    const proxy = viaBuyee(item) ? 'Buyee' : 'mua hộ';
+    const shipLabel = item.shippingGuess
+      ? `Ship người bán → kho ${proxy} (thường đã gồm trong giá)`
+      : shipKnown
+        ? `Ship người bán → kho ${proxy} (người bán ghi)`
+        : `Ship người bán → kho ${proxy} (ước tính, người bán chưa ghi)`;
     const lines = [
       { label: 'Giá món', jpy: price },
-      { label: shipKnown ? 'Ship người bán → kho Buyee (người bán ghi)' : 'Ship người bán → kho Buyee (ước tính, người bán chưa ghi)', jpy: domestic, estimated: !shipKnown },
-      { label: 'Phí dịch vụ Buyee', jpy: fees.buyeeServiceJpy },
+      { label: shipLabel, jpy: domestic, estimated: !shipKnown || item.shippingGuess === true },
+      { label: viaBuyee(item) ? 'Phí dịch vụ Buyee' : 'Phí dịch vụ mua hộ', jpy: fees.buyeeServiceJpy },
     ];
     const subtotal = price + domestic + fees.buyeeServiceJpy;
     if (fees.paymentFeePct > 0) lines.push({ label: `Phí thanh toán / đổi ngoại tệ ${fees.paymentFeePct}%`, jpy: (subtotal * fees.paymentFeePct) / 100 });
-    lines.push({ label: 'Ship kho Buyee → kho AK Express (Nhật, ước tính)', jpy: fees.buyeeToAkJpy, estimated: true });
+    lines.push({ label: `Ship kho ${proxy} → kho AK Express (Nhật, ước tính)`, jpy: fees.buyeeToAkJpy, estimated: true });
     return lines.map((line) => ({ ...line, group: 'buyee', vnd: line.jpy * fees.rateVndPerJpy }));
   }
 
@@ -160,11 +201,54 @@
     return lines.map((line) => ({ ...line, group: 'ak' }));
   }
 
+  const regionOf = (item) => REGIONS[item.currency] || null;
+
+  /** Giá món quy ra yên (để so với giá đã bán trên Yahoo). */
+  function priceInJpy(item, fees, price = item.price) {
+    const region = regionOf(item);
+    if (!region) return Number(price) || 0;
+    return Math.round(((Number(price) || 0) * fees[`${region.key}RateVnd`]) / fees.rateVndPerJpy);
+  }
+
+  /**
+   * Chợ Hàn / Đài Loan / Hồng Kông: giá + ship trong nước tới kho mua hộ + phí mua hộ %, quy ra ₫, cộng cước
+   * quốc tế theo cân tính cước (lớn hơn giữa cân thực và cân thể tích). Mọi mức là ước lượng.
+   */
+  function foreignEstimate(item, fees, bid, pkg) {
+    const region = regionOf(item);
+    const { key, country } = region;
+    const rate = fees[`${key}RateVnd`];
+    const price = Number.isFinite(bid) ? bid : Number(item.price) || 0;
+    const shipKnown = Number.isFinite(item.localShipping);
+    const localShip = shipKnown ? item.localShipping : fees[`${key}LocalShip`];
+    const servicePct = fees[`${key}ServicePct`];
+    const parcel = packageFor(item, fees, pkg);
+    const actualKg = Math.max(MIN_CHARGE_KG, roundUpTenth(parcel.kg));
+    const volumeKg = roundUpTenth((parcel.l * parcel.w * parcel.h) / VOLUME_DIVISOR);
+    const chargeKg = Math.max(actualKg, volumeKg);
+    const perKg = fees[`${key}PerKgVnd`];
+    const local = [
+      { label: 'Giá món', local: price },
+      { label: shipKnown ? 'Ship người bán → kho mua hộ (người bán ghi)' : 'Ship người bán → kho mua hộ (ước tính)', local: localShip, estimated: !shipKnown },
+    ];
+    if (servicePct > 0) local.push({ label: `Phí mua hộ ${servicePct}%`, local: ((price + localShip) * servicePct) / 100, estimated: true });
+    const lines = [
+      ...local.map((line) => ({ ...line, group: 'local', vnd: line.local * rate })),
+      { label: `Cước ${country} → VN: ${kgText(chargeKg)} kg × ${kText(perKg)}`, vnd: chargeKg * perKg, estimated: true, group: 'intl' },
+    ];
+    if (fees.importTaxPct > 0) lines.push({ label: `Thuế / phí nhập khẩu ${fees.importTaxPct}%`, vnd: (price * rate * fees.importTaxPct) / 100, estimated: true, group: 'tax' });
+    const localTotal = lines.filter((line) => line.group === 'local').reduce((sum, line) => sum + line.local, 0);
+    const totalVnd = roundVnd(lines.reduce((sum, line) => sum + line.vnd, 0));
+    const ship = { actualKg, volumeKg, chargeKg, bulky: volumeKg > actualKg };
+    return { price, currency: item.currency, localTotal: Math.round(localTotal), jpyTotal: null, akVnd: null, totalVnd, lines, parcel, ship };
+  }
+
   /**
    * Ước tính chi phí. bidJpy: giá định trả (mặc định giá hiện tại). pkg: kiện { kg, l, w, h } người dùng
    * nhập cho món này (không có thì ước theo loại món). Trả về các dòng chi tiết tiếng Việt và tổng VND.
    */
   function estimate(item, fees, bidJpy, pkg) {
+    if (regionOf(item)) return foreignEstimate(item, fees, bidJpy, pkg);
     const price = Number.isFinite(bidJpy) ? bidJpy : Number(item.price) || 0;
     const parcel = packageFor(item, fees, pkg);
     const ship = akShipping(parcel, fees);
@@ -173,10 +257,10 @@
     const jpyTotal = lines.filter((line) => line.group === 'buyee').reduce((sum, line) => sum + line.jpy, 0);
     const totalVnd = roundVnd(lines.reduce((sum, line) => sum + line.vnd, 0));
     const akVnd = lines.filter((line) => line.group === 'ak').reduce((sum, line) => sum + line.vnd, 0);
-    return { price, jpyTotal: Math.round(jpyTotal), akVnd: Math.round(akVnd), totalVnd, lines, parcel, ship };
+    return { price, currency: 'JPY', jpyTotal: Math.round(jpyTotal), akVnd: Math.round(akVnd), totalVnd, lines, parcel, ship };
   }
 
-  const api = { DEFAULT_FEES, DEFAULT_PACKAGES, LIMITS, PACKAGE_LIMITS, AIR_ECONOMY, AIR_EXPRESS, readFees, estimate, akShipping, packageFor };
+  const api = { DEFAULT_FEES, DEFAULT_PACKAGES, LIMITS, PACKAGE_LIMITS, AIR_ECONOMY, AIR_EXPRESS, REGIONS, readFees, estimate, akShipping, packageFor, priceInJpy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.YahooFees = api;
 })(globalThis);

@@ -1,0 +1,109 @@
+'use strict';
+
+// Các chợ ngoài Yahoo trong một lượt quét (chỉ chạy khi người dùng bấm Quét). Mỗi nguồn trả về món đang bán và
+// món đã bán (để làm giá thị trường). Trang công khai đọc thẳng bằng fetch; Mercari và Surugaya chặn đọc tự động
+// nên đọc qua cửa sổ trình duyệt thật của app (shop-browser.js), người dùng tự xác minh nếu trang yêu cầu.
+const P = require('./shop-parse.js');
+const { regionQueries, SERIES } = require('../yahoo/yahoo-catalog.js');
+
+const MERCARI_SCROLLS = 10;
+
+const SOURCES = [
+  { id: 'mercari', label: 'Mercari', country: 'jp', via: 'browser' },
+  // Tạm tắt: Surugaya chặn bằng Cloudflare cả trong cửa sổ trình duyệt. Bộ đọc vẫn giữ để bật lại sau.
+  { id: 'surugaya', label: 'Surugaya', country: 'jp', via: 'browser', enabled: false },
+  { id: 'offmall', label: 'Off-Mall', country: 'jp', via: 'fetch' },
+  { id: 'daangn', label: 'Daangn', country: 'kr', via: 'fetch' },
+  { id: 'ruten', label: 'Ruten', country: 'tw', via: 'fetch' },
+  { id: 'carousell', label: 'Carousell HK', country: 'hk', via: 'fetch' },
+];
+
+/**
+ * fetchText(url) → text; browser.read(url, options) → HTML đã vẽ (null nếu app không có cửa sổ trình duyệt,
+ * ví dụ khi test). step(label) báo tiến độ và nghỉ giữa các trang; trả false nếu người dùng bấm Dừng.
+ */
+function createShopSources({ fetchText, browser, step, log = () => {} }) {
+  async function each(queries, label, read) {
+    const found = [];
+    let failed = 0;
+    for (let index = 0; index < queries.length; index += 1) {
+      if (!(await step(`${label} "${queries[index].query}" (${index + 1}/${queries.length})`))) return { found, failed, stopped: true };
+      try {
+        found.push(...(await read(queries[index].query)));
+      } catch (error) {
+        failed += 1;
+        log(`${label}: "${queries[index].query}" lỗi: ${error.message}`);
+        // Trang đòi xác minh mà người dùng chưa làm: bỏ cả nguồn này, không chờ lại cho từng từ khoá.
+        if (error.code === 'VERIFY') return { found, failed, stopped: true };
+      }
+    }
+    return { found, failed, stopped: false };
+  }
+
+  const split = (result) => ({ ...result, items: result.found.filter((item) => !item.soldOut), sold: result.found.filter((item) => item.soldOut) });
+
+  async function mercari() {
+    if (!browser) return { items: [], sold: [], failed: 0, skipped: true };
+    const queries = SERIES.map((series) => ({ query: series.terms[0] }));
+    const pages = [];
+    const sale = await each(queries, 'Mercari', async (query) => {
+      const cells = P.parseMercariSearch(await browser.read(P.URLS.mercariSearch(query), { waitFor: '[data-testid="item-cell"]', scrolls: MERCARI_SCROLLS }));
+      pages.push(...cells);
+      return [];
+    });
+    const sold = sale.stopped ? { found: [], failed: 0 } : await each(queries, 'Mercari đã bán', async (query) =>
+      P.parseMercariSearch(await browser.read(P.URLS.mercariSearch(query, true), { waitFor: '[data-testid="item-cell"]', scrolls: MERCARI_SCROLLS })).map((cell) => ({ ...cell, sold: true }))
+    );
+    const all = [...pages, ...sold.found];
+    const rate = await mercariRate(all);
+    const needsRate = all.some((cell) => cell.priceCurrency !== 'JPY');
+    if (needsRate && !rate) log('Mercari: không biết tỷ giá Mercari đang dùng nên bỏ các món hiện giá bằng tiền địa phương');
+    const items = P.mercariItems(pages, rate);
+    const soldItems = P.mercariItems(sold.found, rate, { sold: true });
+    return { items, sold: soldItems, failed: sale.failed + sold.failed + (needsRate && !rate ? 1 : 0), stopped: sale.stopped || sold.stopped };
+  }
+
+  // Mercari hiện giá theo tiền nơi người dùng ở: mở một trang món để biết giá yên gốc rồi suy ra tỷ giá.
+  async function mercariRate(cells) {
+    const sample = cells.find((cell) => cell.priceCurrency !== 'JPY' && !cell.isShop);
+    if (!sample) return null;
+    try {
+      const jpy = P.parseMercariItemPrice(await browser.read(`https://jp.mercari.com/item/${sample.rawId}`, { waitFor: '[data-testid="price"], [data-testid="converted-currency-section"]' }));
+      return jpy ? sample.priceValue / jpy : null;
+    } catch (error) {
+      log(`Mercari: không đọc được tỷ giá: ${error.message}`);
+      return null;
+    }
+  }
+
+  async function surugaya() {
+    if (!browser) return { items: [], sold: [], failed: 0, skipped: true };
+    return split(await each(regionQueries('jp'), 'Surugaya', async (query) => P.parseSurugaya(await browser.read(P.URLS.surugaya(query), { waitFor: '.item_box, .search_result' }))));
+  }
+
+  async function offmall() {
+    return split(await each(regionQueries('jp'), 'Off-Mall', async (query) => P.parseOffMall(await fetchText(P.URLS.offmall(query)))));
+  }
+
+  async function daangn() {
+    return split(await each(regionQueries('kr'), 'Daangn', async (query) => P.parseDaangn(await fetchText(P.URLS.daangn(query)))));
+  }
+
+  async function ruten() {
+    return split(
+      await each(regionQueries('zh'), 'Ruten', async (query) => {
+        const ids = P.parseRutenSearch(await fetchText(P.URLS.rutenSearch(query)));
+        return ids.length === 0 ? [] : P.parseRutenDetails(await fetchText(P.URLS.rutenDetails(ids)));
+      })
+    );
+  }
+
+  async function carousell() {
+    return split(await each(regionQueries('zh'), 'Carousell', async (query) => P.parseCarousell(await fetchText(P.URLS.carousell(query)))));
+  }
+
+  const runners = { mercari, surugaya, offmall, daangn, ruten, carousell };
+  return SOURCES.filter((source) => source.enabled !== false).map((source) => ({ ...source, run: runners[source.id] }));
+}
+
+module.exports = { createShopSources, SOURCES };

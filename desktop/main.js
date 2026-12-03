@@ -20,6 +20,7 @@ const { sessionProblem, MESSAGES } = require('./lib/facebook-session.js');
 const { trayInfo, deriveRecords } = require('./lib/tray-info.js');
 const { DEV_DATA_DIR, seedDevData, blockAutoSweep } = require('./lib/dev-mode.js');
 const { createYahooScanner } = require('./lib/yahoo-scanner.js');
+const { createShopBrowser } = require('./lib/shop-browser.js');
 
 const { app, BrowserWindow, ipcMain, Menu, shell, webContents } = electron;
 const MAX_MENU_ITEMS = 16;
@@ -337,7 +338,8 @@ async function boot() {
 
   backups = createBackups({ dir: path.join(app.getPath('userData'), 'backups'), storage });
   commentPoster = createCommentPoster({ openCommentPage: hostApi.openCommentPage, checkSession, log });
-  yahooScanner = createYahooScanner({ storage, userAgent: hostApi.userAgent, log });
+  const shopBrowser = createShopBrowser({ BrowserWindow, session: electron.session, userAgent: hostApi.userAgent, log });
+  yahooScanner = createYahooScanner({ storage, userAgent: hostApi.userAgent, log, browser: shopBrowser });
   yahooScanner.recover();
 
   if (IS_SHOTS) {

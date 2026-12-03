@@ -10,8 +10,8 @@
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
   // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
-  const PERSISTED = ['page', 'view', 'group', 'sort', 'notificationsSeenAt', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly'];
-  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false };
+  const PERSISTED = ['page', 'view', 'group', 'sort', 'notificationsSeenAt', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource'];
+  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '' };
 
   function loadUi() {
     try {
@@ -56,7 +56,7 @@
     if (ui.page === 'history') return 'Lịch sử giá';
     if (ui.page === 'notifications') return 'Thông báo';
     if (ui.page === 'settings') return 'Cài đặt';
-    if (ui.page === 'yahoo') return 'Yahoo Auction';
+    if (ui.page === 'yahoo') return 'Săn robo';
     if (ui.group) {
       const group = views.groupCounts(store.state.records, scope).find((item) => item.key === ui.group);
       return group ? group.name : ui.group;

@@ -139,12 +139,29 @@ npm run package        # tạo out/BidWatch-darwin-arm64/BidWatch.app (ký ad-ho
 
 `npm start`, `smoke` và `shots` tự chạy `npm run stage` (chép file extension dùng chung vào `desktop/ext`). Smoke và shots dùng thư mục dữ liệu tạm nên không đụng dữ liệu thật. Bản chạy từ mã nguồn (`npm start`, debug VS Code) là bản dev: dùng thư mục riêng `~/Library/Application Support/Dau Gia Tracker (Dev)/` nên chạy song song được với bản `.app`; lần đầu chạy tự chép `data.json` của bản `.app` sang. Bản dev không tự quét nền (vẫn quét tay được), bản chép đầu tiên tắt sẵn đồng bộ GitHub, cần đăng nhập Facebook riêng, và thanh menu hiện chữ `DEV`. Trong VS Code, các cấu hình có sẵn ở `.vscode/launch.json` (Run and Debug): chạy app, debug tiến trình chính, smoke test, chụp ảnh, chạy test.
 
-### Chế độ Yahoo Auction (Super Sentai)
+### Chế độ Săn robo (Super Sentai: Yahoo Auction và các chợ Nhật, Hàn, Đài Loan, Hồng Kông)
 
-Mục **Yahoo Auction** ở thanh bên săn kèo robo trên Yahoo Auction của Gaoranger, Hurricaneger, Abaranger, Dekaranger, Boukenger: robo hợp thể đầy đủ, hợp thể phụ (Gao Hunter, Gouraijin, Killernoh…), từng mảnh (thú máy / xe) và linh kiện tách lẻ (分売, パーツ). Bản mini / lắp ráp (Minipla, SMP, HG…) xem riêng ở bộ lọc loại; sách, thẻ, móc khoá bị bỏ. Danh mục tên robo ở `desktop/yahoo/yahoo-catalog.js`.
+Mục **Săn robo** ở thanh bên săn kèo robo của Gaoranger, Hurricaneger, Abaranger, Dekaranger, Boukenger.
+- Món được tìm: robo hợp thể đầy đủ, hợp thể phụ (Gao Hunter, Gouraijin, Killernoh…), từng mảnh (thú máy / xe) và linh kiện tách lẻ (分売, パーツ).
+- Bản mini / lắp ráp (Minipla, SMP, HG…) xem riêng ở bộ lọc loại.
+- Sách, thẻ, móc khoá, cosplay và hàng nhái (祖國版, KO) bị bỏ.
+- Danh mục tên robo ở `desktop/yahoo/yahoo-catalog.js`. Tên tiếng Hàn và tiếng Trung đã đối chiếu với tin đăng thật và quy về tên tiếng Nhật gốc, nên giá đã bán so được giữa các nước.
 
-- **Chỉ quét khi bấm nút "Quét Yahoo"** (hoặc ⌘R trên trang): không có quét nền hay hẹn giờ. Một lượt gồm ba bước: tìm khoảng 40 từ khoá; lấy giá các món đã bán (trang closedsearch, mỗi từ khoá lấy lại tối đa một lần/ngày); đọc tối đa 60 trang món còn hạn. Giữa các trang nghỉ 1–2 giây. Lần đầu mất khoảng 6 phút, các lần sau nhanh hơn. Chỉ đọc trang công khai, không đăng nhập Yahoo, không đặt bid.
-- **Bố cục:** danh sách bên trái, chi tiết bên phải. Chip lọc theo series, loại món (robo / mảnh lẻ / linh kiện / mini), "Kèo ngon", "Đã kết thúc". Sắp xếp: hết hạn, kèo ngon, rẻ nhất, mới. Phím ↑/↓ chọn món, Enter mở trên Yahoo, Esc đóng, ⌘F tìm.
+**Các chợ được quét:**
+
+| Chợ | Nước | Cách đọc | Ghi chú |
+|---|---|---|---|
+| Yahoo Auction | Nhật | Trang công khai | Đấu giá; có pha đọc chi tiết món và giá đã bán (closedsearch) |
+| Mercari | Nhật | Cửa sổ trình duyệt của app | Trang chặn đọc tự động nên app mở trang như người duyệt rồi đọc. Giá hiện theo tiền nơi bạn ở; app mở một trang món để lấy tỷ giá Mercari và quy về yên. Món đã bán dùng làm giá thị trường. Mua qua Buyee. |
+| Off-Mall (Hard Off) | Nhật | Trang công khai | Hạng S–D quy ra tình trạng; món SOLD OUT dùng làm giá thị trường. Chỉ gửi trong Nhật nên mua qua dịch vụ mua hộ. |
+| Surugaya | Nhật | — | **Tạm tắt** vì Cloudflare chặn cả trong cửa sổ trình duyệt. Bộ đọc vẫn còn (`shop-parse.js`), bật lại ở `shop-sources.js`. |
+| Daangn (당근) | Hàn | Trang công khai (JSON-LD) | Phần lớn giao tay: phải hỏi người bán có gửi 택배 không |
+| Ruten (露天) | Đài Loan | API tìm kiếm công khai | Lấy cả phí ship người bán ghi |
+| Carousell | Hồng Kông | Trang công khai | Nhiều người chỉ giao tay (交收) |
+
+Không làm được: **Bunjang** (robots.txt cấm đọc tự động) và **Xianyu / Taobao** (bắt đăng nhập và ký request). Nếu Mercari đòi xác minh, cửa sổ hiện lên để bạn tự làm; app không tự vượt. Chưa xác minh xong trong 3 phút thì app bỏ nguồn đó ở lượt quét này.
+
+- **Bố cục:** danh sách bên trái, chi tiết bên phải. Chip lọc theo series, loại món (robo / mảnh lẻ / linh kiện / mini), "Kèo ngon", "Đã kết thúc", và hàng chip theo chợ. Giá hiện theo tiền của chợ (¥, ₩, NT$, HK$). Sắp xếp: hết hạn, kèo ngon, rẻ nhất, mới. Phím ↑/↓ chọn món, Enter mở trên Yahoo, Esc đóng, ⌘F tìm.
 - Mỗi món có giải thích tiếng Việt về tình trạng (mã tình trạng Yahoo + từ khoá rủi ro như ジャンク, 欠品, 動作未確認…), người bán (cửa hàng/cá nhân, % đánh giá tốt, số đánh giá, tỉnh gửi, hạn chế người đấu) và cách gửi.
 - **Kèo ngon theo giá thị trường:** so món đang rao với các món giống nó đã bán trên Yahoo. Món giống là cùng series, cùng loại, cùng bộ tên robo; nếu thiếu mẫu thì nới sang các món cùng robo chính. App ưu tiên mẫu cùng tình trạng (mới / đã dùng / junk) và bỏ bản ブラック, 限定, まとめ売り cùng giá lệch quá 4 lần. Cần ít nhất 3 mẫu.
   - Giá chốt thường là trung vị, kèm khoảng 25–75%.
@@ -156,6 +173,7 @@ Mục **Yahoo Auction** ở thanh bên săn kèo robo trên Yahoo Auction của 
   - Cước AK Express theo bảng giá AK từ 22/08/2026. Bay tiết kiệm 149k/kg, bay nhanh 170k/kg (trên 20 kg: 165k/kg), tính theo cân thực, dưới 1 kg làm tròn 1 kg.
   - Hàng cồng kềnh (Dài×Rộng×Cao/6000 > cân thực) cộng (cân thể tích − cân thực) × 75k. Nội địa VN: 51k cho 1–5 kg, từ kg thứ 6 thêm 10k/kg. Phụ phí hàng hoá, gia cố chống sốc và phí gom hàng nhập tay.
   - Kiện hàng ước theo loại món; trong ngăn chi tiết nhập được cân và kích thước thật của từng món, cùng giá bid định trả. Tỷ giá và phí Buyee mặc định chỉ là ước lượng, cần kiểm tra lại.
+  - **Hàn, Đài Loan, Hồng Kông** (ước lượng, sửa trong popup): giá + ship người bán → kho mua hộ + % phí mua hộ, quy ra ₫ theo tỷ giá từng nước, cộng cước về VN ₫/kg theo cân tính cước. Để so giá thị trường, giá món được quy ra yên.
   - Popup cài đặt xem trước tổng tiền ngay khi gõ. Lưu ở khoá `yahooFees`, không vào file sao lưu.
 - Dữ liệu ở khoá `yahooAuctions`, `yahooScanStatus`, `yahooMarket` (giá đã bán, giữ 180 ngày). Món đã kết thúc quá 1 ngày tự bỏ.
 

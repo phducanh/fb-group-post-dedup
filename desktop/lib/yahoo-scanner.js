@@ -8,6 +8,7 @@ const { parseSearch, parseItem, searchUrl, closedSearchUrl } = require('./yahoo-
 const { searchQueries } = require('../yahoo/yahoo-catalog.js');
 const { classifyTitle } = require('../yahoo/yahoo-assess.js');
 const { sampleOf } = require('../yahoo/yahoo-market.js');
+const { createShopSources } = require('./shop-sources.js');
 
 const ITEMS_KEY = 'yahooAuctions';
 const STATUS_KEY = 'yahooScanStatus';
@@ -31,7 +32,7 @@ const REQUEST_TIMEOUT_MS = 20 * 1000;
 const MAX_FAILURES_IN_ROW = 3;
 const SAVE_EVERY = 5;
 
-function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, log = () => {}, sleep, now = Date.now, random = Math.random }) {
+function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, log = () => {}, sleep, now = Date.now, random = Math.random, browser = null, makeSources = createShopSources }) {
   const wait = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const local = () => storage.area('local');
   let running = false;
@@ -187,6 +188,65 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     return { failed };
   }
 
+  /** Món của chợ khác: giữ thông tin cũ, cập nhật giá; nguồn quét xong không lỗi mà món không còn thì coi là đã bán. */
+  function mergeShop(items, source, found, runStartedAt, complete) {
+    const at = now();
+    let next = { ...items };
+    found.forEach((item) => {
+      const kind = classifyTitle(item.title);
+      if (kind.kind === 'excluded') return;
+      const old = next[item.id] || {};
+      next = { ...next, [item.id]: { ...old, ...item, series: kind.series, kind: kind.kind, names: kind.names, ended: false, endTime: null, firstSeenAt: old.firstSeenAt || at, seenAt: at } };
+    });
+    if (!complete) return next;
+    return Object.fromEntries(
+      Object.entries(next).map(([id, item]) =>
+        item.source === source && !item.ended && (item.seenAt || 0) < runStartedAt ? [id, { ...item, ended: true, endTime: at }] : [id, item]
+      )
+    );
+  }
+
+  function addSamples(sold) {
+    if (sold.length === 0) return;
+    const market = readMarket();
+    const samples = sold
+      .map((item) => sampleOf({ ...item, bids: 0, isFixedPrice: true, endTime: item.endTime || now() }, classifyTitle(item.title)))
+      .filter(Boolean)
+      .map((sample) => [sample.id, { ...sample, endTime: (market.samples[sample.id] || sample).endTime }]);
+    saveMarket({ ...market, samples: { ...market.samples, ...Object.fromEntries(samples) } });
+  }
+
+  /** Mercari, Surugaya, Off-Mall, Daangn, Ruten, Carousell. */
+  async function shopsPhase(items, status) {
+    const step = async (phase) => {
+      if (stopRequested) return false;
+      setStatus({ ...status, phase });
+      await pause();
+      return !stopRequested;
+    };
+    const fetchJson = (url) => fetchText(url);
+    const sources = makeSources({ fetchText: fetchJson, browser, step, log });
+    let next = items;
+    let failed = 0;
+    for (const source of sources) {
+      if (stopRequested) break;
+      const startedAt = now();
+      try {
+        const result = await source.run();
+        if (result.skipped) continue;
+        next = mergeShop(next, source.id, result.items, startedAt, !result.stopped && result.failed === 0);
+        addSamples(result.sold);
+        failed += result.failed;
+        saveItems(next);
+      } catch (error) {
+        failed += 1;
+        log(`${source.label}: lỗi: ${error.message}`);
+      }
+    }
+    if (browser && browser.close) browser.close();
+    return { items: next, failed };
+  }
+
   async function run() {
     const startedAt = now();
     const status = { running: true, startedAt };
@@ -194,9 +254,10 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
       const searched = await searchPhase(readItems(), status);
       const priced = stopRequested ? { failed: 0 } : await marketPhase(status);
       const detailed = stopRequested ? { items: searched.items, failed: 0 } : await detailPhase(searched.items, status);
-      const items = prune(detailed.items, now());
+      const shops = stopRequested ? { items: detailed.items, failed: 0 } : await shopsPhase(detailed.items, status);
+      const items = prune(shops.items, now());
       saveItems(items);
-      const failed = searched.failed + priced.failed + detailed.failed;
+      const failed = searched.failed + priced.failed + detailed.failed + shops.failed;
       setStatus({
         running: false,
         startedAt,

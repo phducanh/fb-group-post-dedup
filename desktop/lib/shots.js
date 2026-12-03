@@ -79,6 +79,12 @@ function demoYahoo(now) {
     make('x1252229465', '轟轟戦隊ボウケンジャー DX ダイボウケン 箱付き 説明書付 動作確認済', { price: 8800, bids: 3, endTime: now + 5 * HOUR, condition: 'USED20', shippingJpy: null, seller: seller({ isStore: true }) }),
     make('j458421564', '戦隊ガオレンジャー DXガオキング 分売 ガオバイソン 右半身 同梱可', { price: 555, bids: 0, endTime: now + 2 * DAY, condition: 'USED40', shippingJpy: 260, detailAt: now - HOUR, seller: seller({ goodRate: '100%', total: 12 }) }),
     make('q1251941903', 'ジャンク 現状品 爆竜戦隊アバレンジャー DX アバレンオー 欠品あり', { price: 2580, bids: 1, endTime: now + 9 * HOUR, condition: 'USED80', shippingJpy: 1000, seller: seller({ goodRate: '96.1%', total: 230 }) }),
+    // Chợ khác (giá cố định, tiền của từng nước).
+    make('mercari:m27165747023', '百獣戦隊ガオレンジャー DX超合金 百獣合体ガオキング 箱付き', { source: 'mercari', currency: 'JPY', price: 21000, isFixedPrice: true, endTime: null, shippingJpy: 0, shippingGuess: true, url: 'https://jp.mercari.com/item/m27165747023', buyeeUrl: 'https://buyee.jp/mercari/item/m27165747023', seller: {} }),
+    make('offmall:6703509', 'DX超合金 百獣合体ガオキング 百獣戦隊ガオレンジャー BANDAI', { source: 'offmall', currency: 'JPY', price: 33000, isFixedPrice: true, endTime: null, condition: 'USED40', conditionName: 'Hạng C (Hard Off)', url: 'https://netmall.hardoff.co.jp/product/6703509/', seller: { name: 'Hard Off', isStore: true } }),
+    make('daangn:z2bd3uzp9rw4', '일판 가오킹 판매합니다 (백수전대 가오렌쟈)', { source: 'daangn', currency: 'KRW', price: 550000, isFixedPrice: true, endTime: null, conditionName: '중고', description: '메루카리에서 구매한 제품입니다. 상태는 B급, 박스상태 나쁨.', url: 'https://www.daangn.com/kr/buy-sell/z2bd3uzp9rw4/', seller: {} }),
+    make('ruten:22649313111508', '萬代 爆龍戰隊 DX 爆連王 日版 盒說完整', { source: 'ruten', currency: 'TWD', price: 1800, localShipping: 60, isFixedPrice: true, endTime: null, url: 'https://www.ruten.com.tw/item/show?22649313111508', seller: { name: '24935189' } }),
+    make('carousell:1477047956', 'Bandai 忍風戰隊DX系列轟雷旋風神', { source: 'carousell', currency: 'HKD', price: 1000, isFixedPrice: true, endTime: null, condition: 'USED10', url: 'https://www.carousell.com.hk/p/1477047956/', seller: { name: 'glaxochau' } }),
   ]);
 }
 
@@ -90,6 +96,9 @@ function demoYahooMarket(now) {
     ['DX 百獣合体 ガオキング ガオマッスル セット 百獣戦隊ガオレンジャー', [78000, 82000, 86000, 91000]],
     ['ボウケンジャー DX ダイボウケン 箱付き', [14500, 16000, 17200, 19800]],
     ['ジャンク アバレンジャー DX アバレンオー 欠品', [2200, 2900, 3400]],
+    ['爆竜戦隊アバレンジャー DX アバレンオー', [9000, 11000, 12500]],
+    ['百獣戦隊ガオレンジャー DX超合金 百獣合体 ガオキング', [34000, 37000, 39000, 42000]],
+    ['忍風戦隊ハリケンジャー DX 轟雷旋風神', [15000, 17000, 19000]],
   ];
   const samples = sold.flatMap(([title, prices], group) =>
     prices.map((price, index) => sampleOf({ id: `s${group}${index}0000000`, title, price, bids: 8, endTime: now - (index * 9 + 2) * DAY, condition: 'USED40' }, classifyTitle(title)))
@@ -165,6 +174,12 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await click('[data-focus-id="page-yahoo"]');
   await page("[...document.querySelectorAll('.segment')].find((button) => button.textContent === 'Kèo ngon').click()");
   await shot('10b4-yahoo-sorted-deals');
+  await click('[data-key="daangn:z2bd3uzp9rw4"]');
+  await page("document.querySelectorAll('.detail-scroll .yh-breakdown').forEach((node) => { node.open = true; })");
+  await shot('10b5-shop-korea-detail');
+  await page("[...document.querySelectorAll('.yh-sources .filter-chip')].find((button) => button.textContent.startsWith('Carousell')).click()");
+  await shot('10b6-shop-source-filter');
+  await page("[...document.querySelectorAll('.yh-sources .filter-chip')].find((button) => button.textContent.startsWith('Mọi chợ')).click()");
   await page("[...document.querySelectorAll('.segment')].find((button) => button.textContent === 'Hết hạn').click()");
   await click('.rows .row');
   await page("[...document.querySelectorAll('.toolbar .btn')].find((button) => button.textContent.includes('Phí về VN')).click()");

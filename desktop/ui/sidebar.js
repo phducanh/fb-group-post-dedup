@@ -12,7 +12,7 @@
   }
 
   function yahooLiveCount(state, now) {
-    const live = state.yahoo.items.filter((item) => !item.ended && item.endTime > now && ['robo', 'mecha', 'part'].includes(item.kind)).length;
+    const live = state.yahoo.items.filter((item) => !item.ended && (item.source ? item.source !== 'yahoo' || item.endTime > now : item.endTime > now) && ['robo', 'mecha', 'part'].includes(item.kind)).length;
     return live > 0 ? live : undefined;
   }
 
@@ -123,7 +123,7 @@
     );
     // Chế độ Yahoo Auction chỉ có ở app desktop (cần tiến trình chính để tải trang Yahoo).
     const yahoo = root.desktopApp.yahooScan
-      ? item({ focusId: 'page-yahoo', iconName: 'search', label: 'Yahoo Auction', count: yahooLiveCount(state, ctx.now), active: ui.page === 'yahoo', onClick: () => go({ page: 'yahoo' }) })
+      ? item({ focusId: 'page-yahoo', iconName: 'search', label: 'Săn robo', count: yahooLiveCount(state, ctx.now), active: ui.page === 'yahoo', onClick: () => go({ page: 'yahoo' }) })
       : null;
     reconcile(frame.other, [
       ...(yahoo ? [yahoo] : []),

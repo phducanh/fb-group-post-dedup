@@ -9,7 +9,8 @@
   const { estimate, readFees, packageFor, LIMITS, PACKAGE_LIMITS, AIR_ECONOMY, AIR_EXPRESS } = root.YahooFees;
   const { KINDS } = root.YahooAssess;
   const { spanDays, MIN_SAMPLES } = root.YahooMarket;
-  const { timeStatus, formatYen, SERIES_SHORT } = root.AppYahoo;
+  const { timeStatus, formatYen, formatPrice, SERIES_SHORT, SOURCE_LABELS, sourceOf, isShop } = root.AppYahoo;
+  const { REGIONS } = root.YahooFees;
 
   const LEVEL_CLASS = { bad: 'critical', warn: 'soon', info: '', good: 'live' };
   const VERDICT_CLASS = { good: 'live', ok: '', warn: 'soon' };
@@ -38,7 +39,9 @@
     return h('div', { class: 'yh-gallery' }, main, h('div', { class: 'yh-shots' }, thumbs));
   }
 
-  const GROUP_TITLES = { buyee: 'Buyee (mua hộ ở Nhật)', ak: 'AK Express (Nhật → nhà bạn)', tax: 'Thuế' };
+  const GROUP_TITLES = { buyee: 'Mua hộ ở Nhật', ak: 'AK Express (Nhật → nhà bạn)', intl: 'Gửi về Việt Nam (ước lượng)', tax: 'Thuế' };
+  const groupTitle = (group, cost) => (group === 'local' ? `Mua ở ${(REGIONS[cost.currency] || {}).country || 'nước ngoài'}` : GROUP_TITLES[group] || '');
+  const foreignAmount = (line, cost) => (line.local !== undefined ? formatPrice(line.local, cost.currency) : line.jpy !== undefined ? formatYen(line.jpy) : '');
 
   function costRows(cost) {
     const rows = [];
@@ -46,11 +49,12 @@
     cost.lines.forEach((line) => {
       if (line.group !== group) {
         group = line.group;
-        rows.push(h('tr', { class: 'group' }, h('th', { colspan: '3', text: GROUP_TITLES[group] || '' })));
+        rows.push(h('tr', { class: 'group' }, h('th', { colspan: '3', text: groupTitle(group, cost) })));
       }
-      rows.push(h('tr', { class: line.estimated ? 'estimated' : '' }, h('td', { text: line.label }), h('td', { text: line.jpy === undefined ? '' : formatYen(line.jpy) }), h('td', { text: formatMoney(Math.round(line.vnd)) })));
+      rows.push(h('tr', { class: line.estimated ? 'estimated' : '' }, h('td', { text: line.label }), h('td', { text: foreignAmount(line, cost) }), h('td', { text: formatMoney(Math.round(line.vnd)) })));
     });
-    rows.push(h('tr', { class: 'total' }, h('td', { text: 'Tổng' }), h('td', { text: formatYen(cost.jpyTotal) }), h('td', { text: formatMoney(cost.totalVnd) })));
+    const subtotal = cost.currency === 'JPY' ? formatYen(cost.jpyTotal) : formatPrice(cost.localTotal, cost.currency);
+    rows.push(h('tr', { class: 'total' }, h('td', { text: 'Tổng' }), h('td', { text: subtotal }), h('td', { text: formatMoney(cost.totalVnd) })));
     return rows;
   }
 
@@ -79,13 +83,16 @@
       const parcel = filled > 0 ? Object.fromEntries(PARCEL_FIELDS.map(([key]) => [key, draft.parcel[key] ? parse(draft.parcel[key]) : undefined])) : undefined;
       const cost = estimate(item, fees, Number.isFinite(bid) && bid > 0 ? bid : undefined, parcel);
       big.textContent = `≈ ${formatMoney(cost.totalVnd)}`;
-      caption.textContent = Number.isFinite(bid) && bid > 0 ? `Nếu thắng với ${formatYen(bid)}.` : `Theo giá hiện tại ${formatYen(item.price)}. Giá chốt thường cao hơn.`;
+      const money = (value) => formatPrice(value, item.currency);
+      if (Number.isFinite(bid) && bid > 0) caption.textContent = isShop(item) ? `Nếu mua với ${money(bid)}.` : `Nếu thắng với ${money(bid)}.`;
+      else caption.textContent = isShop(item) ? `Theo giá bán ${money(item.price)}.` : `Theo giá hiện tại ${money(item.price)}. Giá chốt thường cao hơn.`;
       const { ship } = cost;
       parcelNote.textContent = `${parcel ? 'Kiện bạn nhập' : 'Kiện ước theo loại món'}: ${ship.actualKg} kg thực, ${ship.volumeKg} kg thể tích${ship.bulky ? ' → hàng cồng kềnh' : ''}.`;
       body.replaceChildren(...costRows(cost));
       drafts.set(item.id, draft);
     };
-    const bidInput = numberInput(draft.bid, String(item.price), 'Thử với giá bid (yên)', (input) => {
+    const tryLabel = isShop(item) ? 'Thử với giá khác' : 'Thử với giá bid';
+    const bidInput = numberInput(draft.bid, String(item.price), tryLabel, (input) => {
       draft.bid = input.value;
       recompute();
     });
@@ -103,7 +110,7 @@
       recompute();
       enter(big, { y: -4, duration: 200 });
     };
-    const bids = item.isFixedPrice ? 'Giá cố định' : `${item.bids} lượt bid`;
+    const bids = isShop(item) ? `${SOURCE_LABELS[sourceOf(item)]} · giá cố định` : item.isFixedPrice ? 'Giá cố định' : `${item.bids} lượt bid`;
     const facts = [bids, item.buyNow ? `Mua ngay ${formatYen(item.buyNow)}` : ''].filter(Boolean).join(' · ');
     const node = h(
       'section',
@@ -112,7 +119,7 @@
       big,
       caption,
       h('p', { class: 'secondary small', text: facts }),
-      h('label', { class: 'yh-try' }, h('span', { text: 'Thử với giá bid' }), h('span', { class: 'unit-input' }, h('span', { class: 'unit', text: '¥' }), bidInput)),
+      h('label', { class: 'yh-try' }, h('span', { text: tryLabel }), h('span', { class: 'unit-input' }, h('span', { class: 'unit', text: formatPrice(0, item.currency).replace(/0$/, '') }), bidInput)),
       h('details', { class: 'yh-breakdown' }, h('summary', { text: 'Chi tiết phí' }), h('table', { class: 'yh-cost' }, body)),
       h(
         'details',
@@ -122,7 +129,9 @@
         parcelNote,
         h('p', { class: 'hint', text: 'Lấy từ mô tả / ảnh của người bán nếu có. Cân thể tích = Dài × Rộng × Cao / 6000.' })
       ),
-      fees.isCustom ? null : h('p', { class: 'yh-hint-warn', text: 'Tỷ giá và phí Buyee đang là mặc định — bấm "Phí về VN" để kiểm tra.' })
+      REGIONS[item.currency]
+        ? h('p', { class: 'yh-hint-warn', text: `Phí mua hộ và cước ${REGIONS[item.currency].country} → VN là ước lượng — sửa trong "Phí về VN".` })
+        : fees.isCustom ? null : h('p', { class: 'yh-hint-warn', text: 'Tỷ giá và phí Buyee đang là mặc định — bấm "Phí về VN" để kiểm tra.' })
     );
     return { node, setBid };
   }
@@ -139,7 +148,17 @@
     const direction = deal.percent < 0 ? `rẻ hơn ${Math.abs(deal.percent)}%` : deal.percent > 0 ? `đắt hơn ${deal.percent}%` : 'bằng';
     const saving = deal.savingJpy > 0 ? ` (≈ ${formatMoney(Math.round((deal.savingJpy * fees.rateVndPerJpy) / 1000) * 1000)} so với mua giá thường)` : '';
     const rising = deal.mode === 'closing' && status.left ? ` Còn ${status.text}, giá có thể còn lên.` : '';
-    return `${what} ${formatYen(deal.price)} ${direction} giá chốt thường${saving}.${rising}`;
+    const shown = item.currency && item.currency !== 'JPY' ? `${formatPrice(item.price, item.currency)} (≈ ${formatYen(deal.price)})` : formatYen(deal.price);
+    return `${what} ${shown} ${direction} giá chốt thường${saving}.${rising}`;
+  }
+
+  const SAMPLE_LINKS = {
+    mercari: (id) => `https://jp.mercari.com/item/${id}`,
+    offmall: (id) => `https://netmall.hardoff.co.jp/product/${id}/`,
+  };
+  function sampleLink(sampleId) {
+    const [prefix, rest] = String(sampleId).includes(':') ? String(sampleId).split(':') : ['yahoo', sampleId];
+    return { url: (SAMPLE_LINKS[prefix] || ((id) => `https://auctions.yahoo.co.jp/jp/auction/${id}`))(rest), source: SOURCE_LABELS[prefix] || 'Yahoo' };
   }
 
   function soldList(market) {
@@ -150,7 +169,7 @@
         h(
           'li',
           { title: sample.title },
-          h('button', { type: 'button', class: 'yh-sold-link', onClick: () => root.desktopApp.openExternal(`https://auctions.yahoo.co.jp/jp/auction/${sample.id}`) }, sample.title),
+          h('button', { type: 'button', class: 'yh-sold-link', title: `${sampleLink(sample.id).source}: ${sample.title}`, onClick: () => root.desktopApp.openExternal(sampleLink(sample.id).url) }, sample.title),
           h('span', { class: 'yh-sold-date', text: shortDate(sample.endTime) }),
           h('span', { class: 'yh-sold-price', text: formatYen(sample.price) })
         )
@@ -164,13 +183,17 @@
     const hasData = Object.keys((ctx.state.yahoo.market && ctx.state.yahoo.market.samples) || {}).length > 0;
     const label = h('h3', { class: 'card-label' }, 'Giá thị trường trên Yahoo', h('span', { class: `chip ${DEAL_CHIP[deal.verdict] || ''}`, text: deal.label }));
     if (!market) {
-      const text = hasData ? `Chưa có đủ ${MIN_SAMPLES} món giống món này đã bán gần đây để so giá.` : 'Bấm Quét Yahoo để lấy giá các món đã bán và chấm kèo.';
+      const text = hasData ? `Chưa có đủ ${MIN_SAMPLES} món giống món này đã bán gần đây để so giá.` : 'Bấm Quét để lấy giá các món đã bán và chấm kèo.';
       return h('section', { class: 'card' }, label, h('p', { class: 'secondary small', text }));
     }
     const days = spanDays(market, ctx.now);
     const scope = market.match === 'exact' ? 'cùng món' : 'món tương tự (cùng robo chính)';
     const tier = market.sameTier ? `cùng tình trạng ${market.tierLabel}` : 'mọi tình trạng';
-    const target = estimate(item, fees, deal.targetBid).totalVnd;
+    // Bid tối đa tính bằng yên; món ở chợ nước ngoài thì quy về tiền của chợ đó.
+    const region = REGIONS[item.currency];
+    const targetLocal = region ? Math.floor((deal.targetBid * fees.rateVndPerJpy) / fees[`${region.key}RateVnd`]) : deal.targetBid;
+    const target = estimate(item, fees, targetLocal).totalVnd;
+    const targetText = region ? `${formatPrice(targetLocal, item.currency)} (≈ ${formatYen(deal.targetBid)})` : formatYen(deal.targetBid);
     return h(
       'section',
       { class: `card yh-market ${deal.verdict}` },
@@ -181,8 +204,8 @@
       h(
         'div',
         { class: 'yh-target' },
-        h('div', {}, h('div', { class: 'small', text: `Nên bid tối đa ${formatYen(deal.targetBid)}` }), h('div', { class: 'secondary small', text: `≈ ${formatMoney(target)} về tới nhà` })),
-        h('button', { type: 'button', class: 'btn small', onClick: () => setBid(deal.targetBid), title: 'Tính tổng tiền với giá này ở thẻ trên' }, 'Thử giá này')
+        h('div', {}, h('div', { class: 'small', text: `${isShop(item) ? 'Nên trả tối đa' : 'Nên bid tối đa'} ${targetText}` }), h('div', { class: 'secondary small', text: `≈ ${formatMoney(target)} về tới nhà` })),
+        h('button', { type: 'button', class: 'btn small', onClick: () => setBid(targetLocal), title: 'Tính tổng tiền với giá này ở thẻ trên' }, 'Thử giá này')
       ),
       h('details', { class: 'yh-breakdown' }, h('summary', { text: `${market.recent.length} món đã bán gần nhất` }), soldList(market))
     );
@@ -213,7 +236,8 @@
     return h(
       'div',
       { class: 'detail-actions' },
-      h('button', { type: 'button', class: 'btn primary wide', onClick: () => open(item.url) }, icon('external', 14), 'Mở trên Yahoo'),
+      h('button', { type: 'button', class: 'btn primary wide', onClick: () => open(item.url) }, icon('external', 14), `Mở trên ${SOURCE_LABELS[sourceOf(item)] || 'Yahoo'}`),
+      item.buyeeUrl ? h('button', { type: 'button', class: 'btn wide', onClick: () => open(item.buyeeUrl), title: 'Trang món này trên Buyee để đặt mua hộ' }, icon('external', 14), 'Mua qua Buyee') : null,
       item.seller && item.seller.listUrl ? h('button', { type: 'button', class: 'btn wide', onClick: () => open(item.seller.listUrl) }, icon('person', 14), 'Các món khác của người bán') : null,
       h('button', { type: 'button', class: 'btn wide', onClick: copy }, icon('tray', 14), 'Sao chép link')
     );
@@ -236,16 +260,16 @@
       { class: 'detail-scroll' },
       h('button', { type: 'button', class: 'detail-close', 'aria-label': 'Đóng chi tiết (Esc)', title: 'Đóng (Esc)', ...activate(() => ctx.patch({ yahooSelectedId: null })) }, icon('close', 13)),
       gallery(item),
-      h('div', { class: 'yh-chips' }, h('span', { class: `chip ${status.kind}`, text: status.kind === 'ended' || status.kind === 'unknown' ? TIME_LABEL[status.kind] : `${TIME_LABEL[status.kind]} · còn ${status.text}` }), h('span', { class: 'chip', text: SERIES_SHORT[item.series] || '' }), h('span', { class: 'chip', text: info.heading.kind })),
+      h('div', { class: 'yh-chips' }, h('span', { class: `chip ${status.kind}`, text: isShop(item) ? `${SOURCE_LABELS[sourceOf(item)]} · ${status.text}` : status.kind === 'ended' || status.kind === 'unknown' ? TIME_LABEL[status.kind] : `${TIME_LABEL[status.kind]} · còn ${status.text}` }), h('span', { class: 'chip', text: SERIES_SHORT[item.series] || '' }), h('span', { class: 'chip', text: info.heading.kind })),
       h('h2', { class: 'detail-title', text: info.heading.name }),
       h('p', { class: 'secondary small yh-jp', text: item.title }),
-      item.detailAt ? null : h('p', { class: 'notice', text: 'Chưa đọc trang chi tiết của món này (số đánh giá người bán, mô tả, ship). Lần quét sau sẽ bổ sung.' }),
+      item.detailAt || isShop(item) ? null : h('p', { class: 'notice', text: 'Chưa đọc trang chi tiết của món này (số đánh giá người bán, mô tả, ship). Lần quét sau sẽ bổ sung.' }),
       cost.node,
       marketCard(row, ctx, cost.setBid),
       noteCard('Tình trạng sản phẩm', [{ label: info.condition.label, level: info.condition.level }, ...info.notes]),
       sellerCard(item, info),
       noteCard('Mua & gửi hàng', info.listing),
-      item.description ? h('details', { class: 'card yh-desc' }, h('summary', { class: 'card-label', text: 'Mô tả gốc của người bán (tiếng Nhật)' }), h('p', { text: item.description })) : null,
+      item.description ? h('details', { class: 'card yh-desc' }, h('summary', { class: 'card-label', text: 'Mô tả gốc của người bán' }), h('p', { text: item.description })) : null,
       actions(item, ctx)
     );
     const swapped = swapIfChanged(container, [content]);
@@ -275,8 +299,22 @@
       ['consolidationVnd', 'Phí gom hàng tại Nhật', '₫', 'Chưa có trong bảng giá cước bay'],
       ['shockProofVnd', 'Gia cố chống sốc', '₫/thùng', 'AK tính 70.000 ₫ nếu bạn yêu cầu'],
       ['goodsSurchargeVnd', 'Phụ phí hàng hoá', '₫/chiếc', ''],
-      ['importTaxPct', 'Thuế / phí nhập khẩu', '%', 'Tính trên giá món'],
+      ['importTaxPct', 'Thuế / phí nhập khẩu', '%', 'Tính trên giá món (áp dụng cho mọi nước)'],
     ]],
+    ...[
+      ['krw', 'Hàn Quốc (Daangn)', '₩', 'Daangn phần lớn giao tay: hỏi người bán có gửi 택배 tới kho mua hộ không.'],
+      ['twd', 'Đài Loan (Ruten)', 'NT$', 'Người bán Ruten thường ghi phí ship trong nước; app dùng số đó nếu có.'],
+      ['hkd', 'Hồng Kông (Carousell)', 'HK$', 'Nhiều người bán Carousell chỉ giao tay (交收): hỏi có gửi 順豐 / 郵寄 không.'],
+    ].map(([key, country, symbol, note]) => [
+      `${country}: ước lượng`,
+      `${note} Mọi mức ở đây là ước lượng, sửa theo dịch vụ mua hộ / ship bạn dùng.`,
+      [
+        [`${key}RateVnd`, 'Tỷ giá', `₫/${symbol}`, ''],
+        [`${key}LocalShip`, 'Ship người bán → kho mua hộ', symbol, 'Khi người bán chưa ghi'],
+        [`${key}ServicePct`, 'Phí dịch vụ mua hộ', '%', 'Tính trên giá + ship trong nước'],
+        [`${key}PerKgVnd`, 'Cước gửi về VN', '₫/kg', 'Theo cân tính cước (lớn hơn giữa cân thực và thể tích)'],
+      ],
+    ]),
   ];
   const PACKAGE_KINDS = ['robo', 'mecha', 'part', 'mini'];
   const SAMPLE = { price: 10000, shippingJpy: 1000, kind: 'robo' };

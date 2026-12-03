@@ -23,6 +23,10 @@
 .filter-count { font-variant-numeric: tabular-nums; font-size: 11px; opacity: 0.7; }
 .filter-chip[aria-pressed='true'] .filter-count { opacity: 0.85; }
 
+/* Hàng chip nguồn (chợ) nằm ngay dưới hàng chip series / loại. */
+.yh-filter-slot:has(+ .yh-source-slot:not(:empty)) .yh-filters { border-bottom: 0; padding-bottom: 4px; }
+.yh-sources { padding-top: 0; }
+
 /* ---------- Dòng ---------- */
 .tag.subtle { background: var(--fill); color: var(--text-2); font-weight: 500; }
 .row[aria-selected='true'] .tag.subtle { background: rgba(255, 255, 255, 0.22); color: inherit; }
