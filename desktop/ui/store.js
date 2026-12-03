@@ -9,8 +9,8 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionNotifications', 'desktopSession'];
-  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus'];
+  const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643'];
   const NOTIFY_DELAY_MS = 40;
 
@@ -33,6 +33,8 @@
     ghSync: { enabled: false, repo: '', hasToken: false },
     ghSyncStatus: {},
     groups: DEFAULT_GROUPS,
+    // Chế độ Yahoo Auction (chỉ app desktop): món đã quét, tiến độ quét, cài đặt phí về VN.
+    yahoo: { items: [], status: {}, fees: null },
     scanSettings: readSettings({}),
     alertSettings: readAlertSettings({}),
     app: { loggedIn: false, accent: '', openAtLogin: false, showSweepWindow: false, dataFile: '', lastBackupAt: null, backupDir: '' },
@@ -69,6 +71,11 @@
     state.groups = Array.isArray(groups) && groups.length > 0 ? groups.map(String) : DEFAULT_GROUPS;
     state.scanSettings = readSettings(raw.sync);
     state.alertSettings = readAlertSettings(raw.sync);
+    state.yahoo = {
+      items: Object.values(raw.local.yahooAuctions || {}),
+      status: raw.local.yahooScanStatus || {},
+      fees: root.YahooFees ? root.YahooFees.readFees(raw.sync.yahooFees) : null,
+    };
   }
 
   function notify() {
@@ -170,6 +177,10 @@
     // Tải lại đúng một bài. Trả về { ok, reason } (reason: busy | unknown | no-link).
     reloadPost: (key) => send({ type: 'reloadAuctionPost', key }),
     // Giữ lại lịch sử giá, bài theo dõi và người bán đã ẩn (như extension).
+    saveYahooFees: (fees) => setSync({ yahooFees: { ...fees, savedAt: Date.now() } }),
+    resetYahooFees: () => chrome.storage.sync.remove(['yahooFees']),
+    yahooScan: () => (root.desktopApp.yahooScan ? root.desktopApp.yahooScan() : Promise.resolve({ ok: false, reason: 'unsupported' })),
+    yahooStop: () => (root.desktopApp.yahooStop ? root.desktopApp.yahooStop() : Promise.resolve({ ok: false })),
     clearNotifications: () => setLocal({ auctionNotifications: [] }),
     clearScanData: () => chrome.storage.local.remove(['auctions', 'auctionSamples', 'auctionFinished', 'auctionSweepStatus']),
     exportBackupJson,

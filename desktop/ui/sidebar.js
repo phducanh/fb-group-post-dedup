@@ -11,6 +11,11 @@
     return unread > 0 ? unread : undefined;
   }
 
+  function yahooLiveCount(state, now) {
+    const live = state.yahoo.items.filter((item) => !item.ended && item.endTime > now && ['robo', 'mecha', 'part'].includes(item.kind)).length;
+    return live > 0 ? live : undefined;
+  }
+
   const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
   const VIEW_ICONS = { running: 'bolt', soon: 'clock', watched: 'star', mine: 'person', unknown: 'help', recent: 'hourglass', ended: 'done', all: 'list' };
 
@@ -116,7 +121,12 @@
         })
       )
     );
+    // Chế độ Yahoo Auction chỉ có ở app desktop (cần tiến trình chính để tải trang Yahoo).
+    const yahoo = root.desktopApp.yahooScan
+      ? item({ focusId: 'page-yahoo', iconName: 'search', label: 'Yahoo Auction', count: yahooLiveCount(state, ctx.now), active: ui.page === 'yahoo', onClick: () => go({ page: 'yahoo' }) })
+      : null;
     reconcile(frame.other, [
+      ...(yahoo ? [yahoo] : []),
       item({ focusId: 'page-history', iconName: 'chart', label: 'Lịch sử giá', count: Object.keys(state.history).length, active: ui.page === 'history', onClick: () => go({ page: 'history' }) }),
       item({
         focusId: 'page-notifications',

@@ -19,6 +19,7 @@ const { createCommentPoster } = require('./lib/comment-poster.js');
 const { sessionProblem, MESSAGES } = require('./lib/facebook-session.js');
 const { trayInfo, deriveRecords } = require('./lib/tray-info.js');
 const { DEV_DATA_DIR, seedDevData, blockAutoSweep } = require('./lib/dev-mode.js');
+const { createYahooScanner } = require('./lib/yahoo-scanner.js');
 
 const { app, BrowserWindow, ipcMain, Menu, shell, webContents } = electron;
 const MAX_MENU_ITEMS = 16;
@@ -62,6 +63,7 @@ let hostApi = null;
 const browsers = createBrowsers();
 let backups = null;
 let commentPoster = null;
+let yahooScanner = null;
 let tray = null;
 let trayTimer = null;
 
@@ -281,6 +283,12 @@ function registerIpc() {
     hostApi.showNotification({ title: 'Thông báo thử', body: 'Nếu bạn thấy thông báo này thì macOS đã cho phép app gửi thông báo.', onClick: showDashboard })
   );
   ipcMain.handle('app:open-notification-settings', () => shell.openExternal(NOTIFICATION_SETTINGS_URL));
+  // Quét Yahoo Auction chạy ở nền; tiến độ và kết quả đi qua storage (yahooScanStatus / yahooAuctions).
+  ipcMain.handle('app:yahoo-scan', () => {
+    const { ok, reason } = yahooScanner.start();
+    return { ok, reason };
+  });
+  ipcMain.handle('app:yahoo-stop', () => yahooScanner.stop());
 }
 
 async function boot() {
@@ -329,6 +337,8 @@ async function boot() {
 
   backups = createBackups({ dir: path.join(app.getPath('userData'), 'backups'), storage });
   commentPoster = createCommentPoster({ openCommentPage: hostApi.openCommentPage, checkSession, log });
+  yahooScanner = createYahooScanner({ storage, userAgent: hostApi.userAgent, log });
+  yahooScanner.recover();
 
   if (IS_SHOTS) {
     require('./lib/shots.js')

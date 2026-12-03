@@ -22,5 +22,7 @@ contextBridge.exposeInMainWorld('desktopApp', {
   openBackups: () => ipcRenderer.invoke('app:open-backups'),
   testNotification: () => ipcRenderer.invoke('app:test-notification'),
   openNotificationSettings: () => ipcRenderer.invoke('app:open-notification-settings'),
+  yahooScan: () => ipcRenderer.invoke('app:yahoo-scan'),
+  yahooStop: () => ipcRenderer.invoke('app:yahoo-stop'),
   onStateChanged: (listener) => ipcRenderer.on('app:state-changed', () => listener()),
 });

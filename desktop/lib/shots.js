@@ -69,10 +69,23 @@ function demoData(now) {
   };
 }
 
+// Món mẫu cho trang Yahoo Auction (không ảnh để không tải mạng).
+function demoYahoo(now) {
+  const { classifyTitle } = require('../yahoo/yahoo-assess.js');
+  const seller = (overrides) => ({ name: 'fhd****', isStore: false, goodRate: '99.4%', total: 1830, bad: 6, prefecture: '東京都', prefCode: '13', ...overrides });
+  const make = (id, title, overrides) => [id, { id, url: `https://auctions.yahoo.co.jp/jp/auction/${id}`, title, image: '', firstSeenAt: now - HOUR, seenAt: now, ...classifyTitle(title), ...overrides }];
+  return Object.fromEntries([
+    make('h1244812435', '美品 バンダイ 百獣戦隊ガオレンジャー DX 百獣合体 ガオキング ガオマッスル セット', { price: 61000, bids: 14, endTime: now + 25 * MIN, condition: 'USED40', shippingJpy: 1200, detailAt: now - 5 * MIN, bidderRestricted: true, returnable: false, shipScheduleName: '支払い手続きから1～2日で発送', description: '状態 小傷、ガオゴリラ関節硬いですが全体的にきれいだと思います。箱に痛み、破れ、テープ修正がございます。', seller: seller({ goodRate: '97.8%', total: 4109, bad: 94, prefecture: '茨城県', prefCode: '8', isSpeedShipping: true, listUrl: 'https://auctions.yahoo.co.jp/seller/abc' }) }),
+    make('x1252229465', '轟轟戦隊ボウケンジャー DX ダイボウケン 箱付き 説明書付 動作確認済', { price: 8800, bids: 3, endTime: now + 5 * HOUR, condition: 'USED20', shippingJpy: null, seller: seller({ isStore: true }) }),
+    make('j458421564', '戦隊ガオレンジャー DXガオキング 分売 ガオバイソン 右半身 同梱可', { price: 555, bids: 0, endTime: now + 2 * DAY, condition: 'USED40', shippingJpy: 260, detailAt: now - HOUR, seller: seller({ goodRate: '100%', total: 12 }) }),
+    make('q1251941903', 'ジャンク 現状品 爆竜戦隊アバレンジャー DX アバレンオー 欠品あり', { price: 2580, bids: 1, endTime: now + 9 * HOUR, condition: 'USED80', shippingJpy: 1000, seller: seller({ goodRate: '96.1%', total: 230 }) }),
+  ]);
+}
+
 async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   fs.mkdirSync(dir, { recursive: true });
   const data = demoData(Date.now());
-  storage.area('local').set(data.local);
+  storage.area('local').set({ ...data.local, yahooAuctions: demoYahoo(Date.now()), yahooScanStatus: { running: false, outcome: 'done', finishedAt: Date.now() - 3 * MIN, count: 4 } });
   storage.area('sync').set(data.sync);
 
   nativeTheme.themeSource = 'light';
@@ -124,6 +137,12 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('5-settings');
   await page("document.querySelector('.page-scroll').scrollTop = 520");
   await shot('5b-settings-notifications');
+  await click('[data-focus-id="page-yahoo"]');
+  await shot('10a-yahoo-list');
+  await click('.yh-toggle');
+  await shot('10b-yahoo-detail');
+  await page("[...document.querySelectorAll('.yh-tools .btn')].find((button) => button.textContent.includes('Phí về VN')).click()");
+  await shot('10c-yahoo-fees');
   nativeTheme.themeSource = 'dark';
   await click('[data-focus-id="view-running"]');
   await click('.row');
@@ -132,6 +151,8 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('7-dark-settings');
   await click('[data-focus-id="page-notifications"]');
   await shot('7b-dark-notifications');
+  await click('[data-focus-id="page-yahoo"]');
+  await shot('10d-dark-yahoo');
 
   // Đang quét: bấm ô trạng thái ở thanh bên để xem chi tiết lượt quét.
   const now = Date.now();

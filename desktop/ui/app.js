@@ -10,8 +10,8 @@
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
   // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
-  const PERSISTED = ['page', 'view', 'group', 'sort', 'notificationsSeenAt'];
-  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false };
+  const PERSISTED = ['page', 'view', 'group', 'sort', 'notificationsSeenAt', 'yahooSeries', 'yahooKind', 'yahooSort'];
+  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKind: 'main', yahooSort: 'end', yahooOpenId: null, yahooShowFees: false, yahooShowEnded: false };
 
   function loadUi() {
     try {
@@ -56,6 +56,7 @@
     if (ui.page === 'history') return 'Lịch sử giá';
     if (ui.page === 'notifications') return 'Thông báo';
     if (ui.page === 'settings') return 'Cài đặt';
+    if (ui.page === 'yahoo') return 'Yahoo Auction · Super Sentai';
     if (ui.group) {
       const group = views.groupCounts(store.state.records, scope).find((item) => item.key === ui.group);
       return group ? group.name : ui.group;
@@ -67,6 +68,7 @@
     if (ui.page === 'history') return root.AppHistory.subtitle(store.state, ui.historyQuery);
     if (ui.page === 'notifications') return root.AppNotifications.subtitle(store.state, ui.notificationsQuery);
     if (ui.page === 'settings') return '';
+    if (ui.page === 'yahoo') return root.AppYahoo.subtitle(store.state, ui, Date.now());
     const soon = items.filter((record) => ['critical', 'soon', 'grace'].includes(views.statusOf(record, scope.now).kind)).length;
     const base = `${items.length} bài`;
     return ui.view === 'running' || ui.group ? `${base}${soon ? ` · ${soon} sắp kết thúc` : ''}` : base;
@@ -188,6 +190,8 @@
       root.AppHistory.render(frame.body, ctx);
     } else if (ui.page === 'notifications') {
       root.AppNotifications.render(frame.body, ctx);
+    } else if (ui.page === 'yahoo') {
+      root.AppYahoo.render(frame.body, ctx);
     } else {
       root.AppSettings.render(frame.body, ctx);
     }

@@ -139,6 +139,15 @@ npm run package        # tạo out/BidWatch-darwin-arm64/BidWatch.app (ký ad-ho
 
 `npm start`, `smoke` và `shots` tự chạy `npm run stage` (chép file extension dùng chung vào `desktop/ext`). Smoke và shots dùng thư mục dữ liệu tạm nên không đụng dữ liệu thật. Bản chạy từ mã nguồn (`npm start`, debug VS Code) là bản dev: dùng thư mục riêng `~/Library/Application Support/Dau Gia Tracker (Dev)/` nên chạy song song được với bản `.app`; lần đầu chạy tự chép `data.json` của bản `.app` sang. Bản dev không tự quét nền (vẫn quét tay được), bản chép đầu tiên tắt sẵn đồng bộ GitHub, cần đăng nhập Facebook riêng, và thanh menu hiện chữ `DEV`. Trong VS Code, các cấu hình có sẵn ở `.vscode/launch.json` (Run and Debug): chạy app, debug tiến trình chính, smoke test, chụp ảnh, chạy test.
 
+### Chế độ Yahoo Auction (Super Sentai)
+
+Mục **Yahoo Auction** ở thanh bên săn kèo robo trên Yahoo Auction của Gaoranger, Hurricaneger, Abaranger, Dekaranger, Boukenger: robo hợp thể đầy đủ, hợp thể phụ (Gao Hunter, Gouraijin, Killernoh…), từng mảnh (thú máy / xe) và linh kiện tách lẻ (分売, パーツ). Bản mini / lắp ráp (Minipla, SMP, HG…) xem riêng ở bộ lọc loại; sách, thẻ, móc khoá bị bỏ. Danh mục tên robo ở `desktop/yahoo/yahoo-catalog.js`.
+
+- **Chỉ quét khi bấm nút "Quét Yahoo"** — không có quét nền hay hẹn giờ. Một lượt tìm khoảng 40 từ khoá rồi đọc tối đa 60 trang món còn hạn (nghỉ 1–2 giây giữa các trang), mất khoảng 4 phút. Chỉ đọc trang công khai, không đăng nhập Yahoo, không đặt bid.
+- Mỗi món có giải thích tiếng Việt: tình trạng (mã tình trạng Yahoo + từ khoá rủi ro trong tiêu đề/mô tả như ジャンク, 欠品, 動作未確認…), người bán (cửa hàng/cá nhân, % đánh giá tốt, số đánh giá, tỉnh gửi, hạn chế người đấu), cách gửi hàng.
+- **Phí về VN** (nút trên trang): ước tính tổng tiền về tới địa chỉ theo công thức của bidbot — giá + ship nội địa Nhật + phí mua hộ (+ phí thanh toán %) quy ra ₫, cộng ship quốc tế theo cân ước tính từng loại món, thuế nhập khẩu và phí giao tới địa chỉ. Mức phí mặc định chỉ là ước lượng; nhập theo bảng phí dịch vụ bạn dùng (lưu ở khoá `yahooFees`, không vào file sao lưu).
+- Dữ liệu ở khoá `yahooAuctions` / `yahooScanStatus`; món đã kết thúc quá 1 ngày tự bỏ.
+
 Chép file `.app` vào `/Applications` để dùng. App chưa ký bằng Apple Developer ID nên chỉ chạy trên máy tự đóng gói; chuyển sang máy khác qua mạng sẽ bị Gatekeeper chặn. `npm run smoke` và `tests/desktop-lib.test.js` (lưu trữ, alarm, lớp tương thích, chạy `background.js` thật) là lưới an toàn khi sửa.
 
 ## App Android (thư mục `android/`)
