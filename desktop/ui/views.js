@@ -18,6 +18,7 @@
     { id: 'watched', label: 'Đang theo dõi' },
     { id: 'mine', label: 'Tôi đang đấu' },
     { id: 'unknown', label: 'Chưa rõ hạn' },
+    { id: 'recent', label: 'Vừa kết thúc' },
     { id: 'ended', label: 'Đã kết thúc' },
     { id: 'all', label: 'Tất cả' },
   ];
@@ -55,6 +56,9 @@
         return Boolean(myBids[record.key]);
       case 'unknown':
         return kind === 'unknown';
+      case 'recent':
+        // Vừa quá hạn dưới 30 phút: có thể còn giờ tỉa nên tách riêng để soát lại.
+        return kind === 'grace';
       case 'ended':
         return kind === 'ended';
       default:

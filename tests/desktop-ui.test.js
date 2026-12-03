@@ -70,12 +70,13 @@ test('viewCounts counts each screen; excluded and hidden-seller posts count nowh
     record(3, { deadlineAt: NOW + 2 * DAY }),
     record(4, { deadlineAt: null }),
     record(5, { deadlineAt: NOW - 3 * HOUR }),
+    record(8, { deadlineAt: NOW - 10 * MIN }),
     record(6, { commentsLocked: true }),
     record(7, { authorName: 'Bị ẩn' }),
   ];
   const counts = views.viewCounts(records, ctx({ watch: { 'g:3': {} }, myBids: { 'g:1': { amount: 1 } }, hiddenAuthors: ['bi an'] }));
 
-  assert.deepEqual(counts, { running: 3, soon: 2, watched: 1, mine: 1, unknown: 1, ended: 1, all: 5 });
+  assert.deepEqual(counts, { running: 4, soon: 3, watched: 1, mine: 1, unknown: 1, recent: 1, ended: 1, all: 6 });
 });
 
 test('selectRecords sorts by deadline, newest or price and applies group, query and price filters', () => {
@@ -92,6 +93,19 @@ test('selectRecords sorts by deadline, newest or price and applies group, query 
   assert.deepEqual(keys({ group: 'h' }), ['3']);
   assert.deepEqual(keys({ query: 'sony' }), ['1']);
   assert.deepEqual(keys({ minPrice: 10000000, maxPrice: 25000000 }), ['1']);
+});
+
+test('recent view lists only posts whose deadline passed under 30 minutes ago (may still get extra time)', () => {
+  const records = [
+    record(1, { deadlineAt: NOW + 10 * MIN }),
+    record(2, { deadlineAt: NOW - 5 * MIN }),
+    record(3, { deadlineAt: NOW - 29 * MIN }),
+    record(4, { deadlineAt: NOW - 31 * MIN }),
+    record(5, { deadlineAt: NOW - 5 * MIN, done: true }),
+  ];
+  const keys = views.selectRecords(records, ctx(), { view: 'recent', sort: 'deadline' }).map((item) => item.postId);
+
+  assert.deepEqual(keys.sort(), ['2', '3']);
 });
 
 test('selectRecords does not mutate the input list', () => {

@@ -12,7 +12,7 @@
   }
 
   const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
-  const VIEW_ICONS = { running: 'bolt', soon: 'clock', watched: 'star', mine: 'person', unknown: 'help', ended: 'done', all: 'list' };
+  const VIEW_ICONS = { running: 'bolt', soon: 'clock', watched: 'star', mine: 'person', unknown: 'help', recent: 'hourglass', ended: 'done', all: 'list' };
 
   function item({ focusId, iconName, label, count, active, onClick }) {
     return h(

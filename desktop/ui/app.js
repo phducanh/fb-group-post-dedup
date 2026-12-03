@@ -266,7 +266,7 @@
     } else if (meta && event.key === ',') {
       event.preventDefault();
       go({ page: 'settings' });
-    } else if (meta && /^[1-7]$/.test(event.key)) {
+    } else if (meta && /^[1-8]$/.test(event.key)) {
       event.preventDefault();
       go({ page: 'list', view: views.VIEWS[Number(event.key) - 1].id, group: '' });
     } else if (event.key === 'Escape') {
