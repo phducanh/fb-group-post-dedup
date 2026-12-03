@@ -18,11 +18,15 @@ const { createBrowsers } = require('./lib/browsers.js');
 const { createCommentPoster } = require('./lib/comment-poster.js');
 const { sessionProblem, MESSAGES } = require('./lib/facebook-session.js');
 const { trayInfo, deriveRecords } = require('./lib/tray-info.js');
+const { DEV_DATA_DIR, seedDevData, blockAutoSweep } = require('./lib/dev-mode.js');
 
 const { app, BrowserWindow, ipcMain, Menu, shell, webContents } = electron;
 const MAX_MENU_ITEMS = 16;
 const IS_SMOKE = process.env.DEDUP_SMOKE === '1';
 const IS_SHOTS = Boolean(process.env.DEDUP_SHOTS_DIR);
+// Chạy từ mã nguồn (npm start / debug VS Code): thư mục dữ liệu riêng, không tự quét nền (xem lib/dev-mode.js).
+const IS_DEV = !app.isPackaged && !IS_SMOKE && !IS_SHOTS;
+const APP_TITLE = IS_DEV ? 'BidWatch (Dev)' : 'BidWatch';
 // Tên thư mục dữ liệu từ trước khi app đổi tên thành BidWatch (xem app.setPath('userData') bên dưới).
 const LEGACY_DATA_DIR = 'Dau Gia Tracker';
 const PREFS_KEY = 'desktopPrefs';
@@ -145,7 +149,7 @@ function createDashboard({ show = true, plain = false } = {}) {
   const win = new BrowserWindow({
     ...DASHBOARD_SIZE,
     show: false,
-    title: 'BidWatch',
+    title: APP_TITLE,
     // Giao diện kiểu macOS: thanh tiêu đề ẩn (giữ nút đóng/thu nhỏ), thanh bên mờ theo hình nền.
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
@@ -227,8 +231,8 @@ function refreshTray() {
   if (!tray) return;
   const local = storage.area('local').get(['auctions', 'auctionWatch', 'auctionMyBids']);
   const info = trayInfo({ records: deriveRecords(local.auctions), watch: local.auctionWatch, myBids: local.auctionMyBids, now: Date.now() });
-  tray.setTitle(info.title);
-  tray.setToolTip(info.tooltip);
+  tray.setTitle(IS_DEV ? `DEV ${info.title}`.trim() : info.title);
+  tray.setToolTip(IS_DEV ? `${APP_TITLE}\n${info.tooltip}` : info.tooltip);
   if (app.dock) app.dock.setBadge(info.badge);
 }
 
@@ -281,6 +285,10 @@ function registerIpc() {
 
 async function boot() {
   const dataFile = path.join(app.getPath('userData'), DATA_FILE_NAME);
+  if (IS_DEV) {
+    const seeded = seedDevData({ from: path.join(app.getPath('appData'), LEGACY_DATA_DIR, DATA_FILE_NAME), to: dataFile });
+    log(`Bản dev: dữ liệu ở ${app.getPath('userData')} (${seeded}), tự quét nền đã tắt`);
+  }
   storage = createStorage({
     file: dataFile,
     onChanged: (changes, areaName) => {
@@ -305,7 +313,8 @@ async function boot() {
   const shim = createChrome({ storage, alarms: createAlarms(), host: hostApi.host });
   dispatch = shim.dispatch;
   registerIpc();
-  startBackground({ extRoot, chrome: shim.chrome });
+  const background = startBackground({ extRoot, chrome: shim.chrome });
+  if (IS_DEV) blockAutoSweep(background);
 
   electron.systemPreferences.on('accent-color-changed', () => broadcast('app:state-changed'));
   hostApi.facebookSession().cookies.on('changed', (_event, cookie) => {
@@ -373,7 +382,8 @@ async function boot() {
 if (IS_SMOKE || IS_SHOTS) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'dedup-desktop-')));
 // App đã đổi tên (Dau Gia Tracker → BidWatch) nhưng vẫn dùng thư mục dữ liệu cũ, để giữ data.json,
 // bản sao lưu và phiên đăng nhập Facebook của người dùng.
-else app.setPath('userData', path.join(app.getPath('appData'), LEGACY_DATA_DIR));
+// Bản dev dùng thư mục riêng nên chạy song song được với bản .app (khoá single-instance gắn với thư mục này).
+else app.setPath('userData', path.join(app.getPath('appData'), IS_DEV ? DEV_DATA_DIR : LEGACY_DATA_DIR));
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

@@ -9,6 +9,7 @@ const { createStorage } = require('../desktop/lib/storage.js');
 const { createAlarms } = require('../desktop/lib/alarms.js');
 const { createChrome } = require('../desktop/lib/chrome-shim.js');
 const { startBackground } = require('../desktop/lib/background-host.js');
+const { blockAutoSweep } = require('../desktop/lib/dev-mode.js');
 
 const EXT_ROOT = path.join(__dirname, '..');
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -206,4 +207,21 @@ test('the monitor alarm is registered on startup and a due reminder becomes a na
 
   assert.ok(calls.notified.some((item) => /Còn \d+ phút/.test(item.title) && item.message === 'Sony A7'));
   assert.ok(dispatch);
+});
+
+async function tickWithBackgroundSweepOn({ isDev }) {
+  const { calls, storage, timers, context } = bootBackground();
+  // Auto sweeps probe the network first: answer locally instead of touching the internet.
+  context.fetch = async () => ({ ok: true });
+  if (isDev) blockAutoSweep(context);
+  storage.area('sync').set({ auctionGroups: ['316605308060947'], auctionBackgroundSweep: 'all', auctionQuietHours: { enabled: false } });
+  await new Promise((resolve) => setImmediate(resolve));
+  timers.pending().filter((task) => task.ms === 60000).forEach((task) => task.fn());
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  return calls.windows.length;
+}
+
+test('background sweep opens a sweep window in release, but the dev build blocks it', async () => {
+  assert.equal(await tickWithBackgroundSweepOn({ isDev: false }), 1);
+  assert.equal(await tickWithBackgroundSweepOn({ isDev: true }), 0);
 });

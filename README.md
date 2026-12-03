@@ -137,7 +137,7 @@ npm run shots          # chụp ảnh giao diện với dữ liệu mẫu vào d
 npm run package        # tạo out/BidWatch-darwin-arm64/BidWatch.app (ký ad-hoc)
 ```
 
-`npm start`, `smoke` và `shots` tự chạy `npm run stage` (chép file extension dùng chung vào `desktop/ext`). Smoke và shots dùng thư mục dữ liệu tạm nên không đụng dữ liệu thật. Trong VS Code, các cấu hình có sẵn ở `.vscode/launch.json` (Run and Debug): chạy app, debug tiến trình chính, smoke test, chụp ảnh, chạy test.
+`npm start`, `smoke` và `shots` tự chạy `npm run stage` (chép file extension dùng chung vào `desktop/ext`). Smoke và shots dùng thư mục dữ liệu tạm nên không đụng dữ liệu thật. Bản chạy từ mã nguồn (`npm start`, debug VS Code) là bản dev: dùng thư mục riêng `~/Library/Application Support/Dau Gia Tracker (Dev)/` nên chạy song song được với bản `.app`; lần đầu chạy tự chép `data.json` của bản `.app` sang. Bản dev không tự quét nền (vẫn quét tay được), bản chép đầu tiên tắt sẵn đồng bộ GitHub, cần đăng nhập Facebook riêng, và thanh menu hiện chữ `DEV`. Trong VS Code, các cấu hình có sẵn ở `.vscode/launch.json` (Run and Debug): chạy app, debug tiến trình chính, smoke test, chụp ảnh, chạy test.
 
 Chép file `.app` vào `/Applications` để dùng. App chưa ký bằng Apple Developer ID nên chỉ chạy trên máy tự đóng gói; chuyển sang máy khác qua mạng sẽ bị Gatekeeper chặn. `npm run smoke` và `tests/desktop-lib.test.js` (lưu trữ, alarm, lớp tương thích, chạy `background.js` thật) là lưới an toàn khi sửa.
 
