@@ -104,6 +104,11 @@
   }
 
   function mount(ctx) {
+    // Trang Yahoo Auction có thanh công cụ riêng (yahoo-page.js) cùng khung tiêu đề / thanh tiến trình.
+    if (ctx.ui.page === 'yahoo' && root.AppYahoo) {
+      nodes = root.AppYahoo.mountToolbar(ctx);
+      return nodes.bar;
+    }
     return ctx.ui.page === 'list' ? mountList(ctx) : mountPlain(PAGE_TITLES[ctx.ui.page] || PAGE_TITLES.settings);
   }
 
@@ -115,6 +120,10 @@
       nodes.title.textContent = titleText;
     }
     nodes.subtitle.textContent = subtitleText;
+    if (nodes.update) {
+      nodes.update(ctx);
+      return;
+    }
     // Thanh tiến trình mảnh dưới thanh công cụ khi đang quét.
     nodes.bar.classList.toggle('busy', Boolean(state.sweep.running));
     if (ui.page !== 'list') return;
@@ -132,5 +141,5 @@
     }
   }
 
-  root.AppToolbar = { mount, update, focusSearch: () => nodes && nodes.search && nodes.search.focus() };
+  root.AppToolbar = { mount, update, focusSearch: () => nodes && (nodes.focusSearch ? nodes.focusSearch() : nodes.search && nodes.search.focus()) };
 })(globalThis);

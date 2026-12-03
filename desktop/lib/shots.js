@@ -82,10 +82,25 @@ function demoYahoo(now) {
   ]);
 }
 
+// Giá đã bán mẫu để trang Yahoo chấm được kèo.
+function demoYahooMarket(now) {
+  const { classifyTitle } = require('../yahoo/yahoo-assess.js');
+  const { sampleOf } = require('../yahoo/yahoo-market.js');
+  const sold = [
+    ['DX 百獣合体 ガオキング ガオマッスル セット 百獣戦隊ガオレンジャー', [78000, 82000, 86000, 91000]],
+    ['ボウケンジャー DX ダイボウケン 箱付き', [14500, 16000, 17200, 19800]],
+    ['ジャンク アバレンジャー DX アバレンオー 欠品', [2200, 2900, 3400]],
+  ];
+  const samples = sold.flatMap(([title, prices], group) =>
+    prices.map((price, index) => sampleOf({ id: `s${group}${index}0000000`, title, price, bids: 8, endTime: now - (index * 9 + 2) * DAY, condition: 'USED40' }, classifyTitle(title)))
+  );
+  return { samples: Object.fromEntries(samples.filter(Boolean).map((sample) => [sample.id, sample])), fetchedAt: {} };
+}
+
 async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   fs.mkdirSync(dir, { recursive: true });
   const data = demoData(Date.now());
-  storage.area('local').set({ ...data.local, yahooAuctions: demoYahoo(Date.now()), yahooScanStatus: { running: false, outcome: 'done', finishedAt: Date.now() - 3 * MIN, count: 4 } });
+  storage.area('local').set({ ...data.local, yahooAuctions: demoYahoo(Date.now()), yahooMarket: demoYahooMarket(Date.now()), yahooScanStatus: { running: false, outcome: 'done', finishedAt: Date.now() - 3 * MIN, count: 4 } });
   storage.area('sync').set(data.sync);
 
   nativeTheme.themeSource = 'light';
@@ -139,10 +154,24 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('5b-settings-notifications');
   await click('[data-focus-id="page-yahoo"]');
   await shot('10a-yahoo-list');
-  await click('.yh-toggle');
+  await click('.rows .row');
   await shot('10b-yahoo-detail');
-  await page("[...document.querySelectorAll('.yh-tools .btn')].find((button) => button.textContent.includes('Phí về VN')).click()");
+  await page("document.querySelectorAll('.detail-scroll .yh-breakdown').forEach((node) => { node.open = true; })");
+  await page("document.querySelector('.detail-scroll').scrollTop = 200");
+  await shot('10b2-yahoo-detail-costs');
+  await page("document.querySelector('.yh-market').scrollIntoView({ block: 'start' })");
+  await page("[...document.querySelectorAll('.yh-market .btn')].find((button) => button.textContent.includes('Thử giá này')).click()");
+  await shot('10b3-yahoo-market');
+  await click('[data-focus-id="page-yahoo"]');
+  await page("[...document.querySelectorAll('.segment')].find((button) => button.textContent === 'Kèo ngon').click()");
+  await shot('10b4-yahoo-sorted-deals');
+  await page("[...document.querySelectorAll('.segment')].find((button) => button.textContent === 'Hết hạn').click()");
+  await click('.rows .row');
+  await page("[...document.querySelectorAll('.toolbar .btn')].find((button) => button.textContent.includes('Phí về VN')).click()");
   await shot('10c-yahoo-fees');
+  await page("document.querySelector('.sheet-body').scrollTop = 600");
+  await shot('10c2-yahoo-fees-scrolled');
+  await page("document.getElementById('sheet').close()");
   nativeTheme.themeSource = 'dark';
   await click('[data-focus-id="view-running"]');
   await click('.row');
@@ -152,6 +181,7 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await click('[data-focus-id="page-notifications"]');
   await shot('7b-dark-notifications');
   await click('[data-focus-id="page-yahoo"]');
+  await click('.rows .row');
   await shot('10d-dark-yahoo');
 
   // Đang quét: bấm ô trạng thái ở thanh bên để xem chi tiết lượt quét.

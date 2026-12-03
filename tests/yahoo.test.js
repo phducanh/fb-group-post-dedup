@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { classifyTitle, conditionOf, notesOf, sellerOf, assess, listingNotes } = require('../desktop/yahoo/yahoo-assess.js');
 const { searchQueries, SERIES } = require('../desktop/yahoo/yahoo-catalog.js');
-const { readFees, estimate, DEFAULT_FEES } = require('../desktop/yahoo/yahoo-fees.js');
+const { readFees, estimate, akShipping, DEFAULT_FEES } = require('../desktop/yahoo/yahoo-fees.js');
 const { parseSearch, parseItem, stripHtml, searchUrl } = require('../desktop/lib/yahoo-parse.js');
 const { createYahooScanner, ITEMS_KEY, STATUS_KEY } = require('../desktop/lib/yahoo-scanner.js');
 
@@ -183,35 +183,64 @@ test('assess counts high-risk notes and builds a Vietnamese heading', () => {
 
 // --- Phí ---
 
-test('readFees keeps defaults for missing or invalid values and clamps ranges', () => {
-  const fees = readFees({ rateVndPerJpy: 'abc', serviceFeeJpy: 500, paymentFeePct: 999, weightKg: { robo: 2 }, savedAt: 1 });
+test('readFees keeps defaults for missing or invalid values, clamps ranges and reads packages', () => {
+  const fees = readFees({ rateVndPerJpy: 'abc', buyeeServiceJpy: 500, paymentFeePct: 999, airService: 'express', packages: { robo: { kg: 2, l: 'x' } }, savedAt: 1 });
   assert.equal(fees.rateVndPerJpy, DEFAULT_FEES.rateVndPerJpy);
-  assert.equal(fees.serviceFeeJpy, 500);
+  assert.equal(fees.buyeeServiceJpy, 500);
   assert.equal(fees.paymentFeePct, 50);
-  assert.equal(fees.weightKg.robo, 2);
-  assert.equal(fees.weightKg.part, DEFAULT_FEES.weightKg.part);
+  assert.equal(fees.airService, 'express');
+  assert.equal(fees.packages.robo.kg, 2);
+  assert.equal(fees.packages.robo.l, DEFAULT_FEES.packages.robo.l);
   assert.equal(fees.isCustom, true);
   assert.equal(readFees(undefined).isCustom, false);
+  assert.equal(readFees({ airService: 'rocket' }).airService, 'economy');
 });
 
-test('estimate adds price, Japan shipping, service fee, international shipping and local delivery', () => {
-  const fees = readFees({ rateVndPerJpy: 170, serviceFeeJpy: 300, paymentFeePct: 0, intlPerKgVnd: 200000, minWeightKg: 0.5, importTaxPct: 0, localDeliveryVnd: 30000, weightKg: { robo: 1.5 } });
+test('akShipping reproduces AK Express quote: 1.3 kg real, 2.3 kg volume = 319.700 ₫', () => {
+  const fees = readFees({});
+  // 40 × 23 × 15 / 6000 = 2,3 kg thể tích
+  const ship = akShipping({ kg: 1.3, l: 40, w: 23, h: 15 }, fees);
+  assert.equal(ship.actualKg, 1.3);
+  assert.equal(ship.volumeKg, 2.3);
+  assert.equal(Math.round(ship.airVnd), 193700);
+  assert.equal(Math.round(ship.bulkyVnd), 75000);
+  assert.equal(ship.domesticVnd, 51000);
+  assert.equal(Math.round(ship.airVnd + ship.bulkyVnd + ship.domesticVnd), 319700);
+});
+
+test('akShipping rounds small parcels up to 1 kg, adds 10k per kg past 5 kg and uses express rates', () => {
+  const fees = readFees({});
+  const small = akShipping({ kg: 0.2, l: 10, w: 10, h: 5 }, fees);
+  assert.equal(small.actualKg, 1);
+  assert.equal(small.bulky, false);
+  assert.equal(small.airVnd, 149000);
+  assert.equal(akShipping({ kg: 7.2, l: 10, w: 10, h: 10 }, fees).domesticVnd, 51000 + 3 * 10000);
+  const express = readFees({ airService: 'express' });
+  assert.equal(akShipping({ kg: 2, l: 10, w: 10, h: 10 }, express).airRate, 170000);
+  assert.equal(akShipping({ kg: 21, l: 10, w: 10, h: 10 }, express).airRate, 165000);
+});
+
+test('estimate adds Buyee costs in yen and AK Express costs in dong', () => {
+  const fees = readFees({ rateVndPerJpy: 170, buyeeServiceJpy: 300, buyeeToAkJpy: 1000, packages: { robo: { kg: 1.3, l: 40, w: 23, h: 15 } } });
   const cost = estimate({ price: 10000, shippingJpy: 1000, kind: 'robo' }, fees);
-  // (10000 + 1000 + 300) × 170 + 1.5 × 200000 + 30000 = 1.921.000 + 300.000 + 30.000
-  assert.equal(cost.totalVnd, 2251000);
-  assert.equal(cost.jpyTotal, 11300);
-  assert.ok(cost.lines.every((line) => Number.isFinite(line.vnd)));
+  // Buyee: (10000 + 1000 + 300 + 1000) × 170 = 2.091.000; AK: 319.700
+  assert.equal(cost.jpyTotal, 12300);
+  assert.equal(cost.akVnd, 319700);
+  assert.equal(cost.totalVnd, Math.round((2091000 + 319700) / 1000) * 1000);
+  assert.ok(cost.lines.some((line) => line.label.startsWith('Phụ trội kích thước')));
 });
 
-test('estimate uses the fallback Japan shipping (marked estimated) when the seller has none, and taxes', () => {
-  const fees = readFees({ rateVndPerJpy: 100, serviceFeeJpy: 0, fallbackDomesticJpy: 1000, intlPerKgVnd: 0, importTaxPct: 10, paymentFeePct: 3, localDeliveryVnd: 0 });
+test('estimate marks guesses, applies payment fee and tax, and takes a bid and parcel override', () => {
+  const fees = readFees({ rateVndPerJpy: 100, buyeeServiceJpy: 0, buyeeToAkJpy: 0, fallbackDomesticJpy: 1000, importTaxPct: 10, paymentFeePct: 3 });
   const cost = estimate({ price: 10000, shippingJpy: null, kind: 'part' }, fees);
-  const shipping = cost.lines.find((line) => line.label.startsWith('Ship nội địa'));
-  assert.equal(shipping.jpy, 1000);
+  const shipping = cost.lines.find((line) => line.label.startsWith('Ship người bán'));
   assert.equal(shipping.estimated, true);
-  // (10000 + 1000) × 1.03 × 100 + 10% × 10000 × 100 = 1.133.000 + 100.000
-  assert.equal(cost.totalVnd, 1233000);
-  assert.equal(estimate({ price: 10000, shippingJpy: 0, kind: 'part' }, fees, 20000).price, 20000);
+  // Buyee: (10000 + 1000) × 1,03 × 100 = 1.133.000; thuế 10% × 1.000.000 = 100.000; AK kiện linh kiện 1 kg: 149.000 + 51.000
+  assert.equal(cost.totalVnd, 1133000 + 100000 + 200000);
+  assert.equal(estimate({ price: 10000, kind: 'part' }, fees, 20000).price, 20000);
+  const custom = estimate({ price: 10000, kind: 'part' }, fees, undefined, { kg: 3, l: 10, w: 10, h: 10 });
+  assert.equal(custom.ship.actualKg, 3);
+  assert.ok(custom.lines.every((line) => !line.estimated || line.group !== 'ak'));
 });
 
 // --- Đọc trang ---

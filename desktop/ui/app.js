@@ -10,8 +10,8 @@
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
   // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
-  const PERSISTED = ['page', 'view', 'group', 'sort', 'notificationsSeenAt', 'yahooSeries', 'yahooKind', 'yahooSort'];
-  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKind: 'main', yahooSort: 'end', yahooOpenId: null, yahooShowFees: false, yahooShowEnded: false };
+  const PERSISTED = ['page', 'view', 'group', 'sort', 'notificationsSeenAt', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly'];
+  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false };
 
   function loadUi() {
     try {
@@ -56,7 +56,7 @@
     if (ui.page === 'history') return 'Lịch sử giá';
     if (ui.page === 'notifications') return 'Thông báo';
     if (ui.page === 'settings') return 'Cài đặt';
-    if (ui.page === 'yahoo') return 'Yahoo Auction · Super Sentai';
+    if (ui.page === 'yahoo') return 'Yahoo Auction';
     if (ui.group) {
       const group = views.groupCounts(store.state.records, scope).find((item) => item.key === ui.group);
       return group ? group.name : ui.group;
@@ -65,19 +65,23 @@
   }
 
   function subtitleFor(items, scope) {
+    if (ui.page === 'yahoo') return root.AppYahoo ? root.AppYahoo.subtitle({ state: store.state, items, now: scope.now }) : '';
     if (ui.page === 'history') return root.AppHistory.subtitle(store.state, ui.historyQuery);
     if (ui.page === 'notifications') return root.AppNotifications.subtitle(store.state, ui.notificationsQuery);
     if (ui.page === 'settings') return '';
-    if (ui.page === 'yahoo') return root.AppYahoo.subtitle(store.state, ui, Date.now());
     const soon = items.filter((record) => ['critical', 'soon', 'grace'].includes(views.statusOf(record, scope.now).kind)).length;
     const base = `${items.length} bài`;
     return ui.view === 'running' || ui.group ? `${base}${soon ? ` · ${soon} sắp kết thúc` : ''}` : base;
   }
 
+  const isYahooPage = () => ui.page === 'yahoo' && Boolean(root.AppYahoo);
+
   function ctxFor(now) {
     const { state } = store;
     const scope = { now, settings: state.scanSettings, watch: state.watch, myBids: state.myBids, hiddenAuthors: state.hiddenAuthors };
-    const items = ui.page === 'list' ? views.selectRecords(state.records, scope, ui) : [];
+    const items = ui.page === 'list' ? views.selectRecords(state.records, scope, ui) : isYahooPage() ? root.AppYahoo.rowsFor(state, ui, now) : [];
+    // Món Yahoo đang chọn bị lọc khỏi danh sách thì bỏ chọn.
+    if (isYahooPage() && ui.yahooSelectedId && !items.some((row) => row.item.id === ui.yahooSelectedId)) ui.yahooSelectedId = null;
     // Bài đang chọn bị lọc khỏi danh sách (đổi màn hình, tìm kiếm) thì bỏ chọn.
     if (ui.selectedKey && !items.some((record) => record.key === ui.selectedKey)) ui.selectedKey = null;
     return {
@@ -86,7 +90,8 @@
       now,
       scope,
       items,
-      selected: items.find((record) => record.key === ui.selectedKey) || null,
+      selected: ui.page === 'list' ? items.find((record) => record.key === ui.selectedKey) || null : null,
+      yahooSelected: isYahooPage() ? items.find((row) => row.item.id === ui.yahooSelectedId) || null : null,
       store,
       sheets,
       go,
@@ -137,17 +142,17 @@
     const toolbar = root.AppToolbar.mount(ctx);
     const banner = h('div', { class: 'banner-slot' });
     let body;
-    if (ctx.ui.page === 'list') {
-      const listPane = h('section', { class: 'list-pane', 'aria-label': 'Danh sách' }, root.AppList.mount());
+    if (ctx.ui.page === 'list' || isYahooPage()) {
+      const listPane = h('section', { class: 'list-pane', 'aria-label': 'Danh sách' }, isYahooPage() ? root.AppYahoo.mountList() : root.AppList.mount());
       const detailPane = h('aside', { class: 'detail-pane', 'aria-label': 'Chi tiết' });
       body = h('div', { class: 'split' }, listPane, detailPane);
-      frame = { page: 'list', banner, body, listPane, detailPane };
+      frame = { page: ctx.ui.page, banner, body, listPane, detailPane };
     } else {
       body = h('div', { class: 'page-body' });
       frame = { page: ctx.ui.page, banner, body };
     }
     contentEl.replaceChildren(toolbar, banner, body);
-    toolbar.classList.toggle('page-toolbar', ctx.ui.page !== 'list');
+    toolbar.classList.toggle('page-toolbar', ctx.ui.page !== 'list' && !isYahooPage());
   }
 
   function renderBanner(container) {
@@ -190,8 +195,10 @@
       root.AppHistory.render(frame.body, ctx);
     } else if (ui.page === 'notifications') {
       root.AppNotifications.render(frame.body, ctx);
-    } else if (ui.page === 'yahoo') {
-      root.AppYahoo.render(frame.body, ctx);
+    } else if (isYahooPage()) {
+      root.AppYahoo.updateList(frame.listPane, ctx);
+      root.AppYahooDetail.renderDetail(frame.detailPane, ctx);
+      frame.body.classList.toggle('has-detail', Boolean(ctx.yahooSelected));
     } else {
       root.AppSettings.render(frame.body, ctx);
     }
@@ -212,7 +219,7 @@
   // keepFocus: sau khi vẽ lại trả con trỏ về ô tìm kiếm đang gõ.
   function patch(values, { keepFocus = false } = {}) {
     Object.assign(ui, values);
-    if (values.sort) persistUi();
+    if (PERSISTED.some((key) => key in values)) persistUi();
     render({ force: true });
     if (keepFocus) {
       const input = contentEl.querySelector('.page-search input');
@@ -244,7 +251,18 @@
     persistUi();
   }
 
+  function moveYahooSelection(step) {
+    if (lastItems.length === 0) return;
+    const ids = lastItems.map((row) => row.item.id);
+    const index = ids.indexOf(ui.yahooSelectedId);
+    const next = ids[Math.min(ids.length - 1, Math.max(0, index + step))];
+    patch({ yahooSelectedId: next });
+    const row = document.getElementById(`yrow-${next}`);
+    if (row) row.scrollIntoView({ block: 'nearest' });
+  }
+
   function moveSelection(step) {
+    if (isYahooPage()) return moveYahooSelection(step);
     if (ui.page !== 'list' || lastItems.length === 0) return;
     const index = lastItems.findIndex((record) => record.key === ui.selectedKey);
     const next = lastItems[Math.min(lastItems.length - 1, Math.max(0, index + step))];
@@ -262,17 +280,24 @@
     const meta = event.metaKey || event.ctrlKey;
     if (meta && event.key === 'f') {
       event.preventDefault();
-      if (ui.page !== 'list') go({ page: 'list' });
+      if (ui.page !== 'list' && !isYahooPage()) go({ page: 'list' });
       root.AppToolbar.focusSearch();
     } else if (meta && event.key === 'r') {
       event.preventDefault();
-      toggleScan();
+      if (isYahooPage()) root.AppYahoo.toggleScan(ctxFor(Date.now()));
+      else toggleScan();
     } else if (meta && event.key === ',') {
       event.preventDefault();
       go({ page: 'settings' });
     } else if (meta && /^[1-8]$/.test(event.key)) {
       event.preventDefault();
       go({ page: 'list', view: views.VIEWS[Number(event.key) - 1].id, group: '' });
+    } else if (event.key === 'Escape' && isYahooPage()) {
+      if (ui.yahooQuery && document.activeElement === document.querySelector('.search-input')) patch({ yahooQuery: '' });
+      else if (ui.yahooSelectedId) patch({ yahooSelectedId: null });
+    } else if (!isEditable(event.target) && isYahooPage() && event.key === 'Enter' && ui.yahooSelectedId) {
+      const row = lastItems.find((item) => item.item.id === ui.yahooSelectedId);
+      if (row) root.desktopApp.openExternal(row.item.url);
     } else if (event.key === 'Escape') {
       if (ui.query && document.activeElement === document.querySelector('.search-input')) patch({ query: '' });
       else if (ui.selectedKey) select(null);

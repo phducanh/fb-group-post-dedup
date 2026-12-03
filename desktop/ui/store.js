@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643'];
   const NOTIFY_DELAY_MS = 40;
@@ -74,6 +74,7 @@
     state.yahoo = {
       items: Object.values(raw.local.yahooAuctions || {}),
       status: raw.local.yahooScanStatus || {},
+      market: raw.local.yahooMarket || {},
       fees: root.YahooFees ? root.YahooFees.readFees(raw.sync.yahooFees) : null,
     };
   }

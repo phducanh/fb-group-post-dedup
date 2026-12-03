@@ -143,10 +143,21 @@ npm run package        # tạo out/BidWatch-darwin-arm64/BidWatch.app (ký ad-ho
 
 Mục **Yahoo Auction** ở thanh bên săn kèo robo trên Yahoo Auction của Gaoranger, Hurricaneger, Abaranger, Dekaranger, Boukenger: robo hợp thể đầy đủ, hợp thể phụ (Gao Hunter, Gouraijin, Killernoh…), từng mảnh (thú máy / xe) và linh kiện tách lẻ (分売, パーツ). Bản mini / lắp ráp (Minipla, SMP, HG…) xem riêng ở bộ lọc loại; sách, thẻ, móc khoá bị bỏ. Danh mục tên robo ở `desktop/yahoo/yahoo-catalog.js`.
 
-- **Chỉ quét khi bấm nút "Quét Yahoo"** — không có quét nền hay hẹn giờ. Một lượt tìm khoảng 40 từ khoá rồi đọc tối đa 60 trang món còn hạn (nghỉ 1–2 giây giữa các trang), mất khoảng 4 phút. Chỉ đọc trang công khai, không đăng nhập Yahoo, không đặt bid.
-- Mỗi món có giải thích tiếng Việt: tình trạng (mã tình trạng Yahoo + từ khoá rủi ro trong tiêu đề/mô tả như ジャンク, 欠品, 動作未確認…), người bán (cửa hàng/cá nhân, % đánh giá tốt, số đánh giá, tỉnh gửi, hạn chế người đấu), cách gửi hàng.
-- **Phí về VN** (nút trên trang): ước tính tổng tiền về tới địa chỉ theo công thức của bidbot — giá + ship nội địa Nhật + phí mua hộ (+ phí thanh toán %) quy ra ₫, cộng ship quốc tế theo cân ước tính từng loại món, thuế nhập khẩu và phí giao tới địa chỉ. Mức phí mặc định chỉ là ước lượng; nhập theo bảng phí dịch vụ bạn dùng (lưu ở khoá `yahooFees`, không vào file sao lưu).
-- Dữ liệu ở khoá `yahooAuctions` / `yahooScanStatus`; món đã kết thúc quá 1 ngày tự bỏ.
+- **Chỉ quét khi bấm nút "Quét Yahoo"** (hoặc ⌘R trên trang): không có quét nền hay hẹn giờ. Một lượt gồm ba bước: tìm khoảng 40 từ khoá; lấy giá các món đã bán (trang closedsearch, mỗi từ khoá lấy lại tối đa một lần/ngày); đọc tối đa 60 trang món còn hạn. Giữa các trang nghỉ 1–2 giây. Lần đầu mất khoảng 6 phút, các lần sau nhanh hơn. Chỉ đọc trang công khai, không đăng nhập Yahoo, không đặt bid.
+- **Bố cục:** danh sách bên trái, chi tiết bên phải. Chip lọc theo series, loại món (robo / mảnh lẻ / linh kiện / mini), "Kèo ngon", "Đã kết thúc". Sắp xếp: hết hạn, kèo ngon, rẻ nhất, mới. Phím ↑/↓ chọn món, Enter mở trên Yahoo, Esc đóng, ⌘F tìm.
+- Mỗi món có giải thích tiếng Việt về tình trạng (mã tình trạng Yahoo + từ khoá rủi ro như ジャンク, 欠品, 動作未確認…), người bán (cửa hàng/cá nhân, % đánh giá tốt, số đánh giá, tỉnh gửi, hạn chế người đấu) và cách gửi.
+- **Kèo ngon theo giá thị trường:** so món đang rao với các món giống nó đã bán trên Yahoo. Món giống là cùng series, cùng loại, cùng bộ tên robo; nếu thiếu mẫu thì nới sang các món cùng robo chính. App ưu tiên mẫu cùng tình trạng (mới / đã dùng / junk) và bỏ bản ブラック, 限定, まとめ売り cùng giá lệch quá 4 lần. Cần ít nhất 3 mẫu.
+  - Giá chốt thường là trung vị, kèm khoảng 25–75%.
+  - Chấm theo tỉ lệ giá ÷ giá chốt thường: ≤ 0,7 là **Kèo ngon**, ≤ 0,9 là **Giá tốt**, ≤ 1,15 là ngang thị trường, cao hơn là **Đắt**.
+  - Món giá cố định, hoặc đấu giá còn ≤ 24 giờ, chấm theo giá hiện tại; đấu giá còn lâu mà có "mua ngay" thì chấm theo giá mua ngay. Đấu giá còn lâu khác hiện "Còn sớm", vì giá còn lên.
+  - Ngăn chi tiết có **bid tối đa nên trả** (90% giá chốt thường) kèm tổng tiền về nhà, nút "Thử giá này" và 5 món đã bán gần nhất (bấm để mở). Code ở `desktop/yahoo/yahoo-market.js`.
+- **Phí về VN** (nút trên trang) theo đường mua thật: **Buyee → kho AK Express ở Nhật → AK Express bay về VN → giao tận nhà**.
+  - Phần Buyee tính bằng ¥ rồi quy ra ₫: giá + ship người bán → kho Buyee (người bán chưa ghi thì ước tính) + phí dịch vụ Buyee + phí thanh toán % + ship kho Buyee → kho AK.
+  - Cước AK Express theo bảng giá AK từ 22/08/2026. Bay tiết kiệm 149k/kg, bay nhanh 170k/kg (trên 20 kg: 165k/kg), tính theo cân thực, dưới 1 kg làm tròn 1 kg.
+  - Hàng cồng kềnh (Dài×Rộng×Cao/6000 > cân thực) cộng (cân thể tích − cân thực) × 75k. Nội địa VN: 51k cho 1–5 kg, từ kg thứ 6 thêm 10k/kg. Phụ phí hàng hoá, gia cố chống sốc và phí gom hàng nhập tay.
+  - Kiện hàng ước theo loại món; trong ngăn chi tiết nhập được cân và kích thước thật của từng món, cùng giá bid định trả. Tỷ giá và phí Buyee mặc định chỉ là ước lượng, cần kiểm tra lại.
+  - Popup cài đặt xem trước tổng tiền ngay khi gõ. Lưu ở khoá `yahooFees`, không vào file sao lưu.
+- Dữ liệu ở khoá `yahooAuctions`, `yahooScanStatus`, `yahooMarket` (giá đã bán, giữ 180 ngày). Món đã kết thúc quá 1 ngày tự bỏ.
 
 Chép file `.app` vào `/Applications` để dùng. App chưa ký bằng Apple Developer ID nên chỉ chạy trên máy tự đóng gói; chuyển sang máy khác qua mạng sẽ bị Gatekeeper chặn. `npm run smoke` và `tests/desktop-lib.test.js` (lưu trữ, alarm, lớp tương thích, chạy `background.js` thật) là lưới an toàn khi sửa.
 

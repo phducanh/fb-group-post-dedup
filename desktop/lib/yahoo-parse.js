@@ -6,6 +6,7 @@
 const NEXT_DATA = /<script id="__NEXT_DATA__" type="application\/json"[^>]*>([\s\S]*?)<\/script>/;
 const AUCTION_ID = /^[a-z]?\d{6,12}$/;
 const MAX_DESCRIPTION = 3000;
+const MAX_IMAGES = 6;
 
 function nextData(html) {
   const match = NEXT_DATA.exec(String(html || ''));
@@ -112,6 +113,10 @@ function parseItem(html) {
     returnable: detail.itemReturnable ? detail.itemReturnable.allowed === true : null,
     bidderRestricted: detail.isBidderRestrictions === true || detail.isBidderRatioRestrictions === true,
     description: stripHtml(detail.descriptionHtml),
+    images: (Array.isArray(detail.img) ? detail.img : [])
+      .map((image) => image && image.image)
+      .filter((url) => typeof url === 'string' && url.startsWith('https://'))
+      .slice(0, MAX_IMAGES),
     seller: {
       name: String(seller.displayName || ''),
       isStore: seller.isStore === true,
@@ -129,9 +134,15 @@ function parseItem(html) {
   };
 }
 
+/** Trang các món đã kết thúc (giá chốt), mới kết thúc trước. */
+function closedSearchUrl(query) {
+  const params = new URLSearchParams({ p: query, n: '100' });
+  return `https://auctions.yahoo.co.jp/closedsearch/closedsearch?${params}`;
+}
+
 function searchUrl(query) {
   const params = new URLSearchParams({ p: query, s1: 'end', o1: 'a', n: '100' });
   return `https://auctions.yahoo.co.jp/search/search?${params}`;
 }
 
-module.exports = { nextData, parseSearch, parseItem, stripHtml, searchUrl, itemUrl, AUCTION_ID };
+module.exports = { nextData, parseSearch, parseItem, stripHtml, searchUrl, closedSearchUrl, itemUrl, AUCTION_ID };

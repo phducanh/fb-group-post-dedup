@@ -81,12 +81,14 @@
     傷や汚れあり: 'USED60',
     全体的に状態が悪い: 'USED80',
   };
+  // Nhãn ngắn cho dòng danh sách.
+  const CONDITION_SHORT = { NEW: 'Mới', USED10: 'Như mới', USED20: 'Đẹp', USED40: 'Hơi trầy', USED60: 'Trầy, bẩn', USED80: 'Kém' };
   const CONDITION_LEVEL = { NEW: 'good', USED10: 'good', USED20: 'good', USED40: 'info', USED60: 'warn', USED80: 'bad' };
 
   function conditionOf(code, name) {
     const key = CONDITIONS[code] ? code : CONDITION_NAMES[String(name || '').trim()];
-    if (!key) return { code: null, label: name ? `Không rõ (${name})` : 'Người bán không ghi tình trạng', level: 'warn' };
-    return { code: key, label: CONDITIONS[key], level: CONDITION_LEVEL[key] };
+    if (!key) return { code: null, label: name ? `Không rõ (${name})` : 'Người bán không ghi tình trạng', short: 'Chưa rõ', level: 'warn' };
+    return { code: key, label: CONDITIONS[key], short: CONDITION_SHORT[key], level: CONDITION_LEVEL[key] };
   }
 
   // Từ khoá trong tiêu đề / mô tả → giải thích tiếng Việt. level: bad (rủi ro cao), warn, info, good.

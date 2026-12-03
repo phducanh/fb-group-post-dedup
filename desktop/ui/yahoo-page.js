@@ -1,306 +1,345 @@
 'use strict';
 
-// Trang "Yahoo Auction": các kèo robo hợp thể / mảnh lẻ / linh kiện của Gaoranger, Hurricaneger,
-// Abaranger, Dekaranger, Boukenger trên Yahoo Auction, giải thích bằng tiếng Việt (tình trạng, rủi ro,
-// người bán) và ước tính tổng chi phí về tới địa chỉ người dùng theo bảng phí chỉnh được (yahooFees).
+// Trang "Yahoo Auction": kèo robo hợp thể / mảnh lẻ / linh kiện của Gaoranger, Hurricaneger, Abaranger,
+// Dekaranger, Boukenger. Bố cục giống màn hình chính: thanh công cụ (tìm, sắp xếp, phí, quét), hàng chip
+// lọc series / loại, danh sách bên trái và ngăn chi tiết bên phải (yahoo-detail.js). Các dòng được cập nhật
+// theo khoá (reconcile) nên quét ghi dữ liệu liên tục cũng không làm danh sách nháy hay mất ảnh.
 (function (root) {
   // App Android dùng chung desktop/ui nhưng không có chế độ Yahoo (không chép desktop/yahoo).
-  if (!root.YahooCatalog || !root.YahooAssess || !root.YahooFees) return;
-  const { h, icon, swapIfChanged } = root.AppDom;
+  if (!root.YahooCatalog || !root.YahooAssess || !root.YahooFees || !root.YahooMarket) return;
+  const { h, icon, swapIfChanged, reconcile, enter, activate } = root.AppDom;
   const { formatMoney, formatRemaining, formatAgo } = root.AppFormat;
   const { SERIES } = root.YahooCatalog;
-  const { assess, KINDS } = root.YahooAssess;
-  const { estimate, DEFAULT_FEES } = root.YahooFees;
+  const { assess } = root.YahooAssess;
+  const { estimate } = root.YahooFees;
+  const { buildIndex, marketFor, dealOf, dealTag, isDeal } = root.YahooMarket;
 
   const MINUTE_MS = 60 * 1000;
   const CRITICAL_MS = 15 * MINUTE_MS;
   const SOON_MS = 2 * 60 * MINUTE_MS;
+  const STAGGER_ROWS = 14;
+  const STAGGER_MS = 16;
   const yen = new Intl.NumberFormat('ja-JP');
   const formatYen = (value) => `¥${yen.format(Math.round(value))}`;
 
-  const KIND_FILTERS = [
-    ['main', 'Robo, mảnh lẻ, linh kiện'],
-    ['robo', KINDS.robo],
-    ['mecha', KINDS.mecha],
-    ['part', KINDS.part],
-    ['mini', KINDS.mini],
-    ['all', 'Tất cả loại'],
+  const KIND_CHIPS = [
+    ['robo', 'Robo hợp thể'],
+    ['mecha', 'Mảnh lẻ'],
+    ['part', 'Linh kiện'],
+    ['mini', 'Mini / lắp ráp'],
   ];
-  const MAIN_KINDS = ['robo', 'mecha', 'part'];
+  const DEFAULT_KINDS = ['robo', 'mecha', 'part'];
   const SORTS = [
-    ['end', 'Sắp kết thúc trước'],
-    ['total', 'Tổng chi phí thấp trước'],
-    ['new', 'Mới thấy trước'],
+    ['end', 'Hết hạn'],
+    ['deal', 'Kèo ngon'],
+    ['total', 'Rẻ nhất'],
+    ['new', 'Mới'],
   ];
-  const LEVEL_CLASS = { bad: 'critical', warn: 'soon', info: '', good: 'live' };
-  const VERDICT_CLASS = { good: 'live', ok: '', warn: 'soon' };
-  const OUTCOMES = { stopped: 'Đã dừng quét', error: 'Quét lỗi' };
+  const SERIES_SHORT = { gaoranger: 'Gaoranger', hurricaneger: 'Hurricaneger', abaranger: 'Abaranger', dekaranger: 'Dekaranger', boukenger: 'Boukenger' };
 
-  // Ô nhập phí: [khoá, nhãn, đơn vị, gợi ý]. Cân nặng theo loại món nằm riêng (weightKg).
-  const FEE_FIELDS = [
-    ['rateVndPerJpy', 'Tỷ giá', '₫ / ¥1', 'Theo tỷ giá dịch vụ mua hộ tính cho bạn'],
-    ['serviceFeeJpy', 'Phí dịch vụ mua hộ / đấu giá hộ', '¥ mỗi món', ''],
-    ['paymentFeePct', 'Phí thanh toán / chuyển đổi ngoại tệ', '%', ''],
-    ['fallbackDomesticJpy', 'Ship nội địa Nhật khi người bán chưa ghi', '¥', ''],
-    ['intlPerKgVnd', 'Cước ship quốc tế Nhật → VN', '₫ / kg', ''],
-    ['minWeightKg', 'Cân tối thiểu mỗi kiện', 'kg', ''],
-    ['importTaxPct', 'Thuế / phí nhập khẩu', '% giá món', ''],
-    ['localDeliveryVnd', 'Giao từ kho VN tới địa chỉ của bạn', '₫', ''],
-  ];
-  const WEIGHT_FIELDS = ['robo', 'mecha', 'part', 'mini'];
+  const isEnded = (item, now) => Boolean(item.ended || (item.endTime && item.endTime <= now));
 
-  function filterItems(items, ui, now) {
-    const query = String(ui.yahooQuery || '').trim().toLowerCase();
-    const kind = ui.yahooKind || 'main';
-    return items.filter((item) => {
-      if (ui.yahooSeries && item.series !== ui.yahooSeries) return false;
-      if (kind === 'main' ? !MAIN_KINDS.includes(item.kind) : kind !== 'all' && item.kind !== kind) return false;
-      if (!ui.yahooShowEnded && isEnded(item, now)) return false;
-      if (!query) return true;
-      const names = (item.names || []).map((name) => `${name.vi} ${name.jp}`).join(' ');
-      return `${item.title} ${names}`.toLowerCase().includes(query);
-    });
+  function timeStatus(item, now) {
+    if (isEnded(item, now)) return { kind: 'ended', text: 'Đã kết thúc' };
+    if (!item.endTime) return { kind: 'unknown', text: 'Chưa rõ hạn' };
+    const left = item.endTime - now;
+    const kind = left < CRITICAL_MS ? 'critical' : left < SOON_MS ? 'soon' : 'live';
+    return { kind, text: formatRemaining(left), left };
   }
 
-  const isEnded = (item, now) => item.ended || (item.endTime && item.endTime <= now);
+  function kindsOf(ui) {
+    return Array.isArray(ui.yahooKinds) && ui.yahooKinds.length > 0 ? ui.yahooKinds : DEFAULT_KINDS;
+  }
 
-  function sortItems(rows, sort, now) {
+  function matchesQuery(item, query) {
+    if (!query) return true;
+    const names = (item.names || []).map((name) => `${name.vi} ${name.jp}`).join(' ');
+    return `${item.title} ${names}`.toLowerCase().includes(query);
+  }
+
+  // Chỉ mục giá đã bán: dựng lại chỉ khi dữ liệu thị trường đổi (sau lượt quét).
+  let indexCache = { market: null, index: null };
+  function marketIndex(market) {
+    if (indexCache.market !== market) indexCache = { market, index: buildIndex(market) };
+    return indexCache.index;
+  }
+
+  // Kèo của từng món: tính lại khi món, dữ liệu thị trường hoặc phút hiện tại đổi.
+  const dealCache = new Map();
+  function dealFor(item, index, now) {
+    const minute = Math.floor(now / MINUTE_MS);
+    const cached = dealCache.get(item.id);
+    if (cached && cached.item === item && cached.index === index && cached.minute === minute) return cached.value;
+    const market = marketFor(item, index);
+    const value = { market, deal: dealOf(item, market, now) };
+    dealCache.set(item.id, { item, index, minute, value });
+    return value;
+  }
+
+  /** Lọc theo mọi điều kiện trừ `skip` (để đếm số món của từng chip). */
+  function passes(item, ui, now, skip = '', index = null) {
+    const query = String(ui.yahooQuery || '').trim().toLowerCase();
+    if (skip !== 'deal' && ui.yahooDealsOnly && index && !isDeal(dealFor(item, index, now).deal)) return false;
+    if (skip !== 'series' && ui.yahooSeries && item.series !== ui.yahooSeries) return false;
+    if (skip !== 'kind' && !kindsOf(ui).includes(item.kind)) return false;
+    if (!ui.yahooShowEnded && isEnded(item, now)) return false;
+    return matchesQuery(item, query);
+  }
+
+  function sortRows(rows, sort, now) {
     const endKey = (row) => (isEnded(row.item, now) ? Infinity : row.item.endTime || Infinity);
+    const byEnd = (a, b) => endKey(a) - endKey(b);
     const compare = {
-      end: (a, b) => endKey(a) - endKey(b),
-      total: (a, b) => a.cost.totalVnd - b.cost.totalVnd,
-      new: (a, b) => (b.item.firstSeenAt || 0) - (a.item.firstSeenAt || 0),
-    }[sort] || ((a, b) => endKey(a) - endKey(b));
+      end: byEnd,
+      total: (a, b) => a.cost.totalVnd - b.cost.totalVnd || byEnd(a, b),
+      deal: (a, b) => a.deal.rank - b.deal.rank || (a.deal.ratio || Infinity) - (b.deal.ratio || Infinity) || byEnd(a, b),
+      new: (a, b) => (b.item.firstSeenAt || 0) - (a.item.firstSeenAt || 0) || byEnd(a, b),
+    }[sort] || byEnd;
     return [...rows].sort(compare);
   }
 
-  function timeClass(item, now) {
-    const left = (item.endTime || 0) - now;
-    if (isEnded(item, now)) return '';
-    if (left < CRITICAL_MS) return 'critical';
-    return left < SOON_MS ? 'soon' : '';
+  /** Các dòng đang hiện (đã lọc, đánh giá, tính phí, sắp xếp). */
+  function rowsFor(state, ui, now) {
+    const { yahoo } = state;
+    const index = marketIndex(yahoo.market);
+    const rows = yahoo.items
+      .filter((item) => passes(item, ui, now, '', index))
+      .map((item) => ({ item, info: assess(item), cost: estimate(item, yahoo.fees), ...dealFor(item, index, now) }));
+    return sortRows(rows, ui.yahooSort, now);
   }
 
-  function tag(text, level) {
-    return h('span', { class: `yh-tag ${LEVEL_CLASS[level] || level || ''}`, text });
+  // --- Thanh công cụ (dựng một lần, cập nhật tại chỗ để ô tìm kiếm giữ con trỏ) ---
+
+  function toggleScan(ctx) {
+    const { store, sheets } = ctx;
+    if (store.state.yahoo.status.running) return store.yahooStop();
+    return store.yahooScan().then((reply) => {
+      if (!reply || !reply.ok) sheets.toast(reply && reply.reason === 'busy' ? 'Đang quét Yahoo rồi' : 'Bản này chưa hỗ trợ quét Yahoo');
+    });
   }
 
-  function rowHeader({ item, info, cost }, ctx) {
-    const ended = isEnded(item, ctx.now);
-    const bids = item.isFixedPrice ? 'giá cố định' : `${item.bids} bid`;
-    const risky = info.risky > 0 ? tag(`${info.risky} rủi ro`, 'bad') : null;
+  function mountToolbar(ctx) {
+    const { patch } = ctx;
+    const search = h('input', { type: 'search', class: 'search-input', placeholder: 'Tìm robo: Gao King, ガオキング…', 'aria-label': 'Tìm món Yahoo', autocomplete: 'off' });
+    search.value = ctx.ui.yahooQuery || '';
+    search.addEventListener('input', () => patch({ yahooQuery: search.value, yahooSelectedId: null }));
+    const clear = h('button', { type: 'button', class: 'search-clear', 'aria-label': 'Xoá tìm kiếm', hidden: true, ...activate(() => { patch({ yahooQuery: '' }); search.focus(); }) }, icon('close', 11));
+    const segments = SORTS.map(([id, label]) => h('button', { type: 'button', class: 'segment', dataset: { sort: id }, onClick: () => patch({ yahooSort: id }) }, label));
+    const feeButton = h('button', { type: 'button', class: 'btn', title: 'Mức phí về VN (tỷ giá, phí mua hộ, ship)', onClick: () => root.AppYahooDetail.openFeeSheet(ctx) }, icon('sliders', 14), 'Phí về VN');
+    const scanButton = h('button', { type: 'button', class: 'btn primary scan', onClick: () => toggleScan(ctx) });
+    const title = h('h1', { class: 'title' });
+    const subtitle = h('p', { class: 'subtitle' });
+    const bar = h(
+      'header',
+      { class: 'toolbar' },
+      h('div', { class: 'toolbar-title' }, title, subtitle),
+      h(
+        'div',
+        { class: 'toolbar-controls' },
+        h('div', { class: 'search' }, icon('search', 14), search, clear),
+        h('div', { class: 'segmented', role: 'group', 'aria-label': 'Sắp xếp' }, segments),
+        feeButton,
+        scanButton
+      ),
+      h('div', { class: 'toolbar-progress', 'aria-hidden': 'true' })
+    );
+    const nodes = { bar, title, subtitle };
+    nodes.update = (next) => {
+      const { ui, state } = next;
+      clear.hidden = !ui.yahooQuery;
+      if (document.activeElement !== search && search.value !== (ui.yahooQuery || '')) search.value = ui.yahooQuery || '';
+      segments.forEach((segment) => segment.setAttribute('aria-pressed', String(segment.dataset.sort === (ui.yahooSort || 'end'))));
+      const running = Boolean(state.yahoo.status.running);
+      bar.classList.toggle('busy', running);
+      feeButton.classList.toggle('needs-setup', !state.yahoo.fees.isCustom);
+      if (scanButton.dataset.running !== String(running)) {
+        scanButton.dataset.running = String(running);
+        scanButton.classList.toggle('primary', !running);
+        scanButton.replaceChildren(icon(running ? 'stop' : 'refresh', 14), running ? 'Dừng' : 'Quét Yahoo');
+        scanButton.title = running ? 'Dừng quét' : 'Quét Yahoo Auction ngay (⌘R)';
+      }
+    };
+    nodes.focusSearch = () => search.focus();
+    return nodes;
+  }
+
+  function subtitle(ctx) {
+    const { status, items } = ctx.state.yahoo;
+    if (status.running) return status.phase || 'Đang quét Yahoo…';
+    const shown = `${ctx.items.length} món`;
+    if (!status.finishedAt) return items.length > 0 ? shown : 'Chưa quét lần nào';
+    const when = formatAgo(ctx.now - status.finishedAt);
+    if (status.outcome === 'error') return `${shown} · lần quét ${when} bị lỗi: ${status.error || ''}`;
+    const failed = status.failed ? ` · ${status.failed} trang lỗi` : '';
+    return `${shown} · ${status.outcome === 'stopped' ? 'dừng quét' : 'quét'} ${when}${failed}`;
+  }
+
+  // --- Chip lọc ---
+
+  function chip({ label, count, pressed, onClick, title }) {
+    return h(
+      'button',
+      { type: 'button', class: 'filter-chip', 'aria-pressed': String(pressed), title, onClick },
+      label,
+      count === undefined ? null : h('span', { class: 'filter-count', text: String(count) })
+    );
+  }
+
+  function filterBar(ctx) {
+    const { ui, state, now, patch } = ctx;
+    const items = state.yahoo.items;
+    const index = marketIndex(state.yahoo.market);
+    const bySeries = (id) => items.filter((item) => (!id || item.series === id) && passes(item, ui, now, 'series', index)).length;
+    const byKind = (kind) => items.filter((item) => item.kind === kind && passes(item, ui, now, 'kind', index)).length;
+    const deals = index.size > 0 ? items.filter((item) => isDeal(dealFor(item, index, now).deal) && passes(item, ui, now, 'deal', index)).length : 0;
+    const kinds = kindsOf(ui);
+    const toggleKind = (kind) => {
+      const next = kinds.includes(kind) ? kinds.filter((value) => value !== kind) : [...kinds, kind];
+      patch({ yahooKinds: next.length > 0 ? next : [kind], yahooSelectedId: null });
+    };
+    const ended = items.filter((item) => isEnded(item, now)).length;
     return h(
       'div',
-      { class: 'yh-head' },
-      h('span', { class: 'row-thumb' }, icon('tray', 18), item.image ? h('img', { src: item.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null),
+      { class: 'yh-filters', role: 'toolbar', 'aria-label': 'Lọc' },
+      index.size > 0
+        ? chip({ label: 'Kèo ngon', count: deals, pressed: Boolean(ui.yahooDealsOnly), onClick: () => patch({ yahooDealsOnly: !ui.yahooDealsOnly, yahooSelectedId: null }), title: 'Chỉ hiện món rẻ hơn giá chốt thường trên Yahoo' })
+        : null,
+      index.size > 0 ? h('span', { class: 'chip-divider', 'aria-hidden': 'true' }) : null,
+      h(
+        'div',
+        { class: 'chip-group', role: 'group', 'aria-label': 'Series' },
+        chip({ label: 'Tất cả', count: bySeries(''), pressed: !ui.yahooSeries, onClick: () => patch({ yahooSeries: '', yahooSelectedId: null }) }),
+        SERIES.map((series) => chip({ label: SERIES_SHORT[series.id], count: bySeries(series.id), pressed: ui.yahooSeries === series.id, onClick: () => patch({ yahooSeries: ui.yahooSeries === series.id ? '' : series.id, yahooSelectedId: null }) }))
+      ),
+      h('span', { class: 'chip-divider', 'aria-hidden': 'true' }),
+      h(
+        'div',
+        { class: 'chip-group', role: 'group', 'aria-label': 'Loại món' },
+        KIND_CHIPS.map(([kind, label]) => chip({ label, count: byKind(kind), pressed: kinds.includes(kind), onClick: () => toggleKind(kind), title: 'Bấm để bật/tắt loại này' }))
+      ),
+      ended > 0 ? h('span', { class: 'chip-divider', 'aria-hidden': 'true' }) : null,
+      ended > 0 ? chip({ label: 'Đã kết thúc', count: ended, pressed: Boolean(ui.yahooShowEnded), onClick: () => patch({ yahooShowEnded: !ui.yahooShowEnded, yahooSelectedId: null }) }) : null
+    );
+  }
+
+  // --- Danh sách ---
+
+  function thumb(item, status) {
+    return h(
+      'span',
+      { class: 'row-thumb', 'aria-hidden': 'true' },
+      icon('tray', 20),
+      item.image ? h('img', { src: item.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (event) => event.target.remove() }) : null,
+      h('span', { class: `row-dot ${status.kind}` })
+    );
+  }
+
+  async function openContextMenu(item, ctx) {
+    const id = await root.desktopApp.showContextMenu([
+      { id: 'open', label: 'Mở trên Yahoo' },
+      { id: 'copy', label: 'Sao chép link' },
+      { id: 'seller', label: 'Các món khác của người bán', enabled: Boolean(item.seller && item.seller.listUrl) },
+    ]);
+    if (id === 'open') root.desktopApp.openExternal(item.url);
+    if (id === 'seller') root.desktopApp.openExternal(item.seller.listUrl);
+    if (id === 'copy') {
+      await navigator.clipboard.writeText(item.url);
+      ctx.sheets.toast('Đã sao chép link');
+    }
+  }
+
+  function dealBadge(deal, market) {
+    const tag = dealTag(deal);
+    if (!tag) return null;
+    const title = `Giá chốt thường ${formatYen(market.median)} (${market.count} món đã bán)`;
+    return h('span', { class: `tag deal ${tag.level}`, text: tag.text, title });
+  }
+
+  function renderRow({ item, info, cost, deal, market }, ctx) {
+    const status = timeStatus(item, ctx.now);
+    const selected = ctx.ui.yahooSelectedId === item.id;
+    const select = () => ctx.patch({ yahooSelectedId: item.id });
+    const sub = [info.heading.kind, info.condition.short, `Người bán ${info.seller.label.toLowerCase()}`].join(' · ');
+    return h(
+      'li',
+      {
+        id: `yrow-${item.id}`,
+        class: `row has-thumb${status.kind === 'ended' ? ' is-ended' : ''}`,
+        role: 'option',
+        'aria-selected': String(selected),
+        dataset: { key: item.id },
+        onContextmenu: (event) => {
+          event.preventDefault();
+          select();
+          openContextMenu(item, ctx);
+        },
+        ...activate(select),
+      },
+      thumb(item, status),
       h(
         'div',
         { class: 'row-main' },
-        h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: info.heading.name }), h('span', { class: 'tag', text: info.heading.series })),
-        h('div', { class: 'row-sub', title: item.title, text: item.title }),
-        h('div', { class: 'yh-tags' }, tag(info.heading.kind, 'info'), tag(info.condition.label, info.condition.level), tag(`Người bán: ${info.seller.label}`, VERDICT_CLASS[info.seller.verdict]), risky)
+        h(
+          'div',
+          { class: 'row-title' },
+          h('span', { class: 'row-name', text: info.heading.name }),
+          dealBadge(deal, market),
+          h('span', { class: 'tag subtle', text: SERIES_SHORT[item.series] || '' }),
+          info.risky > 0 ? h('span', { class: 'tag bad', text: info.risky > 1 ? `${info.risky} rủi ro` : 'Rủi ro', title: info.notes.filter((note) => note.level === 'bad').map((note) => note.label).join('\n') }) : null
+        ),
+        h('div', { class: 'row-sub', text: sub })
       ),
       h(
         'div',
         { class: 'row-side' },
-        h('div', { class: 'row-price', title: 'Tổng ước tính về tới địa chỉ của bạn', text: `≈ ${formatMoney(cost.totalVnd)}` }),
-        h('div', { class: 'row-time', text: `${formatYen(item.price)} · ${bids}` }),
-        h('div', { class: `row-time ${timeClass(item, ctx.now)}`, text: ended ? 'Đã kết thúc' : `Còn ${formatRemaining(item.endTime - ctx.now)}` })
+        h('div', { class: 'row-price', title: `Giá hiện tại ${formatYen(item.price)} — tổng ước tính về tới nhà`, text: `≈ ${formatMoney(cost.totalVnd)}` }),
+        h('div', { class: `row-time ${status.kind}`, text: `${formatYen(item.price)} · ${status.text}` })
       )
     );
   }
 
-  function noteList(title, notes, emptyText) {
-    return h(
-      'section',
-      { class: 'yh-block' },
-      h('h3', { text: title }),
-      notes.length === 0 ? h('p', { class: 'secondary small', text: emptyText }) : h('ul', { class: 'yh-notes' }, notes.map((note) => h('li', { class: LEVEL_CLASS[note.level] || '' }, h('span', { class: 'yh-bullet', 'aria-hidden': 'true' }), note.label)))
-    );
-  }
-
-  function costBlock(cost) {
-    return h(
-      'section',
-      { class: 'yh-block wide' },
-      h('h3', { text: 'Chi phí về tới địa chỉ của bạn (ước tính)' }),
-      h(
-        'table',
-        { class: 'yh-cost' },
-        h(
-          'tbody',
-          null,
-          cost.lines.map((line) =>
-            h('tr', { class: line.estimated ? 'estimated' : '' }, h('td', { text: line.label }), h('td', { text: line.jpy === undefined ? '' : formatYen(line.jpy) }), h('td', { text: formatMoney(Math.round(line.vnd)) }))
-          ),
-          h('tr', { class: 'total' }, h('td', { text: 'Tổng (làm tròn nghìn)' }), h('td', { text: formatYen(cost.jpyTotal) }), h('td', { text: formatMoney(cost.totalVnd) }))
-        )
-      ),
-      h('p', { class: 'hint', text: 'Tính theo giá hiện tại; giá chốt thường cao hơn. Dòng in nghiêng là ước đoán — chỉnh mức phí ở nút "Phí về VN".' })
-    );
-  }
-
-  function rowDetail({ item, info, cost }) {
-    const sellerNotes = info.seller.lines.map((label) => ({ label, level: 'info' }));
-    const detailMissing = item.detailAt ? null : h('p', { class: 'hint', text: 'Chưa đọc trang chi tiết của món này (số đánh giá người bán, mô tả, ship). Quét lại để cập nhật.' });
-    const open = (url) => root.desktopApp.openExternal(url);
-    return h(
-      'div',
-      { class: 'yh-detail' },
-      detailMissing,
-      h(
+  function emptyState(ctx) {
+    const { state } = ctx;
+    if (state.yahoo.items.length === 0) {
+      const running = state.yahoo.status.running;
+      return h(
         'div',
-        { class: 'yh-grid' },
-        noteList('Tình trạng sản phẩm', [{ label: info.condition.label, level: info.condition.level }, ...info.notes], ''),
-        noteList(`Người bán — ${info.seller.label}`, sellerNotes, ''),
-        noteList('Cách bán & gửi hàng', info.listing, 'Không có lưu ý.'),
-        costBlock(cost)
-      ),
-      item.description ? h('details', { class: 'yh-desc' }, h('summary', { text: 'Mô tả gốc của người bán (tiếng Nhật)' }), h('p', { text: item.description })) : null,
-      h(
-        'div',
-        { class: 'yh-actions' },
-        h('button', { type: 'button', class: 'btn primary', onClick: () => open(item.url) }, icon('external', 14), 'Mở trên Yahoo'),
-        item.seller && item.seller.listUrl ? h('button', { type: 'button', class: 'btn', onClick: () => open(item.seller.listUrl) }, icon('person', 14), 'Các món khác của người bán') : null
-      )
-    );
-  }
-
-  function itemRow(row, ctx) {
-    const isOpen = ctx.ui.yahooOpenId === row.item.id;
-    const toggle = () => ctx.patch({ yahooOpenId: isOpen ? null : row.item.id });
-    return h(
-      'li',
-      { class: `yh-row${isOpen ? ' open' : ''}${isEnded(row.item, ctx.now) ? ' is-ended' : ''}`, dataset: { key: row.item.id } },
-      h('button', { type: 'button', class: 'yh-toggle', 'aria-expanded': isOpen ? 'true' : 'false', onClick: toggle }, rowHeader(row, ctx)),
-      isOpen ? rowDetail(row) : null
-    );
-  }
-
-  function select(options, value, onChange, label) {
-    const node = h('select', { class: 'popup-button', 'aria-label': label, onChange: (event) => onChange(event.target.value) }, options.map(([id, text]) => h('option', { value: id, text })));
-    node.value = value;
-    return node;
-  }
-
-  function scanStatusText(status, now) {
-    if (status.running) return status.phase || 'Đang quét…';
-    if (!status.finishedAt) return 'Chưa quét lần nào';
-    const when = formatAgo(now - status.finishedAt);
-    if (status.outcome === 'error') return `${OUTCOMES.error} ${when}: ${status.error || ''}`;
-    const failed = status.failed ? ` · ${status.failed} trang lỗi` : '';
-    return `${OUTCOMES[status.outcome] || 'Quét xong'} ${when}${failed}`;
-  }
-
-  async function toggleScan(ctx) {
-    const { store, sheets } = ctx;
-    if (store.state.yahoo.status.running) return store.yahooStop();
-    const reply = await store.yahooScan();
-    if (!reply || !reply.ok) sheets.toast(reply && reply.reason === 'busy' ? 'Đang quét Yahoo rồi' : 'Bản này chưa hỗ trợ quét Yahoo');
-    return undefined;
-  }
-
-  function toolbar(ctx) {
-    const { ui, state } = ctx;
-    const status = state.yahoo.status;
-    const search = h('input', { type: 'search', class: 'search-input', placeholder: 'Tìm tên robo (Gao King, ガオキング…)', 'aria-label': 'Tìm món Yahoo', autocomplete: 'off', value: ui.yahooQuery || '' });
-    search.addEventListener('input', () => ctx.patch({ yahooQuery: search.value }, { keepFocus: true }));
-    const seriesOptions = [['', 'Cả 5 series'], ...SERIES.map((series) => [series.id, series.label])];
-    return h(
-      'div',
-      { class: 'yh-toolbar' },
-      h(
-        'div',
-        { class: 'page-search yh-tools' },
-        h('div', { class: 'search' }, icon('search', 14), search),
-        select(seriesOptions, ui.yahooSeries || '', (value) => ctx.patch({ yahooSeries: value }), 'Series'),
-        select(KIND_FILTERS, ui.yahooKind || 'main', (value) => ctx.patch({ yahooKind: value }), 'Loại món'),
-        select(SORTS, ui.yahooSort || 'end', (value) => ctx.patch({ yahooSort: value }), 'Sắp xếp')
-      ),
-      h(
-        'div',
-        { class: 'yh-tools' },
-        h('button', { type: 'button', class: `btn ${status.running ? '' : 'primary'}`, onClick: () => toggleScan(ctx) }, icon(status.running ? 'stop' : 'refresh', 14), status.running ? 'Dừng quét' : 'Quét Yahoo'),
-        h('button', { type: 'button', class: `btn${ui.yahooShowFees ? ' active' : ''}`, 'aria-pressed': ui.yahooShowFees ? 'true' : 'false', onClick: () => ctx.patch({ yahooShowFees: !ui.yahooShowFees }) }, icon('sliders', 14), 'Phí về VN'),
-        h('label', { class: 'yh-check' }, h('input', { type: 'checkbox', checked: Boolean(ui.yahooShowEnded), onChange: (event) => ctx.patch({ yahooShowEnded: event.target.checked }) }), 'Hiện món đã kết thúc'),
-        h('span', { class: `secondary small yh-status${status.outcome === 'error' && !status.running ? ' error' : ''}`, 'aria-live': 'polite' }, status.running ? h('span', { class: 'spinner small', 'aria-hidden': 'true' }) : null, scanStatusText(status, ctx.now))
-      )
-    );
-  }
-
-  function feeInput(name, value, label) {
-    return h('input', { type: 'number', name, value: String(value), min: '0', step: 'any', 'aria-label': label, inputmode: 'decimal' });
-  }
-
-  function feePanel(ctx) {
-    const fees = ctx.state.yahoo.fees;
-    const form = h(
-      'form',
-      { class: 'yh-fees', onSubmit: (event) => saveFees(event, ctx) },
-      h('h3', { text: 'Phí về tới địa chỉ của bạn' }),
-      fees.isCustom ? null : h('p', { class: 'yh-warn', text: 'Đang dùng mức phí mặc định (ước lượng). Hãy nhập theo bảng phí dịch vụ mua hộ bạn dùng (bidbot) để tổng tiền sát thực tế.' }),
-      h(
-        'div',
-        { class: 'yh-fee-grid' },
-        FEE_FIELDS.map(([name, label, unit, hint]) => h('label', { class: 'yh-field' }, h('span', { text: label }), h('div', { class: 'yh-input' }, feeInput(name, fees[name], label), h('small', { text: unit })), hint ? h('small', { class: 'hint', text: hint }) : null)),
-        WEIGHT_FIELDS.map((kind) => h('label', { class: 'yh-field' }, h('span', { text: `Cân ước tính: ${KINDS[kind]}` }), h('div', { class: 'yh-input' }, feeInput(`weight-${kind}`, fees.weightKg[kind], `Cân ${KINDS[kind]}`), h('small', { text: 'kg' }))))
-      ),
-      h('p', { class: 'hint', text: 'Công thức (theo bidbot): giá món + ship nội địa Nhật + phí mua hộ (+ phí thanh toán %) quy ra ₫, cộng ship quốc tế theo cân, thuế nhập khẩu và phí giao tới địa chỉ.' }),
-      h('div', { class: 'yh-actions' }, h('button', { type: 'submit', class: 'btn primary', text: 'Lưu mức phí' }), h('button', { type: 'button', class: 'btn', text: 'Về mặc định', onClick: () => resetFees(ctx) }))
-    );
-    return form;
-  }
-
-  async function saveFees(event, ctx) {
-    event.preventDefault();
-    const data = new FormData(event.target);
-    const value = (name) => data.get(name);
-    const fees = Object.fromEntries(FEE_FIELDS.map(([name]) => [name, value(name)]));
-    const weightKg = Object.fromEntries(WEIGHT_FIELDS.map((kind) => [kind, value(`weight-${kind}`)]));
-    // readFees chặn số sai / ngoài khoảng; lưu bản đã làm sạch.
-    const clean = root.YahooFees.readFees({ ...fees, weightKg: { ...DEFAULT_FEES.weightKg, ...weightKg } });
-    const { isCustom, ...stored } = clean;
-    await ctx.store.saveYahooFees(stored);
-    ctx.sheets.toast('Đã lưu mức phí');
-  }
-
-  async function resetFees(ctx) {
-    const ok = await ctx.sheets.confirmSheet({ title: 'Về mức phí mặc định?', message: 'Các mức phí bạn đã nhập sẽ bị thay bằng giá trị ước lượng mặc định.', confirmLabel: 'Về mặc định' });
-    if (ok) await ctx.store.resetYahooFees();
-  }
-
-  function emptyState(hasAny) {
+        { class: 'empty' },
+        running ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : icon('search', 34),
+        h('h2', { text: running ? 'Đang tìm trên Yahoo…' : 'Chưa có kèo Yahoo nào' }),
+        h('p', { class: 'secondary', text: running ? 'Kết quả hiện dần khi quét. Lần đầu mất khoảng 6 phút (lấy cả giá đã bán), các lần sau nhanh hơn.' : 'Bấm Quét Yahoo để tìm robo hợp thể, mảnh lẻ và linh kiện của Gaoranger, Hurricaneger, Abaranger, Dekaranger, Boukenger. App chỉ quét khi bạn bấm.' }),
+        running ? null : h('button', { type: 'button', class: 'btn primary', onClick: () => toggleScan(ctx) }, icon('refresh', 14), 'Quét Yahoo')
+      );
+    }
+    const reset = () => ctx.patch({ yahooQuery: '', yahooSeries: '', yahooKinds: DEFAULT_KINDS, yahooShowEnded: false, yahooDealsOnly: false });
     return h(
       'div',
       { class: 'empty' },
       icon('search', 34),
-      h('h2', { text: hasAny ? 'Không có món khớp bộ lọc' : 'Chưa có kèo Yahoo nào' }),
-      h('p', { class: 'secondary', text: hasAny ? 'Thử đổi series, loại món hoặc bật "Hiện món đã kết thúc".' : 'Bấm "Quét Yahoo" để tìm robo hợp thể, mảnh lẻ và linh kiện của Gaoranger, Dekaranger, Abaranger, Hurricaneger, Boukenger.' })
+      h('h2', { text: 'Không có món khớp' }),
+      h('p', { class: 'secondary', text: 'Thử đổi series, bật thêm loại món hoặc bỏ từ khoá tìm.' }),
+      h('button', { type: 'button', class: 'btn', onClick: reset }, 'Bỏ mọi bộ lọc')
     );
   }
 
-  /** Dữ liệu đã lọc + đánh giá + chi phí, để trang và phụ đề dùng chung. */
-  function rowsFor(ctx) {
-    const { yahoo } = ctx.state;
-    const items = filterItems(yahoo.items, ctx.ui, ctx.now);
-    const rows = items.map((item) => ({ item, info: assess(item), cost: estimate(item, yahoo.fees) }));
-    return sortItems(rows, ctx.ui.yahooSort, ctx.now);
+  function mountList() {
+    return h(
+      'div',
+      { class: 'yh-list' },
+      h('div', { class: 'yh-filter-slot' }),
+      h('div', { class: 'list-scroll' }, h('ul', { class: 'rows', role: 'listbox', tabindex: '0', 'aria-label': 'Món Yahoo Auction' }), h('div', { class: 'empty-slot' }))
+    );
   }
 
-  function render(container, ctx) {
-    const rows = rowsFor(ctx);
-    const scroller = container.querySelector('.list-scroll');
-    const scrollTop = scroller ? scroller.scrollTop : 0;
-    const body = rows.length === 0 ? emptyState(ctx.state.yahoo.items.length > 0) : h('ul', { class: 'yh-rows' }, rows.map((row) => itemRow(row, ctx)));
-    const swapped = swapIfChanged(container, [h('div', { class: 'list-scroll' }, toolbar(ctx), ctx.ui.yahooShowFees ? feePanel(ctx) : null, body)]);
-    if (swapped && scrollTop) container.querySelector('.list-scroll').scrollTop = scrollTop;
+  function updateList(container, ctx) {
+    swapIfChanged(container.querySelector('.yh-filter-slot'), [filterBar(ctx)]);
+    const list = container.querySelector('.rows');
+    const added = reconcile(list, ctx.items.map((row) => renderRow(row, ctx)));
+    // Đổi bộ lọc / mở trang / quét ra món mới: dòng mới hiện dần lần lượt.
+    if (ctx.animate || ctx.state.yahoo.status.running) added.slice(0, STAGGER_ROWS).forEach((row, index) => enter(row, { y: 8, delay: index * STAGGER_MS }));
+    list.setAttribute('aria-activedescendant', ctx.ui.yahooSelectedId ? `yrow-${ctx.ui.yahooSelectedId}` : '');
+    swapIfChanged(container.querySelector('.empty-slot'), ctx.items.length === 0 ? [emptyState(ctx)] : []);
   }
 
-  function subtitle(state, ui, now) {
-    const live = state.yahoo.items.filter((item) => !isEnded(item, now));
-    const shown = filterItems(state.yahoo.items, ui, now).length;
-    return `${shown} món đang hiện · ${live.length} món còn hạn`;
-  }
-
-  root.AppYahoo = { render, subtitle };
+  root.AppYahoo = { rowsFor, mountToolbar, mountList, updateList, subtitle, timeStatus, toggleScan, formatYen, SERIES_SHORT, DEFAULT_KINDS };
 })(globalThis);

@@ -4,12 +4,14 @@
 // (yahoo-catalog.js), giữ các món là robo hợp thể / mảnh lẻ / linh kiện, rồi mở trang từng món còn hạn
 // để lấy thêm thông tin người bán, ship, mô tả. Kết quả ghi vào storage local (khoá `yahooAuctions`)
 // nên giao diện tự cập nhật; tiến độ ở `yahooScanStatus`. Chỉ đọc trang công khai, không đăng nhập.
-const { parseSearch, parseItem, searchUrl } = require('./yahoo-parse.js');
+const { parseSearch, parseItem, searchUrl, closedSearchUrl } = require('./yahoo-parse.js');
 const { searchQueries } = require('../yahoo/yahoo-catalog.js');
 const { classifyTitle } = require('../yahoo/yahoo-assess.js');
+const { sampleOf } = require('../yahoo/yahoo-market.js');
 
 const ITEMS_KEY = 'yahooAuctions';
 const STATUS_KEY = 'yahooScanStatus';
+const MARKET_KEY = 'yahooMarket';
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 // Đọc lại trang món sau chừng này; món sắp hết hạn thì đọc lại sớm hơn để giá mới.
@@ -19,6 +21,9 @@ const SOON_MS = 2 * HOUR_MS;
 const MAX_DETAILS_PER_SCAN = 60;
 // Món đã kết thúc giữ thêm chừng này rồi bỏ.
 const KEEP_ENDED_MS = 24 * HOUR_MS;
+// Giá đã bán của một từ khoá dùng lại chừng này rồi mới lấy lại; mẫu giá giữ tối đa chừng này.
+const MARKET_FRESH_MS = 24 * HOUR_MS;
+const KEEP_SAMPLES_MS = 180 * 24 * HOUR_MS;
 // Nghỉ giữa hai lần tải trang để không dồn dập Yahoo.
 const PAUSE_MS = 1200;
 const PAUSE_JITTER_MS = 800;
@@ -34,6 +39,11 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
 
   const readItems = () => local().get(ITEMS_KEY)[ITEMS_KEY] || {};
   const saveItems = (items) => local().set({ [ITEMS_KEY]: items });
+  const readMarket = () => {
+    const saved = local().get(MARKET_KEY)[MARKET_KEY] || {};
+    return { samples: saved.samples || {}, fetchedAt: saved.fetchedAt || {} };
+  };
+  const saveMarket = (market) => local().set({ [MARKET_KEY]: market });
   const setStatus = (status) => local().set({ [STATUS_KEY]: { ...status, updatedAt: now() } });
 
   async function fetchText(url) {
@@ -140,15 +150,53 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     return { items: next, failed };
   }
 
+  function pruneMarket(market, at) {
+    const samples = Object.fromEntries(Object.entries(market.samples).filter(([, sample]) => !sample.endTime || sample.endTime > at - KEEP_SAMPLES_MS));
+    return { ...market, samples };
+  }
+
+  /** Giá chốt các món đã bán (closedsearch) cho từng từ khoá chưa lấy trong 24 giờ qua. */
+  async function marketPhase(status) {
+    const at = now();
+    const start = readMarket();
+    const queries = searchQueries().filter(({ query }) => !(at - (start.fetchedAt[query] || 0) < MARKET_FRESH_MS));
+    let market = start;
+    let failed = 0;
+    let failuresInRow = 0;
+    for (let index = 0; index < queries.length && !stopRequested; index += 1) {
+      const { query } = queries[index];
+      setStatus({ ...status, phase: `Giá đã bán "${query}" (${index + 1}/${queries.length})` });
+      try {
+        const sold = parseSearch(await fetchText(closedSearchUrl(query)));
+        const samples = sold.map((item) => sampleOf(item, classifyTitle(item.title))).filter(Boolean);
+        market = {
+          samples: { ...market.samples, ...Object.fromEntries(samples.map((sample) => [sample.id, sample])) },
+          fetchedAt: { ...market.fetchedAt, [query]: now() },
+        };
+        failuresInRow = 0;
+      } catch (error) {
+        failed += 1;
+        failuresInRow += 1;
+        log(`Yahoo: giá đã bán "${query}" lỗi: ${error.message}`);
+        if (failuresInRow >= MAX_FAILURES_IN_ROW) break;
+      }
+      if ((index + 1) % SAVE_EVERY === 0) saveMarket(market);
+      await pause();
+    }
+    saveMarket(pruneMarket(market, now()));
+    return { failed };
+  }
+
   async function run() {
     const startedAt = now();
     const status = { running: true, startedAt };
     try {
       const searched = await searchPhase(readItems(), status);
+      const priced = stopRequested ? { failed: 0 } : await marketPhase(status);
       const detailed = stopRequested ? { items: searched.items, failed: 0 } : await detailPhase(searched.items, status);
       const items = prune(detailed.items, now());
       saveItems(items);
-      const failed = searched.failed + detailed.failed;
+      const failed = searched.failed + priced.failed + detailed.failed;
       setStatus({
         running: false,
         startedAt,
@@ -190,4 +238,4 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
   return { start, stop, recover, isRunning: () => running };
 }
 
-module.exports = { createYahooScanner, ITEMS_KEY, STATUS_KEY, MAX_DETAILS_PER_SCAN };
+module.exports = { createYahooScanner, ITEMS_KEY, STATUS_KEY, MARKET_KEY, MAX_DETAILS_PER_SCAN };
