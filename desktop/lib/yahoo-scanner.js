@@ -6,7 +6,7 @@
 // nên giao diện tự cập nhật; tiến độ ở `yahooScanStatus`. Chỉ đọc trang công khai, không đăng nhập.
 const { parseSearch, parseItem, searchUrl, closedSearchUrl } = require('./yahoo-parse.js');
 const { searchQueries } = require('../yahoo/yahoo-catalog.js');
-const { classifyTitle } = require('../yahoo/yahoo-assess.js');
+const { classifyListing } = require('../yahoo/yahoo-assess.js');
 const { sampleOf } = require('../yahoo/yahoo-market.js');
 const { createShopSources } = require('./shop-sources.js');
 
@@ -95,7 +95,7 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
   }
 
   // Bộ lọc tên có thể chặt hơn sau mỗi bản sửa: bỏ luôn tin cũ giờ không còn là robo (vd. thẻ bài "天空神").
-  const stillWanted = (item) => classifyTitle(item.title).kind !== 'excluded';
+  const stillWanted = (item) => classifyListing(item.title).kind !== 'excluded';
 
   function prune(items, at) {
     return Object.fromEntries(
@@ -115,7 +115,7 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
         const found = parseSearch(await fetchText(searchUrl(query)));
         const at = now();
         found.forEach((item) => {
-          const kind = classifyTitle(item.title);
+          const kind = classifyListing(item.title);
           if (kind.kind !== 'excluded') next = { ...next, [item.id]: mergeSearch(next[item.id], item, kind, query, at) };
         });
         failuresInRow = 0;
@@ -176,7 +176,7 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
       setStatus({ ...status, phase: `Giá đã bán "${query}" (${index + 1}/${queries.length})` });
       try {
         const sold = parseSearch(await fetchText(closedSearchUrl(query)));
-        const samples = sold.map((item) => sampleOf(item, classifyTitle(item.title))).filter(Boolean);
+        const samples = sold.map((item) => sampleOf(item, classifyListing(item.title))).filter(Boolean);
         market = {
           samples: { ...market.samples, ...Object.fromEntries(samples.map((sample) => [sample.id, sample])) },
           fetchedAt: { ...market.fetchedAt, [query]: now() },
@@ -200,7 +200,7 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     const at = now();
     let next = { ...items };
     found.forEach((item) => {
-      const kind = classifyTitle(item.title);
+      const kind = classifyListing(item.title);
       if (kind.kind === 'excluded') return;
       const old = next[item.id] || {};
       next = { ...next, [item.id]: { ...old, ...item, series: kind.series, kind: kind.kind, names: kind.names, ended: false, endTime: null, firstSeenAt: old.firstSeenAt || at, seenAt: at } };
@@ -217,7 +217,7 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     if (sold.length === 0) return;
     const market = readMarket();
     const samples = sold
-      .map((item) => sampleOf({ ...item, bids: 0, isFixedPrice: true, endTime: item.endTime || now() }, classifyTitle(item.title)))
+      .map((item) => sampleOf({ ...item, bids: 0, isFixedPrice: true, endTime: item.endTime || now() }, classifyListing(item.title)))
       .filter(Boolean)
       .map((sample) => [sample.id, { ...sample, endTime: (market.samples[sample.id] || sample).endTime }]);
     saveMarket({ ...market, samples: { ...market.samples, ...Object.fromEntries(samples) } });

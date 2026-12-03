@@ -20,7 +20,7 @@
   // Thẻ bài (レンジャーズストライク, 忍札...) — trừ khi là phụ kiện kèm bộ DX.
   const CARD = /カード|レンジャーズストライク|忍札/;
   const DX_TOY = /DX|ＤＸ|超合金/;
-  const MINI = /(?:^|[^A-Z])HG|ＨＧ|MEGA\s*BLOKS|メガブロック|ミニプラ|SMP|SHOKUGAN|食玩|ROBO\s*UNIVERSE|ロボユニバース|マイティデフォルメ|MIGHTY\s*DEFORMED|Action\s*Toys|ガシャポン|ガチャ|フィギュア|キャンディトイ|ミニチュア|盒玩|扭蛋|미니프라|가샤폰|피규어/i;
+  const MINI = /(?:^|[^A-Z])HG|ＨＧ|MEGA\s*BLOKS|メガブロック|ミニプラ|SMP|SHOKUGAN|食玩|ROBO\s*UNIVERSE|ロボユニバース|プラモデル|プラヒーロー|アクションプラデラ|超造形魂|マイティデフォルメ|MIGHTY\s*DEFORMED|Action\s*Toys|ガシャポン|ガチャ|フィギュア|キャンディトイ|ミニチュア|盒玩|扭蛋|미니프라|가샤폰|피규어/i;
   const PART = /パーツ|分売|部品|単品|武器】|武器セット|箱のみ|説明書のみ|シールのみ|武器のみ|부품|단품|개별\s*판매|零件|單售|分售|配件/;
   const TOY = /DX|超合金|合体|合體|ロボ|玩具|おもちゃ|オモチャ|バンダイ|BANDAI|萬代|機器人|합체|로봇|로보|반다이|초합금/i;
   const ROBO_HINT = /合体|合體|ロボ|합체|로봇|로보|機器人/;
@@ -82,6 +82,24 @@
     if (names.some((name) => name.role === 'robo')) return result('robo');
     if (names.length > 0) return result('mecha');
     return result(TOY.test(title) && ROBO_HINT.test(title) ? 'robo' : 'excluded');
+  }
+
+  // Chỉ săn đồ chơi dòng DX của Bandai (cả linh kiện / mảnh lẻ của bộ DX). Bỏ mini, HG, lắp ráp, và tin không ghi DX.
+  // 超合金 là thương hiệu Bandai dùng cho bộ DX thời đó; 超合金魂 / GX / スーパーロボット超合金 là dòng sưu tầm người lớn, không tính.
+  const DX_LINE = /DX|ＤＸ|デラックス|Deluxe|디럭스|디엑스|豪華版|(?<!S\.?H\.?)超合金(?!魂)|초합금/i;
+  const NOT_DX = /超合金魂|スーパーロボット超合金|슈퍼로봇\s*초합금|(?:^|[^A-Z])GX-?\d/i;
+  // Nhiều tin DX chỉ ghi tên dòng sản phẩm của bộ DX (百獣合体 ガオキング, 迅雷合体 轟雷神, 飛翔変形 天空神...).
+  const DX_PRODUCT = /(?:百獣|百獣武装|忍風|迅雷|飛翔|天空|爆竜|特捜|轟轟|轟々|冒険)(?:合体|変形|武装)/;
+  const isDxBandai = (title) => (DX_LINE.test(title) || DX_PRODUCT.test(title)) && !NOT_DX.test(title);
+
+  /** Phân loại rồi chỉ giữ tin DX Bandai: đây là bộ lọc bộ quét dùng để lưu tin và mẫu giá thị trường. */
+  function classifyListing(rawTitle) {
+    const title = String(rawTitle || '');
+    const classified = classifyTitle(title);
+    if (classified.kind === 'excluded' || classified.kind === 'mini' || isDxBandai(title)) {
+      return classified.kind === 'mini' ? { ...classified, kind: 'excluded' } : classified;
+    }
+    return { ...classified, kind: 'excluded' };
   }
 
   const CONDITIONS = {
@@ -284,7 +302,7 @@
     };
   }
 
-  const api = { KINDS, classifyTitle, conditionOf, notesOf, sellerOf, listingNotes, headingOf, seriesLabel, assess };
+  const api = { KINDS, classifyTitle, classifyListing, isDxBandai, conditionOf, notesOf, sellerOf, listingNotes, headingOf, seriesLabel, assess };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.YahooAssess = api;
 })(globalThis);

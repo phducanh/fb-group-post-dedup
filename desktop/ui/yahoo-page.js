@@ -43,7 +43,6 @@
     ['robo', 'Robo hợp thể'],
     ['mecha', 'Mảnh lẻ'],
     ['part', 'Linh kiện'],
-    ['mini', 'Mini / lắp ráp'],
   ];
   const DEFAULT_KINDS = ['robo', 'mecha', 'part'];
   const SORTS = [
@@ -65,8 +64,10 @@
     return { kind, text: formatRemaining(left), left };
   }
 
+  // Bỏ loại đã gỡ khỏi bộ lọc (vd. 'mini' khi chỉ săn DX) còn lưu từ lần trước.
   function kindsOf(ui) {
-    return Array.isArray(ui.yahooKinds) && ui.yahooKinds.length > 0 ? ui.yahooKinds : DEFAULT_KINDS;
+    const kinds = Array.isArray(ui.yahooKinds) ? ui.yahooKinds.filter((kind) => KIND_CHIPS.some(([id]) => id === kind)) : [];
+    return kinds.length > 0 ? kinds : DEFAULT_KINDS;
   }
 
   function matchesQuery(item, query) {

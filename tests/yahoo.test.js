@@ -4,7 +4,7 @@
 // Yahoo (__NEXT_DATA__) và bộ quét (mạng giả, storage giả).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { classifyTitle, conditionOf, notesOf, sellerOf, assess, listingNotes } = require('../desktop/yahoo/yahoo-assess.js');
+const { classifyTitle, classifyListing, conditionOf, notesOf, sellerOf, assess, listingNotes } = require('../desktop/yahoo/yahoo-assess.js');
 const { searchQueries, SERIES } = require('../desktop/yahoo/yahoo-catalog.js');
 const { readFees, estimate, akShipping, DEFAULT_FEES } = require('../desktop/yahoo/yahoo-fees.js');
 const { parseSearch, parseItem, stripHtml, searchUrl } = require('../desktop/lib/yahoo-parse.js');
@@ -133,6 +133,27 @@ test('classifyTitle: 天空神 cards, stickers and books are not the Hurricanege
   assert.equal(classifyTitle('美品 忍風戦隊ハリケンジャー 飛翔変形 天空神').kind, 'robo');
   assert.equal(classifyTitle('BANDAI 飛翔変形 DX天空神 本体').kind, 'robo');
   assert.equal(classifyTitle('食玩 ミニプラ テンクウジン 天空神').kind, 'mini');
+});
+
+test('classifyListing keeps only Bandai DX toys, their parts and loose DX mechas', () => {
+  [
+    ['DX超合金 百獣合体ガオキング 百獣戦隊ガオレンジャー', 'robo'],
+    ['百獣合体 ガオキング 百獣戦隊 ガオレンジャー 現状品', 'robo'],
+    ['美品 忍風戦隊ハリケンジャー 飛翔変形 天空神', 'robo'],
+    ['戦隊ガオレンジャー DXガオキング 分売 ガオバイソン 左半身', 'part'],
+    ['百獣戦隊ガオレンジャー DX超合金 ガオファルコン 弓型ブラスター', 'mecha'],
+    ['반다이 dx 가오킹 정글킹 (백수전대 가오렌쟈)', 'robo'],
+    ['萬代 DX 忍風戰隊破裡劍者 轟雷神', 'robo'],
+  ].forEach(([title, kind]) => assert.equal(classifyListing(title).kind, kind, title));
+  [
+    'HGハリケンジャー３ 轟雷旋風神',
+    'DXROBO UNIVERSE ガオキング 百獣戦隊ガオレンジャー',
+    '超造形魂 スーパー戦隊ロボアーカイブ1 アバレンオー(爆竜戦隊アバレンジャー) 単品',
+    '【中古】スーパーロボット超合金 デカレンジャーロボ',
+    '超合金魂 GX-99 ガオキング 百獣戦隊ガオレンジャー',
+    '【中古】忍風戦隊ハリケンジャー アクションプラデラ シューティング旋風神',
+    '特捜戦隊デカレンジャー デカレンジャーロボ（USED）',
+  ].forEach((title) => assert.equal(classifyListing(title).kind, 'excluded', title));
 });
 
 test('searchQueries searches ambiguous robo names together with the series name', () => {

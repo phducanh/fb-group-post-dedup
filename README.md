@@ -143,7 +143,9 @@ npm run package        # tạo out/BidWatch-darwin-arm64/BidWatch.app (ký ad-ho
 
 Mục **Săn robo** ở thanh bên săn kèo robo của Gaoranger, Hurricaneger, Abaranger, Dekaranger, Boukenger.
 - Món được tìm: robo hợp thể đầy đủ, hợp thể phụ (Gao Hunter, Gouraijin, Killernoh…), từng mảnh (thú máy / xe) và linh kiện tách lẻ (分売, パーツ).
-- Bản mini / lắp ráp (Minipla, SMP, HG…) xem riêng ở bộ lọc loại.
+- Chỉ lấy đồ chơi dòng **DX của Bandai**: tiêu đề phải có DX / デラックス / 디럭스 / 超合金, hoặc tên dòng sản phẩm của bộ DX (百獣合体, 迅雷合体, 飛翔変形, 特捜変形…). Tin không ghi những chữ này bị bỏ.
+- Bản mini / lắp ráp (Minipla, SMP, HG, Action Plaedra, Robo Universe) và dòng sưu tầm người lớn (超合金魂, Super Robot Chogokin, 超造形魂) bị bỏ. Tin cũ đã lưu mà giờ bị loại sẽ được xoá ở lần quét kế tiếp.
+- Tên dễ trùng (vd. 天空神 của thẻ Yu-Gi-Oh, sticker) chỉ được tính khi tiêu đề có tên series hoặc tên riêng của món đồ chơi.
 - Sách, thẻ, móc khoá, cosplay và hàng nhái (祖國版, KO) bị bỏ.
 - Danh mục tên robo ở `desktop/yahoo/yahoo-catalog.js`. Tên tiếng Hàn và tiếng Trung đã đối chiếu với tin đăng thật và quy về tên tiếng Nhật gốc, nên giá đã bán so được giữa các nước.
 
@@ -161,7 +163,7 @@ Mục **Săn robo** ở thanh bên săn kèo robo của Gaoranger, Hurricaneger,
 
 Không làm được: **Bunjang** (robots.txt cấm đọc tự động) và **Xianyu / Taobao** (bắt đăng nhập và ký request). Nếu Mercari đòi xác minh, cửa sổ hiện lên để bạn tự làm; app không tự vượt. Chưa xác minh xong trong 3 phút thì app bỏ nguồn đó ở lượt quét này.
 
-- **Bố cục:** danh sách bên trái, chi tiết bên phải. Chip lọc theo series, loại món (robo / mảnh lẻ / linh kiện / mini), "Kèo ngon", "Đã kết thúc", và hàng chip theo chợ. Giá hiện theo tiền của chợ (¥, ₩, NT$, HK$). Sắp xếp: hết hạn, kèo ngon, rẻ nhất, mới. Phím ↑/↓ chọn món, Enter mở trên Yahoo, Esc đóng, ⌘F tìm.
+- **Bố cục:** danh sách bên trái, chi tiết bên phải. Chip lọc theo series, loại món (robo / mảnh lẻ / linh kiện), "Kèo ngon", "Đã kết thúc", và hàng chip theo chợ. Giá hiện theo tiền của chợ (¥, ₩, NT$, HK$). Sắp xếp: hết hạn, kèo ngon, rẻ nhất, mới. Phím ↑/↓ chọn món, Enter mở trên Yahoo, Esc đóng, ⌘F tìm.
 - Mỗi món có giải thích tiếng Việt về tình trạng (mã tình trạng Yahoo + từ khoá rủi ro như ジャンク, 欠品, 動作未確認…), người bán (cửa hàng/cá nhân, % đánh giá tốt, số đánh giá, tỉnh gửi, hạn chế người đấu) và cách gửi.
 - **Kèo ngon theo giá thị trường:** so món đang rao với các món giống nó đã bán trên Yahoo. Món giống là cùng series, cùng loại, cùng bộ tên robo; nếu thiếu mẫu thì nới sang các món cùng robo chính. App ưu tiên mẫu cùng tình trạng (mới / đã dùng / junk) và bỏ bản ブラック, 限定, まとめ売り cùng giá lệch quá 4 lần. Cần ít nhất 3 mẫu.
   - Giá chốt thường là trung vị, kèm khoảng 25–75%.
