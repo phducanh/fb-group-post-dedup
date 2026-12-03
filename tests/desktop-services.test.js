@@ -111,7 +111,7 @@ test('trayInfo falls back to the nearest auction overall, without a badge, and i
   assert.equal(fallback.badge, '');
 
   const far = trayInfo({ records: [live(3, 'Leica', 600)], watch: { 'g:3': {} }, myBids: {}, now: NOW });
-  assert.deepEqual(far, { title: '', tooltip: 'Đấu giá', badge: '' });
+  assert.deepEqual(far, { title: '', tooltip: 'BidWatch', badge: '' });
 
   const mine = trayInfo({ records, watch: {}, myBids: { 'g:1': { amount: 1 } }, now: NOW });
   assert.equal(mine.title, '45 phút');

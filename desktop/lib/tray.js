@@ -1,15 +1,14 @@
 'use strict';
 
 // Biểu tượng trên thanh menu macOS: app chạy nền, mở bảng điều khiển / quét từ đây.
-const path = require('node:path');
-
 const ICON_SIZE = 18;
 
-function createTray({ electron, extRoot, actions }) {
+// iconPath: icon app (desktop/assets/icon.png), thu nhỏ cho thanh menu.
+function createTray({ electron, iconPath, actions }) {
   const { Tray, Menu, nativeImage } = electron;
-  const icon = nativeImage.createFromPath(path.join(extRoot, 'icons', 'icon48.png')).resize({ width: ICON_SIZE, height: ICON_SIZE });
+  const icon = nativeImage.createFromPath(iconPath).resize({ width: ICON_SIZE, height: ICON_SIZE });
   const tray = new Tray(icon);
-  tray.setToolTip('Đấu giá — quét và theo dõi bài');
+  tray.setToolTip('BidWatch — quét và theo dõi bài đấu giá');
 
   function rebuild() {
     tray.setContextMenu(

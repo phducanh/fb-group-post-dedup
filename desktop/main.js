@@ -23,6 +23,8 @@ const { app, BrowserWindow, ipcMain, Menu, shell, webContents } = electron;
 const MAX_MENU_ITEMS = 16;
 const IS_SMOKE = process.env.DEDUP_SMOKE === '1';
 const IS_SHOTS = Boolean(process.env.DEDUP_SHOTS_DIR);
+// Tên thư mục dữ liệu từ trước khi app đổi tên thành BidWatch (xem app.setPath('userData') bên dưới).
+const LEGACY_DATA_DIR = 'Dau Gia Tracker';
 const PREFS_KEY = 'desktopPrefs';
 const DATA_FILE_NAME = 'data.json';
 const SETTABLE_PREFS = ['openAtLogin', 'showSweepWindow', 'browserPath'];
@@ -143,7 +145,7 @@ function createDashboard({ show = true, plain = false } = {}) {
   const win = new BrowserWindow({
     ...DASHBOARD_SIZE,
     show: false,
-    title: 'Đấu giá',
+    title: 'BidWatch',
     // Giao diện kiểu macOS: thanh tiêu đề ẩn (giữ nút đóng/thu nhỏ), thanh bên mờ theo hình nền.
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
@@ -332,7 +334,7 @@ async function boot() {
 
   tray = createTray({
     electron,
-    extRoot,
+    iconPath: ICON_PNG,
     actions: {
       showDashboard,
       sweep: (options) => dispatch.message({ type: 'startAuctionSweep', ...options }, {}),
@@ -369,6 +371,9 @@ async function boot() {
 // Smoke test và chụp ảnh dùng thư mục dữ liệu tạm: không ghi dữ liệu mẫu vào dữ liệu thật và không
 // vướng khoá single-instance của bản đang chạy.
 if (IS_SMOKE || IS_SHOTS) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'dedup-desktop-')));
+// App đã đổi tên (Dau Gia Tracker → BidWatch) nhưng vẫn dùng thư mục dữ liệu cũ, để giữ data.json,
+// bản sao lưu và phiên đăng nhập Facebook của người dùng.
+else app.setPath('userData', path.join(app.getPath('appData'), LEGACY_DATA_DIR));
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

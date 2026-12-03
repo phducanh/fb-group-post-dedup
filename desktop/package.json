@@ -1,6 +1,6 @@
 {
   "name": "group-post-dedup-desktop",
-  "productName": "Dau Gia Tracker",
+  "productName": "BidWatch",
   "version": "1.1.0",
   "private": true,
   "description": "Ứng dụng macOS quét và quản lý bài đấu giá trong nhóm Facebook (dùng chung bộ đọc với extension).",
@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "stage": "node scripts/stage.js",
-    "package": "node scripts/stage.js && electron-packager . \"Dau Gia Tracker\" --platform=darwin --arch=arm64 --out=out --overwrite --icon=assets/icon.icns --ignore=\"^/out$\" --ignore=\"^/scripts$\" --ignore=\"^/\\\\.gitignore$\" && codesign --force --deep --sign - \"out/Dau Gia Tracker-darwin-arm64/Dau Gia Tracker.app\"",
+    "package": "node scripts/stage.js && electron-packager . \"BidWatch\" --platform=darwin --arch=arm64 --out=out --overwrite --icon=assets/icon.icns --ignore=\"^/out$\" --ignore=\"^/scripts$\" --ignore=\"^/\\\\.gitignore$\" && codesign --force --deep --sign - \"out/BidWatch-darwin-arm64/BidWatch.app\"",
     "smoke": "DEDUP_SMOKE=1 electron .",
     "prestart": "node scripts/stage.js",
     "presmoke": "node scripts/stage.js",

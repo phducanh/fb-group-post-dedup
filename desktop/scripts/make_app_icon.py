@@ -1,4 +1,4 @@
-"""Vẽ icon app macOS (búa đấu giá): assets/icon.png (1024px) và assets/icon.icns."""
+"""Vẽ icon app BidWatch (đồng hồ bấm giờ đang đếm ngược): assets/icon.png (1024px) và assets/icon.icns."""
 import subprocess
 import tempfile
 from pathlib import Path
@@ -10,11 +10,20 @@ CANVAS = 1024
 BODY = 824
 MARGIN = (CANVAS - BODY) // 2
 RADIUS = 185
-TOP = (99, 102, 241)
-BOTTOM = (67, 56, 202)
+TOP = (251, 146, 60)
+BOTTOM = (220, 38, 38)
 WHITE = (255, 255, 255, 255)
 ICONSET_SIZES = (16, 32, 64, 128, 256, 512, 1024)
 OUT_DIR = Path(__file__).resolve().parent.parent / "assets"
+# Vẽ hình ở độ phân giải gấp chừng này lần rồi thu nhỏ để viền mượt (ImageDraw không khử răng cưa).
+SUPERSAMPLE = 4
+# Đồng hồ (toạ độ trong khung BODY): tâm hơi thấp để chừa chỗ cho núm bấm phía trên.
+CLOCK_CENTER = (BODY // 2, BODY // 2 + 40)
+RING_RADIUS = 255
+RING_WIDTH = 54
+WEDGE_RADIUS = 165
+# Phần thời gian còn lại: từ 12 giờ quay theo chiều kim đồng hồ chừng này độ.
+WEDGE_SWEEP_DEG = 120
 
 
 def gradient() -> Image.Image:
@@ -34,23 +43,32 @@ def squircle_mask() -> Image.Image:
     return mask
 
 
-def gavel() -> Image.Image:
-    layer = Image.new("RGBA", (BODY, BODY), (0, 0, 0, 0))
+def stopwatch() -> Image.Image:
+    """Đồng hồ bấm giờ trắng: vành, núm bấm trên đỉnh, nút bên, và hình quạt thời gian còn lại."""
+    k = SUPERSAMPLE
+    size = BODY * k
+    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer)
-    cx, cy = BODY // 2 + 10, BODY // 2 - 70
-    draw.rounded_rectangle((cx - 30, cy, cx + 30, cy + 350), radius=30, fill=WHITE)  # cán
-    draw.rounded_rectangle((cx - 175, cy - 125, cx + 175, cy + 45), radius=52, fill=WHITE)  # đầu búa
-    for offset in (-118, 118):  # đai hai đầu búa
-        draw.rounded_rectangle((cx + offset - 15, cy - 125, cx + offset + 15, cy + 45), radius=10, fill=(*BOTTOM, 255))
-    return layer.rotate(35, resample=Image.BICUBIC, center=(cx, cy))
+    cx, cy = (value * k for value in CLOCK_CENTER)
+    ring, width, wedge = RING_RADIUS * k, RING_WIDTH * k, WEDGE_RADIUS * k
+
+    top = cy - ring
+    draw.rounded_rectangle((cx - 30 * k, top - 62 * k, cx + 30 * k, top + 10 * k), radius=12 * k, fill=WHITE)  # cổ núm
+    draw.rounded_rectangle((cx - 82 * k, top - 112 * k, cx + 82 * k, top - 52 * k), radius=30 * k, fill=WHITE)  # núm bấm
+    draw.ellipse((cx - ring, cy - ring, cx + ring, cy + ring), outline=WHITE, width=width)
+    draw.pieslice((cx - wedge, cy - wedge, cx + wedge, cy + wedge), start=-90, end=-90 + WEDGE_SWEEP_DEG, fill=WHITE)
+    draw.ellipse((cx - 26 * k, cy - 26 * k, cx + 26 * k, cy + 26 * k), fill=WHITE)  # trục kim
+
+    # Nút bên (góc 1–2 giờ), xoay theo hướng bán kính.
+    button = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    ImageDraw.Draw(button).rounded_rectangle((cx - 26 * k, top - 52 * k, cx + 26 * k, top + 14 * k), radius=12 * k, fill=WHITE)
+    layer.alpha_composite(button.rotate(-45, resample=Image.BICUBIC, center=(cx, cy)))
+    return layer.resize((BODY, BODY), Image.LANCZOS)
 
 
 def draw_master() -> Image.Image:
     body = gradient()
-    body.alpha_composite(gavel())
-    draw = ImageDraw.Draw(body)
-    # Đế đập búa.
-    draw.rounded_rectangle((BODY // 2 - 250, BODY - 225, BODY // 2 + 90, BODY - 150), radius=36, fill=(255, 255, 255, 235))
+    body.alpha_composite(stopwatch())
     body.putalpha(ImageChops.multiply(body.getchannel("A"), squircle_mask()))
 
     canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))

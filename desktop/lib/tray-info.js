@@ -33,7 +33,7 @@ function trayInfo({ records, watch = {}, myBids = {}, now }) {
   const mine = live.filter((record) => watch[record.key] || myBids[record.key]);
   const pool = mine.length > 0 ? mine : live;
   const soon = pool.filter((record) => record.deadlineAt - now <= SHOW_WITHIN_MS);
-  if (soon.length === 0) return { title: '', tooltip: 'Đấu giá', badge: '' };
+  if (soon.length === 0) return { title: '', tooltip: 'BidWatch', badge: '' };
 
   const lines = soon.slice(0, TOOLTIP_LINES).map((record) => `${record.product || record.title || 'Bài đấu giá'} · ${compactRemaining(record.deadlineAt - now)}`);
   return {

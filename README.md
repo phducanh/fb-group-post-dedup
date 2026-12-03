@@ -134,7 +134,7 @@ npm install
 npm start              # chạy thử
 npm run smoke          # kiểm tra nhanh đầu-cuối, không truy cập Facebook
 npm run shots          # chụp ảnh giao diện với dữ liệu mẫu vào desktop/shots (xem bằng mắt khi chỉnh UI)
-npm run package        # tạo out/Dau Gia Tracker-darwin-arm64/Dau Gia Tracker.app (ký ad-hoc)
+npm run package        # tạo out/BidWatch-darwin-arm64/BidWatch.app (ký ad-hoc)
 ```
 
 `npm start`, `smoke` và `shots` tự chạy `npm run stage` (chép file extension dùng chung vào `desktop/ext`). Smoke và shots dùng thư mục dữ liệu tạm nên không đụng dữ liệu thật. Trong VS Code, các cấu hình có sẵn ở `.vscode/launch.json` (Run and Debug): chạy app, debug tiến trình chính, smoke test, chụp ảnh, chạy test.
