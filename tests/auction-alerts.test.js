@@ -336,3 +336,53 @@ test('dealAlerts sends the biggest discounts first and leaves the rest for the n
   const second = alerts.dealAlerts({ records, deals, sent: first.sent, now: NOW });
   assert.deepEqual(second.alerts.map((item) => item.key).sort(), ['1', '2']);
 });
+
+// --- Nhật ký thông báo (xem lại trong app) ---
+
+const DAY = 24 * 60 * MIN;
+const sentItem = (overrides = {}) => ({ kind: 'reminder', key: 'g:1', url: 'https://www.facebook.com/groups/1/posts/1/', title: 'Còn 10 phút nữa kết thúc', message: 'Máy ảnh Sony', ...overrides });
+
+test('appendNotificationLog puts new notifications first and keeps only the fields worth showing', () => {
+  const old = [{ id: 'old', at: NOW - MIN, kind: 'price', title: 'Giá tăng', message: 'Lens' }];
+  const log = alerts.appendNotificationLog(old, [sentItem({ extra: 'bỏ' }), sentItem({ kind: 'outbid', title: 'Bạn bị vượt giá' })], NOW);
+
+  assert.deepEqual(log.map((entry) => entry.title), ['Còn 10 phút nữa kết thúc', 'Bạn bị vượt giá', 'Giá tăng']);
+  assert.deepEqual(log[0], { id: `${NOW}:0`, at: NOW, kind: 'reminder', title: 'Còn 10 phút nữa kết thúc', message: 'Máy ảnh Sony', url: sentItem().url, key: 'g:1' });
+  assert.notEqual(log[0].id, log[1].id);
+});
+
+test('appendNotificationLog drops entries older than 30 days, caps the size and never mutates', () => {
+  const stale = { id: 'stale', at: NOW - 31 * DAY, kind: 'price', title: 'cũ', message: '' };
+  const many = Array.from({ length: 250 }, (_, index) => ({ id: `e${index}`, at: NOW - index * MIN, kind: 'price', title: `t${index}`, message: '' }));
+  const input = [...many, stale];
+  const frozen = JSON.stringify(input);
+
+  const log = alerts.appendNotificationLog(input, [sentItem()], NOW);
+
+  assert.equal(log.length, 200);
+  assert.ok(!log.some((entry) => entry.id === 'stale'));
+  assert.equal(JSON.stringify(input), frozen);
+});
+
+test('appendNotificationLog tolerates a missing or corrupt log and items without a link', () => {
+  const log = alerts.appendNotificationLog('rác', [{ title: 'Bộ đọc có thể đã hỏng', message: 'Facebook đổi giao diện' }], NOW);
+  assert.deepEqual(log, [{ id: `${NOW}:0`, at: NOW, kind: 'other', title: 'Bộ đọc có thể đã hỏng', message: 'Facebook đổi giao diện' }]);
+  assert.deepEqual(alerts.appendNotificationLog(undefined, [], NOW), []);
+});
+
+test('unreadNotifications counts entries newer than the last visit', () => {
+  const log = [{ at: NOW }, { at: NOW - MIN }, { at: NOW - 2 * MIN }];
+  assert.equal(alerts.unreadNotifications(log, NOW - MIN), 1);
+  assert.equal(alerts.unreadNotifications(log, 0), 3);
+  assert.equal(alerts.unreadNotifications(undefined, 0), 0);
+});
+
+test('searchNotifications matches every word in the title or message, ignoring accents', () => {
+  const log = [
+    { id: 'a', title: 'Bạn bị vượt giá', message: 'Máy ảnh Sony A7' },
+    { id: 'b', title: 'Kèo rẻ: lens', message: 'Lens Canon 50mm' },
+  ];
+  assert.deepEqual(alerts.searchNotifications(log, 'sony vuot').map((entry) => entry.id), ['a']);
+  assert.deepEqual(alerts.searchNotifications(log, 'LENS').map((entry) => entry.id), ['b']);
+  assert.deepEqual(alerts.searchNotifications(log, '  ').map((entry) => entry.id), ['a', 'b']);
+});

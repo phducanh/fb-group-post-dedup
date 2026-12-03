@@ -5,6 +5,12 @@
   const { h, icon, swapIfChanged, reconcile, activate } = root.AppDom;
   const { formatAgo } = root.AppFormat;
 
+  // Số thông báo chưa xem; không có thì ẩn số đếm.
+  function unreadCount(state, ui) {
+    const unread = root.AuctionAlerts.unreadNotifications(state.notifications, ui.notificationsSeenAt);
+    return unread > 0 ? unread : undefined;
+  }
+
   const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
   const VIEW_ICONS = { running: 'bolt', soon: 'clock', watched: 'star', mine: 'person', unknown: 'help', ended: 'done', all: 'list' };
 
@@ -110,6 +116,14 @@
     );
     reconcile(frame.other, [
       item({ focusId: 'page-history', iconName: 'chart', label: 'Lịch sử giá', count: Object.keys(state.history).length, active: ui.page === 'history', onClick: () => go({ page: 'history' }) }),
+      item({
+        focusId: 'page-notifications',
+        iconName: 'bell',
+        label: 'Thông báo',
+        count: unreadCount(state, ui),
+        active: ui.page === 'notifications',
+        onClick: () => go({ page: 'notifications' }),
+      }),
       item({ focusId: 'page-settings', iconName: 'sliders', label: 'Cài đặt', active: ui.page === 'settings', onClick: () => go({ page: 'settings' }) }),
     ]);
     swapIfChanged(frame.status, [statusCard(ctx)]);

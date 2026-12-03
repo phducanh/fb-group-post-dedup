@@ -9,8 +9,9 @@
   const TICK_MS = 30 * 1000;
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
-  const PERSISTED = ['page', 'view', 'group', 'sort'];
-  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', selectedKey: null, showText: false };
+  // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
+  const PERSISTED = ['page', 'view', 'group', 'sort', 'notificationsSeenAt'];
+  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false };
 
   function loadUi() {
     try {
@@ -53,6 +54,7 @@
 
   function titleFor(scope) {
     if (ui.page === 'history') return 'Lịch sử giá';
+    if (ui.page === 'notifications') return 'Thông báo';
     if (ui.page === 'settings') return 'Cài đặt';
     if (ui.group) {
       const group = views.groupCounts(store.state.records, scope).find((item) => item.key === ui.group);
@@ -63,6 +65,7 @@
 
   function subtitleFor(items, scope) {
     if (ui.page === 'history') return root.AppHistory.subtitle(store.state, ui.historyQuery);
+    if (ui.page === 'notifications') return root.AppNotifications.subtitle(store.state, ui.notificationsQuery);
     if (ui.page === 'settings') return '';
     const soon = items.filter((record) => ['critical', 'soon', 'grace'].includes(views.statusOf(record, scope.now).kind)).length;
     const base = `${items.length} bài`;
@@ -87,6 +90,7 @@
       go,
       patch,
       select,
+      showPost,
       animate: navPending,
       toggleScan,
       scanWatched: () => store.startSweep({ force: true, watchedOnly: true }),
@@ -163,6 +167,7 @@
     renderDeferred = false;
     const now = Date.now();
     applyAccent(store.state.app.accent);
+    markNotificationsSeen();
     const ctx = ctxFor(now);
     root.AppSidebar.render(sidebarEl, ctx);
     const remounted = !frame || frame.page !== ui.page;
@@ -180,6 +185,8 @@
       frame.body.classList.toggle('has-detail', Boolean(ctx.selected));
     } else if (ui.page === 'history') {
       root.AppHistory.render(frame.body, ctx);
+    } else if (ui.page === 'notifications') {
+      root.AppNotifications.render(frame.body, ctx);
     } else {
       root.AppSettings.render(frame.body, ctx);
     }
@@ -214,6 +221,22 @@
   function select(key) {
     ui.selectedKey = key;
     render({ force: true });
+  }
+
+  // Mở một bài trong danh sách (từ trang Thông báo): bỏ mọi bộ lọc rồi chọn bài. Trả về false nếu
+  // bài vẫn không hiện trong danh sách (vd. người bán đã bị ẩn) để bên gọi mở trên Facebook.
+  function showPost(key) {
+    go({ view: 'all', group: '', query: '', minPrice: null, maxPrice: null });
+    select(key);
+    return ui.selectedKey === key;
+  }
+
+  // Đang ở trang Thông báo thì mọi thông báo (kể cả cái vừa tới) coi như đã xem.
+  function markNotificationsSeen() {
+    const newest = store.state.notifications[0];
+    if (ui.page !== 'notifications' || !newest || newest.at <= ui.notificationsSeenAt) return;
+    ui.notificationsSeenAt = newest.at;
+    persistUi();
   }
 
   function moveSelection(step) {

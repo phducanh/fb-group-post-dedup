@@ -22,6 +22,8 @@
   const AI_CACHE_KEY = 'auctionAiCache';
   const AI_USAGE_KEY = 'auctionAiUsage';
   const AI_STATUS_KEY = 'auctionAiStatus';
+  // Nhật ký thông báo đã gửi, để xem lại trong app (trang "Thông báo").
+  const NOTIFICATION_LOG_KEY = 'auctionNotifications';
   const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey'];
   const NOTIFICATION_PREFIX = 'auction:';
   const ICON = 'icons/icon128.png';
@@ -110,13 +112,23 @@
     return { fresh, next };
   }
 
-  async function alertOnHealth(health, state) {
+  // Cảnh báo bộ đọc hỏng (mỗi lượt quét báo một lần). Trả về { item, state }; item = null nếu không cần báo.
+  function healthAlert(health, state) {
     const verdict = root.AuctionAlerts.healthVerdict(health);
     const latest = health[health.length - 1];
-    if (!verdict || !latest || state.healthAlertAt === latest.at) return state;
-    await notify({ title: 'Bộ đọc bài đấu giá có thể đã hỏng', message: verdict });
-    return { ...state, healthAlertAt: latest.at };
+    if (!verdict || !latest || state.healthAlertAt === latest.at) return { item: null, state };
+    const item = { kind: 'health', title: 'Bộ đọc bài đấu giá có thể đã hỏng', message: verdict };
+    return { item, state: { ...state, healthAlertAt: latest.at } };
   }
+
+  // Đọc lại nhật ký ngay trước khi ghi: người dùng có thể vừa xoá nhật ký trong app.
+  async function logNotifications(items, now) {
+    if (items.length === 0) return;
+    const fresh = (await chrome.storage.local.get(NOTIFICATION_LOG_KEY))[NOTIFICATION_LOG_KEY];
+    await chrome.storage.local.set({ [NOTIFICATION_LOG_KEY]: root.AuctionAlerts.appendNotificationLog(fresh, items, now) });
+  }
+
+  const tagged = (kind, items) => items.map((item) => ({ ...item, kind }));
 
   // Nhờ Gemini xét những bài săn kèo rẻ mà từ khoá bỏ sót. Lỗi mạng hay hết hạn mức chỉ ghi vào trạng thái.
   async function runAiPass(data, now) {
@@ -167,12 +179,20 @@
       aiMatches: ai.cache,
     });
 
-    const outgoing = [...reminders.due, ...prices.alerts, ...outbid.alerts, ...keywords.alerts, ...deals.alerts];
+    const health = healthAlert(data.health, data.state);
+    const outgoing = [
+      ...tagged('reminder', reminders.due),
+      ...tagged('price', prices.alerts),
+      ...tagged('outbid', outbid.alerts),
+      ...tagged('keyword', keywords.alerts),
+      ...tagged('deal', deals.alerts),
+      ...(health.item ? [health.item] : []),
+    ];
     for (const item of outgoing) await notify(item);
+    await logNotifications(outgoing, now);
 
-    const healthState = await alertOnHealth(data.health, data.state);
     const state = {
-      ...healthState,
+      ...health.state,
       reminders: AuctionAlerts.pruneByKeys(reminders.sent, records),
       keywords: AuctionAlerts.pruneByKeys(keywords.sent, records),
       deals: AuctionAlerts.pruneByKeys(deals.sent, records),

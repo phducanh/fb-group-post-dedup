@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'desktopSession'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionNotifications', 'desktopSession'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken'];
   const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643'];
   const NOTIFY_DELAY_MS = 40;
@@ -23,6 +23,7 @@
     priceLog: {},
     session: null,
     history: {},
+    notifications: [],
     hiddenAuthors: [],
     health: [],
     sweep: {},
@@ -54,6 +55,7 @@
     state.priceLog = raw.local.auctionPriceLog || {};
     state.session = raw.local.desktopSession || null;
     state.history = raw.local.auctionHistory || {};
+    state.notifications = Array.isArray(raw.local.auctionNotifications) ? raw.local.auctionNotifications : [];
     state.hiddenAuthors = raw.local.auctionHiddenAuthors || [];
     state.health = raw.local.auctionHealth || [];
     state.sweep = raw.local.auctionSweepStatus || {};
@@ -168,6 +170,7 @@
     // Tải lại đúng một bài. Trả về { ok, reason } (reason: busy | unknown | no-link).
     reloadPost: (key) => send({ type: 'reloadAuctionPost', key }),
     // Giữ lại lịch sử giá, bài theo dõi và người bán đã ẩn (như extension).
+    clearNotifications: () => setLocal({ auctionNotifications: [] }),
     clearScanData: () => chrome.storage.local.remove(['auctions', 'auctionSamples', 'auctionFinished', 'auctionSweepStatus']),
     exportBackupJson,
     importBackupText,

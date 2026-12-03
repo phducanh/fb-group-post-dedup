@@ -387,8 +387,48 @@
     return null;
   }
 
+  // Nhật ký các thông báo đã gửi, để xem lại trong app khi lỡ bỏ qua thông báo của hệ điều hành.
+  // Mới nhất trước; chỉ giữ chừng này mục và chừng này ngày để storage không phình.
+  const NOTIFICATION_LOG_MAX = 200;
+  const NOTIFICATION_LOG_KEEP_MS = 30 * 24 * HOUR_MS;
+
+  function toLogEntry(item, at, index) {
+    return {
+      id: `${at}:${index}`,
+      at,
+      kind: item.kind || 'other',
+      title: String(item.title || ''),
+      message: String(item.message || ''),
+      ...(item.url ? { url: String(item.url) } : {}),
+      ...(item.key ? { key: String(item.key) } : {}),
+    };
+  }
+
+  /** Ghi thêm các thông báo vừa gửi (items: { kind, title, message, url?, key? }). Trả về bản mới. */
+  function appendNotificationLog(log, items, now) {
+    const kept = (Array.isArray(log) ? log : []).filter((entry) => entry && entry.at >= now - NOTIFICATION_LOG_KEEP_MS);
+    return [...items.map((item, index) => toLogEntry(item, now, index)), ...kept].slice(0, NOTIFICATION_LOG_MAX);
+  }
+
+  function unreadNotifications(log, seenAt) {
+    return (log || []).filter((entry) => entry.at > (seenAt || 0)).length;
+  }
+
+  // Tìm trong nhật ký: cần đủ mọi chữ, không phân biệt hoa thường / dấu (như ô tìm kiếm danh sách).
+  function searchNotifications(log, query) {
+    const needed = tokensOf(query || '');
+    if (needed.length === 0) return log;
+    return log.filter((entry) => {
+      const haystack = ` ${tokensOf(`${entry.title} ${entry.message}`).join(' ')} `;
+      return needed.every((token) => haystack.includes(` ${token}`));
+    });
+  }
+
   const api = {
     REMINDER_LEADS_MIN,
+    appendNotificationLog,
+    unreadNotifications,
+    searchNotifications,
     DEFAULT_AI_MODEL,
     readAlertSettings,
     normalizeName: normalize,

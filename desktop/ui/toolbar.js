@@ -8,6 +8,7 @@
 
   const SORT_LABELS = { deadline: 'Sắp hết hạn', newest: 'Mới đăng', price: 'Giá cao' };
   const POPOVER_GAP_PX = 6;
+  const PAGE_TITLES = { history: 'Lịch sử giá', notifications: 'Thông báo', settings: 'Cài đặt' };
 
   let nodes = null;
 
@@ -103,7 +104,7 @@
   }
 
   function mount(ctx) {
-    return ctx.ui.page === 'list' ? mountList(ctx) : mountPlain(ctx.ui.page === 'history' ? 'Lịch sử giá' : 'Cài đặt');
+    return ctx.ui.page === 'list' ? mountList(ctx) : mountPlain(PAGE_TITLES[ctx.ui.page] || PAGE_TITLES.settings);
   }
 
   function update(ctx) {

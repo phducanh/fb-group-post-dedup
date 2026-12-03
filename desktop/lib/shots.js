@@ -33,9 +33,19 @@ function demoData(now) {
     hist(1, 'Sony A7 III body máy ảnh', 20000000, 10 * DAY), hist(2, 'Sony A7 III', 22500000, 3 * DAY), hist(3, 'Fuji X100V', 25000000, 1 * DAY),
     hist(4, 'Tai nghe Sony WH-1000XM4', 2800000, 6 * DAY), hist(5, 'Canon EOS R6', 32000000, 12 * DAY), hist(6, 'Loa Marshall Emberton', 2100000, 2 * DAY),
   ]);
+  const note = (id, ago, kind, title, message, postId) => ({ id: `n${id}`, at: now - ago, kind, title, message, ...(postId ? { key: `316605308060947:${postId}`, url: `https://www.facebook.com/groups/316605308060947/posts/${postId}/` } : {}) });
+  const notifications = [
+    note(1, 2 * MIN, 'outbid', 'Bạn bị vượt giá', 'Sony A7 III body · hiện 21.000.000 ₫ (bạn trả 20.000.000 ₫)', 101),
+    note(2, 18 * MIN, 'reminder', 'Còn 30 phút nữa kết thúc', 'Sony A7 III body', 101),
+    note(3, 50 * MIN, 'price', 'Có người trả giá cao hơn', 'Tai nghe Sony WH-1000XM4 · 3.100.000 ₫', 102),
+    note(4, 3 * HOUR, 'deal', 'Kèo rẻ: jbl', 'Loa JBL Charge 5 · giá hiện 1.200.000 ₫ (trần 1.500.000 ₫)', 104),
+    note(5, 26 * HOUR, 'keyword', 'Bài mới khớp "leica"', 'Leica M6 film body', 105),
+    note(6, 3 * DAY, 'health', 'Bộ đọc bài đấu giá có thể đã hỏng', 'Lượt quét gần nhất thấy 24 bài trên trang nhưng không nhận được bài đấu giá nào (thường 9). Facebook có thể đã đổi giao diện.'),
+  ];
   return {
     local: {
       auctions: records,
+      auctionNotifications: notifications,
       auctionWatch: { '316605308060947:101': { addedAt: now, lastPrice: 20000000 }, '316605308060947:102': { addedAt: now, lastPrice: 3100000 } },
       auctionMyBids: {
         '316605308060947:101': { amount: 20000000, limit: 24000000, startedAt: now - 3 * HOUR, lastAlertPrice: 21000000 },
@@ -106,6 +116,10 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('3-search');
   await click('[data-focus-id="page-history"]');
   await shot('4-history');
+  await click('[data-focus-id="page-notifications"]');
+  await shot('4b-notifications');
+  await page("[...document.querySelectorAll('.notification-row')].find((row) => row.textContent.includes('Bạn bị vượt giá')).click()");
+  await shot('4c-notification-opens-post');
   await click('[data-focus-id="page-settings"]');
   await shot('5-settings');
   await page("document.querySelector('.page-scroll').scrollTop = 520");
@@ -116,6 +130,8 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('6-dark-detail');
   await click('[data-focus-id="page-settings"]');
   await shot('7-dark-settings');
+  await click('[data-focus-id="page-notifications"]');
+  await shot('7b-dark-notifications');
 
   // Phiên Facebook hết hạn: cảnh báo ở thanh bên và trang cài đặt.
   storage.area('local').set({ desktopSession: { status: 'login', at: Date.now() } });

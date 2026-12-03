@@ -431,6 +431,26 @@ test('a watched auction near its end triggers one reminder notification, not one
   assert.equal(env.state.notifications[0].message, 'Sony A7');
 });
 
+test('every notification sent is kept in the notification log for the app to show again', async () => {
+  const env = loadBackground();
+  const key = `${GROUP_A}:1`;
+  env.state.local.auctions = { [key]: auction('1', { product: 'Sony A7', deadlineAt: Date.now() + 9 * MINUTE }) };
+  env.state.local.auctionWatch = { [key]: { addedAt: Date.now() } };
+  env.state.local.auctionNotifications = [{ id: 'old', at: Date.now() - MINUTE, kind: 'price', title: 'Giá tăng', message: 'Lens' }];
+
+  await tick(env);
+  await tick(env);
+
+  const log = plain(env.state.local.auctionNotifications);
+  assert.equal(log.length, 2, 'không ghi lại khi không gửi thêm thông báo');
+  assert.equal(log[0].kind, 'reminder');
+  assert.equal(log[0].title, env.state.notifications[0].title);
+  assert.equal(log[0].message, 'Sony A7');
+  assert.equal(log[0].key, key);
+  assert.equal(log[0].url, auction('1').url);
+  assert.equal(log[1].id, 'old');
+});
+
 test('an unwatched auction is not reminded unless reminders are set to all', async () => {
   const env = loadBackground();
   env.state.local.auctions = { [`${GROUP_A}:1`]: auction('1', { deadlineAt: Date.now() + 5 * MINUTE }) };
