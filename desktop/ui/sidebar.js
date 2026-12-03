@@ -47,10 +47,12 @@
         h('span', { class: 'status-text' }, h('strong', { text: 'Chưa đăng nhập Facebook' }), h('small', { text: 'Bấm để đăng nhập' }))
       );
     }
+    // Bấm vào ô trạng thái quét (đang quét hoặc đã xong) để mở popup chi tiết.
+    const showSweep = { type: 'button', title: 'Xem chi tiết lượt quét', ...activate(ctx.showSweep) };
     if (state.sweep.running) {
       return h(
-        'div',
-        { class: 'side-status busy', role: 'status' },
+        'button',
+        { class: 'side-status busy', 'aria-live': 'polite', ...showSweep },
         h('span', { class: 'spinner', 'aria-hidden': 'true' }),
         h('span', { class: 'status-text' }, h('strong', { text: 'Đang quét…' }), h('small', { text: state.sweep.phase || 'Đang mở Facebook' }))
       );
@@ -58,8 +60,8 @@
     const finished = state.sweep.finishedAt;
     const title = !finished ? 'Chưa quét lần nào' : SWEEP_OUTCOMES[state.sweep.result] || 'Quét xong';
     return h(
-      'div',
-      { class: 'side-status', role: 'status' },
+      'button',
+      { class: 'side-status', 'aria-live': 'polite', ...showSweep },
       h('span', { class: 'status-dot ok' }),
       h('span', { class: 'status-text' }, h('strong', { text: title }), h('small', { text: finished ? formatAgo(now - finished) : 'Bấm Quét để bắt đầu' }))
     );

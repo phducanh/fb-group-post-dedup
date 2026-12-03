@@ -91,6 +91,26 @@ pre { margin: 0; }
   border: 2px solid var(--fill); border-top-color: var(--accent); animation: spin 0.8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+button.side-status { cursor: default; transition: background-color var(--t-fast) var(--ease-out); }
+button.side-status:not(.warn):not(.danger):hover { background: color-mix(in srgb, var(--fill), var(--text) 6%); }
+button.side-status .status-text { flex: 1; }
+
+/* Popup chi tiết lượt quét (bấm vào ô trạng thái quét). */
+.sheet:has(.sweep-detail) { width: 460px; }
+.sweep-info { display: flex; flex-direction: column; gap: 12px; }
+.sweep-phase { margin: -4px 0 0; color: var(--accent); font-weight: 600; font-size: 13px; }
+.sweep-phase.offline { color: var(--warning); }
+.sweep-kinds { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--radius); background: var(--fill); }
+.sweep-kind { display: grid; gap: 4px; }
+.sweep-kind progress { width: 100%; height: 4px; appearance: none; border: 0; border-radius: 2px; overflow: hidden; background: var(--separator); }
+.sweep-kind progress::-webkit-progress-bar { background: var(--separator); }
+.sweep-kind progress::-webkit-progress-value { background: var(--accent); border-radius: 2px; }
+.sweep-log-title { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.sweep-log {
+  margin: 0; padding: 0 0 0 18px; max-height: 220px; overflow-y: auto; font-size: 12px; line-height: 1.45;
+  display: grid; gap: 3px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+}
+.sweep-log li::marker { color: var(--text-3); }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
 
 /* ---------- Content ---------- */

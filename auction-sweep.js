@@ -96,7 +96,7 @@
     if (!step) return;
     const log = [...(state.log || []), logEntry(step, report)].slice(-MAX_LOG_ENTRIES);
     await writeState({ ...state, log });
-    await setStatus({ running: true, phase: describe(state), startedAt: state.startedAt, log });
+    await setStatus({ running: true, phase: describe(state), progress: progressOf(state), startedAt: state.startedAt, log });
   }
 
   async function readGroups() {
@@ -252,6 +252,31 @@
     new: 'Đang đọc bài mới',
   };
 
+  const PROGRESS_LABELS = {
+    known: 'Cập nhật bài đã có',
+    search: 'Tìm link bài',
+    group: 'Tìm bài mới trong nhóm',
+    new: 'Đọc bài mới',
+  };
+
+  const kindOf = (step) => (step.mode === 'group' ? 'group' : step.kind);
+
+  // Tiến độ chi tiết cho popup trạng thái: bước hiện tại và mỗi loại bước đã xong bao nhiêu.
+  function progressOf(state) {
+    const step = state.steps[state.index];
+    const kinds = [...new Set(state.steps.map(kindOf))];
+    const byKind = kinds.map((kind) => ({
+      kind,
+      label: PROGRESS_LABELS[kind] || kind,
+      done: state.steps.slice(0, state.index).filter((item) => kindOf(item) === kind).length,
+      total: state.steps.filter((item) => kindOf(item) === kind).length,
+    }));
+    const current = step
+      ? { mode: step.mode, kind: kindOf(step), group: step.group, postId: step.postId || null, url: step.url }
+      : null;
+    return { index: state.index, total: state.steps.length, current, byKind };
+  }
+
   function describe(state) {
     const step = state.steps[state.index];
     const kind = step.mode === 'group' ? 'group' : step.kind;
@@ -300,7 +325,7 @@
       log: [],
     };
     await writeState(state);
-    await setStatus({ running: true, phase: 'Đang mở Facebook…', single, startedAt: state.startedAt, log: [] });
+    await setStatus({ running: true, phase: 'Đang mở Facebook…', progress: progressOf(state), single, startedAt: state.startedAt, log: [] });
     return { ok: true, running: true };
   }
 
@@ -361,6 +386,8 @@
       result,
       single: Boolean(state && state.single),
       startedAt: state ? state.startedAt : undefined,
+      // Xong trọn lượt thì mọi bước đều đã chạy; dừng giữa chừng thì giữ bước đang dở.
+      progress: state ? progressOf(result === 'done' ? { ...state, index: state.steps.length } : state) : undefined,
       finishedAt: Date.now(),
       log: state ? state.log || [] : [],
     });
@@ -388,6 +415,7 @@
     await setStatus({
       running: true,
       phase: describe(state),
+      progress: progressOf(state),
       currentKey: step.mode === 'group' ? null : step.key,
       startedAt: state.startedAt,
       log: state.log || [],
@@ -444,12 +472,26 @@
     await writeState({ ...state, paused: true, stepStarted: true, offlineSince, offlineRetries: retries, log });
     await chrome.alarms.clear(WATCHDOG_ALARM);
     await chrome.alarms.create(OFFLINE_ALARM, { delayInMinutes: OFFLINE_CHECK_MIN });
-    await setStatus({ running: true, phase: OFFLINE_PHASE, offline: true, startedAt: state.startedAt, log });
+    await setStatus({
+      running: true,
+      phase: OFFLINE_PHASE,
+      offline: true,
+      offlineSince,
+      progress: progressOf(state),
+      startedAt: state.startedAt,
+      log,
+    });
   }
 
   async function resumeAfterOffline(state) {
     await writeState({ ...state, paused: false, offlineSince: null, stepStarted: false });
-    await setStatus({ running: true, phase: describe(state), startedAt: state.startedAt, log: state.log || [] });
+    await setStatus({
+      running: true,
+      phase: describe(state),
+      progress: progressOf(state),
+      startedAt: state.startedAt,
+      log: state.log || [],
+    });
     try {
       await chrome.tabs.update(state.tabId, { url: state.steps[state.index].url });
     } catch (_error) {

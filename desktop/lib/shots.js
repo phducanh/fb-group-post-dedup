@@ -133,6 +133,40 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await click('[data-focus-id="page-notifications"]');
   await shot('7b-dark-notifications');
 
+  // Đang quét: bấm ô trạng thái ở thanh bên để xem chi tiết lượt quét.
+  const now = Date.now();
+  storage.area('local').set({
+    auctionSweepStatus: {
+      running: true,
+      phase: 'Đang tìm bài mới trong nhóm 1/2',
+      startedAt: now - 4 * MIN - 12000,
+      updatedAt: now,
+      progress: {
+        index: 3,
+        total: 6,
+        current: { mode: 'group', kind: 'group', group: '316605308060947', postId: null, url: 'https://www.facebook.com/groups/316605308060947/' },
+        byKind: [
+          { kind: 'known', label: 'Cập nhật bài đã có', done: 3, total: 3 },
+          { kind: 'group', label: 'Tìm bài mới trong nhóm', done: 0, total: 2 },
+          { kind: 'search', label: 'Tìm link bài', done: 0, total: 1 },
+        ],
+      },
+      log: [
+        { mode: 'post', group: '316605308060947', postId: '101' },
+        { mode: 'post', group: '316605308060947', postId: '102', reason: 'bài đã bị xoá hoặc không xem được' },
+        { mode: 'post', group: '316605308060947', postId: '103' },
+      ],
+    },
+  });
+  await click('.side-status');
+  await shot('7c-dark-sweep-detail');
+  await page("document.getElementById('sheet').close()");
+  nativeTheme.themeSource = 'light';
+  await click('.side-status');
+  await shot('7d-sweep-detail');
+  await page("document.getElementById('sheet').close()");
+  nativeTheme.themeSource = 'dark';
+
   // Phiên Facebook hết hạn: cảnh báo ở thanh bên và trang cài đặt.
   storage.area('local').set({ desktopSession: { status: 'login', at: Date.now() } });
   await click('[data-focus-id="page-settings"]');

@@ -783,6 +783,80 @@ test('parseAuctionPost reads the bid step written in the usual ways', () => {
   assert.equal(step('Bid\nBG: 30k'), 30000);
 });
 
+test('parseAuctionPost reads the bid step behind a qualifier or written as a sequence', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;
+
+  assert.equal(step('Khởi điểm: 0đ. Bước giá tối thiểu 50k.'), 50000);
+  assert.equal(step('Khởi điểm: 500k . Bước giá tối thiểu 30k .'), 30000);
+  assert.equal(step('Bid\nBước giá ít nhất 20k'), 20000);
+  assert.equal(step('Bid\n-Bước nhảy: chia hết cho 10k'), 10000);
+  assert.equal(step('Bid\n-Bước nhảy: chia hết cho 10'), 10000);
+  assert.equal(step('Bid\nBước nhảy : 10,20,30....'), 10000);
+  assert.equal(step('Bid\nBước nhảy: ,20,30…'), 10000);
+  assert.equal(step('Khởi điểm :0đ\nBước giá \n : bước nhảy 10,20\nMua đứt : inbox'), 10000);
+  assert.equal(step('Bid\nBước nhảy 100,200,300'), 100000);
+  assert.equal(step('Bid\nBước giá 1,500,000đ'), 1500000);
+  assert.equal(step('Bid\nBước giá 1,5tr'), 1500000);
+  assert.equal(step('Bid\nBước giá 1,25'), 1250000);
+});
+
+test('parseAuctionPost reads a list of allowed bids as the gap between them, never as one glued number', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;
+
+  ['5,10,15,20', '5, 10, 15, 20...', '5.10.15.20', '5-10-15-20', '5 - 10 - 15 - 20', '5/10/15/20', '5;10;15;20',
+    '5->10->15->20', '5 10 15 20', '5,10,15,20k', '5k,10k,15k,20k', '5,10,15,20 nghìn', '5.10.15.20đ']
+    .forEach((list) => assert.equal(step(`Bid\nBước nhảy: ${list}`), 5000, list));
+  assert.equal(step('Bid\nBước giá 1tr,2tr,3tr'), 1000000);
+  assert.equal(step('Bid\nBG 50,100,150'), 50000);
+});
+
+test('parseAuctionPost reads a divisibility or rounding rule as the bid step', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;
+
+  assert.equal(step('Bid\nBước giá: chia hết cho 10'), 10000);
+  assert.equal(step('Bid\nGiá chia hết cho 10k'), 10000);
+  assert.equal(step('Bid\nTrả giá chia hết cho 10 nhé'), 10000);
+  assert.equal(step('Bid\nBước giá: chia tròn 10k'), 10000);
+  assert.equal(step('Bid\nBước giá chia tròn chục'), 10000);
+  assert.equal(step('Bid\nRa giá chẵn chục'), 10000);
+  assert.equal(step('Bid\nBước nhảy: tròn trăm'), 100000);
+  assert.equal(step('Bid\nBước giá từ 30k'), 30000);
+  assert.equal(step('Bid\nMỗi lần tối thiểu 30k'), 30000);
+  assert.equal(step('Bid\nMỗi lần trả thêm ít nhất 20k'), 20000);
+});
+
+test('the explicit minimum step wins over a divisibility rule written next to it', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;
+
+  assert.equal(step('Bid\nBước giá: 20k trở lên (chia hết cho 10)'), 20000);
+  assert.equal(step('Bid\nChia hết cho 10k\nBước giá tối thiểu 50k'), 50000);
+  assert.equal(step('Bid\nChia tròn chục\nBước nhảy 30k'), 30000);
+});
+
+test('rounding words that are not about the bid are not read as a step', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;
+
+  assert.equal(step('Bid\nGiá trị tròn chục triệu'), null);
+  assert.equal(step('Bid\nĐồng hồ mặt tròn, chục năm tuổi'), null);
+  assert.equal(step('Bid\nMỗi lần 1 người'), null);
+});
+
+test('parseAuctionPost does not read unrelated numbers after the step as a list', () => {
+  const { parseAuctionPost } = require('../auction-records.js');
+  const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;
+
+  assert.equal(step('Bid\nBước giá 20k 21h kết thúc'), 20000);
+  assert.equal(step('Bid\nBước giá 50k 10/12 chốt'), 50000);
+  assert.equal(step('Bid\nBước giá 1.500.000đ'), 1500000);
+  assert.equal(step('Bid\nBước nhảy 5,10,20,50'), null);
+  assert.equal(step('Gần cuối giờ sẽ có giảm bước nhảy xuống 1k\nBước nhảy: 5k và chia hết 5k'), 5000);
+});
+
 test('parseAuctionPost does not mistake a numbered step or a missing step for a bid step', () => {
   const { parseAuctionPost } = require('../auction-records.js');
   const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;

@@ -71,9 +71,33 @@
     /(gia khoi diem|khoi diem|gia khoi dau|gkd|gia start|starting bid|starting price|start price|start|gia mo|mo gia|gia goc)\s*[:\-=]?\s*/g;
   // Bước giá: cách viết rõ ràng trước ("bước giá", "bước nhảy", "step"...); "bước 200k" ngắn gọn chỉ nhận khi
   // theo sau là số tiền có đơn vị, để "Bước 1: chuẩn bị tiền" không bị đọc thành bước giá.
-  const STEP_PRICE_PATTERN =
-    /(buoc gia|buoc nhay|nhay gia|\bnhay|\bstep|min bid|moi lan tang(?: toi thieu| them)?|tang toi thieu|tang them|\bbg)\s*[:\-=+]?\s*/g;
+  // Từ bổ nghĩa giữa nhãn và số: "bước giá tối thiểu 50k", "bước nhảy: chia hết cho 10k".
+  const STEP_QUALIFIER = String.raw`(?:(?:toi thieu|it nhat|minimum|min|la|tu|chia (?:het|tron|chan)(?: cho)?)\s*[:\-=]?\s*)?`;
+  // "Mỗi lần" chỉ là nhãn bước giá khi đi kèm "tăng" hoặc "tối thiểu/ít nhất" ("mỗi lần 1 người" thì không).
+  const STEP_LABEL = String.raw`(buoc gia|buoc nhay|nhay gia|\bnhay|\bstep|min bid|moi lan(?: tang| tra| ra gia| bid| dat)?(?: them)? (?:toi thieu|it nhat)|moi lan tang(?: them)?|tang toi thieu|tang them|\bbg)`;
+  // Không có nhãn bước giá nhưng ghi luật chia: "giá chia hết cho 10k", "trả giá chia tròn 10".
+  const DIVISIBLE_STEP_PATTERN = /chia (?:het|tron|chan)(?: cho)?\s*[:\-=]?\s*/g;
+  // "chia tròn chục", "chẵn chục", "tròn trăm": giá bội số của 10k / 100k ("tròn chục triệu" thì không phải bước giá).
+  const ROUND_STEP_PATTERN = /(?:^|[^a-z])(?:chia\s+)?(?:tron|chan)\s+(chuc|tram)(?:\s*(?:k|nghin|ngan))?(?![a-z])(?!\s*(?:trieu|tr|cu|m)(?![a-z]))/;
+  const ROUND_STEPS = { chuc: 10000, tram: 100000 };
+  const STEP_PRICE_PATTERN = new RegExp(String.raw`${STEP_LABEL}\s*[:\-=+]?\s*${STEP_QUALIFIER}`, 'g');
   const SHORT_STEP_PATTERN = /\bbuoc\s*[:\-=+]?\s*(?=\d[\d.,]*\s*(?:k|tr|trieu|nghin|ngan|d|vnd)\b|\d{4,})/g;
+  // Bước giá viết thành dãy giá hợp lệ: "bước nhảy: 5,10,15,20", "10-20-30k", "5k/10k/15k", ",20,30…" = khoảng
+  // cách giữa các số. Không được đọc cả dãy thành một số ("5,10,15,20" ≠ 5.101.520đ).
+  const SEQUENCE_UNIT = String.raw`(?:k|nghin|ngan|tr|trieu|vnd|d)`;
+  const SEQUENCE_ITEM = String.raw`\d{1,4}(?!\d)\s*${SEQUENCE_UNIT}?(?![a-z\d])`;
+  const SEQUENCE_SEPARATOR = String.raw`(?:\s*(?:->|=>|[,.;/\-])\s*|\s+)`;
+  const STEP_SEQUENCE_PATTERN = new RegExp(
+    String.raw`${STEP_LABEL}\s*[:\-=+]?\s*${STEP_QUALIFIER},?\s*(${SEQUENCE_ITEM}(?:${SEQUENCE_SEPARATOR}${SEQUENCE_ITEM})+)`,
+    'g'
+  );
+  // Chỉ đơn vị nghìn/triệu đổi nghĩa dãy; "5,10,15đ" vẫn là nghìn như số trần (dãy tối đa 4 chữ số).
+  const SEQUENCE_UNIT_PATTERN = /\d\s*(k|nghin|ngan|tr|trieu)(?![a-z])/;
+  // Dãy chỉ hai số dễ nhầm số thập phân ("1,5" = 1,5 triệu) hay giờ/ngày ("20k 21"): chỉ nhận "10,20"
+  // (cách nhau dấu phẩy, số đầu >= 10, số sau <= 2 chữ số). Từ ba số trở lên phải là cấp số cộng.
+  const MIN_SEQUENCE_START = 10;
+  const MAX_SEQUENCE_PAIR_DIGITS = 2;
+  const MIN_PROGRESSION_LENGTH = 3;
   const CURRENT_PRICE_PATTERN =
     /(gia hien tai|hien tai|gia cao nhat|cao nhat|top bid|current bid|current price|current|dang o muc|gia dang)\s*[:\-=]?\s*/g;
   const BUY_NOW_PATTERN = /(gia mua ngay|mua ngay|gia mua dut|mua dut|gia dut|\bdut\b|\bbin\b|buy now)\s*[:\-=]?\s*/g;
@@ -255,14 +279,58 @@
     for (const match of normalized.matchAll(pattern)) {
       const rest = normalized.slice(match.index + match[0].length);
       const money = new RegExp(`^${MONEY_PATTERN.source}`).exec(rest);
-      const amount = money && amountFromMatch(money);
+      const amount = money && (amountFromMatch(money) ?? amountIgnoringDetachedTail(money));
       if (amount || (allowZero && amount === 0)) return amount;
     }
     return null;
   }
 
+  // "Bước giá 50k 10/12": "10" cách sau "50k" là chuyện khác (ngày, giờ), không phải phần lẻ kiểu "1k2".
+  function amountIgnoringDetachedTail(money) {
+    const [text, rawNumber, unit, tail, tailUnit] = money;
+    const isDetached = unit && tail && !tailUnit && new RegExp(String.raw`${unit}\s+${tail}`).test(text);
+    return isDetached ? amountFromMatch([text, rawNumber, unit]) : null;
+  }
+
+  // Khoảng cách của dãy đều: cấp số cộng >= 3 số ở đầu dãy ("5,10,15,20", "100,200,300") hoặc cặp "10,20".
+  // Dãy không đều ("1,500,000", "5,10,20,50") thì null.
+  function sequenceGap(list) {
+    const numbers = (list.match(/\d+/g) || []).map(Number);
+    const gap = numbers[1] - numbers[0];
+    if (!(gap > 0)) return null;
+    let length = 2;
+    while (length < numbers.length && numbers[length] - numbers[length - 1] === gap) length += 1;
+    if (length >= MIN_PROGRESSION_LENGTH) return gap;
+    const secondItem = list.split(',')[1];
+    const isCommaPair = numbers.length === 2 && secondItem !== undefined && !/[^\d,\s]/.test(list);
+    const isPair = isCommaPair && numbers[0] >= MIN_SEQUENCE_START && secondItem.trim().length <= MAX_SEQUENCE_PAIR_DIGITS;
+    return isPair ? gap : null;
+  }
+
+  function stepFromSequence(normalized) {
+    for (const match of normalized.matchAll(STEP_SEQUENCE_PATTERN)) {
+      const list = match[2];
+      const gap = sequenceGap(list);
+      if (!gap) continue;
+      const unit = list.match(SEQUENCE_UNIT_PATTERN);
+      return parseAmount(`${gap}${unit ? unit[1] : ''}`);
+    }
+    return null;
+  }
+
   function stepPriceOf(normalized) {
-    return priceAfter(normalized, STEP_PRICE_PATTERN) || priceAfter(normalized, SHORT_STEP_PATTERN);
+    return (
+      stepFromSequence(normalized) ||
+      priceAfter(normalized, STEP_PRICE_PATTERN) ||
+      priceAfter(normalized, SHORT_STEP_PATTERN) ||
+      priceAfter(normalized, DIVISIBLE_STEP_PATTERN) ||
+      roundStepOf(normalized)
+    );
+  }
+
+  function roundStepOf(normalized) {
+    const match = normalized.match(ROUND_STEP_PATTERN);
+    return match ? ROUND_STEPS[match[1]] : null;
   }
 
   function parseTime(segment) {

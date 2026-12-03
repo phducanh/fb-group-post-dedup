@@ -94,6 +94,7 @@
       animate: navPending,
       toggleScan,
       scanWatched: () => store.startSweep({ force: true, watchedOnly: true }),
+      showSweep: () => root.AppSweepSheet.open({ store, sheets }),
       reloadPost,
       edit: (record) => root.AppEditSheet.open(record, { store, sheets }),
       bid: (record) => root.AppBidSheet.open(record, { store, sheets }),
