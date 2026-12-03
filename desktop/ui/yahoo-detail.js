@@ -155,6 +155,9 @@
   const SAMPLE_LINKS = {
     mercari: (id) => `https://jp.mercari.com/item/${id}`,
     offmall: (id) => `https://netmall.hardoff.co.jp/product/${id}/`,
+    surugaya: (id) => `https://www.suruga-ya.jp/product/detail/${id}`,
+    ruten: (id) => `https://www.ruten.com.tw/item/show?${id}`,
+    carousell: (id) => `https://www.carousell.com.hk/p/${id}/`,
   };
   function sampleLink(sampleId) {
     const [prefix, rest] = String(sampleId).includes(':') ? String(sampleId).split(':') : ['yahoo', sampleId];

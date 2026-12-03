@@ -6,9 +6,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
 const FACEBOOK_PARTITION = 'persist:facebook';
-const FACEBOOK_URL = /^https:\/\/(?:www|web|m)\.facebook\.com\//;
-// Trang món và trang người bán trên Yahoo Auction (chế độ Yahoo) cũng được mở ra trình duyệt.
-const YAHOO_URL = /^https:\/\/(?:page\.)?auctions\.yahoo\.co\.jp\/(?:jp\/auction|seller)\//;
+const { FACEBOOK_URL, isOpenableUrl } = require('./external-links.js');
 const REPLY_TIMEOUT_MS = 5000;
 const NO_RECEIVER = '__noReceiver';
 // Chuyển trang giữa chừng làm lần tải trước báo lỗi này: không phải lỗi thật.
@@ -178,11 +176,11 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
     notification.show();
   }
 
-  // app://… = trang của app (bảng điều khiển); link Facebook mở bằng trình duyệt mặc định.
+  // app://… = trang của app (bảng điều khiển); link Facebook và trang món của các chợ mở bằng trình duyệt.
   function openUrl(url) {
     const target = String(url || '');
     if (target.startsWith('app://')) showDashboard();
-    else if (FACEBOOK_URL.test(target) || YAHOO_URL.test(target)) openOutside(target);
+    else if (isOpenableUrl(target)) openOutside(target);
     else log(`Bỏ qua link không hợp lệ: ${target}`);
   }
 

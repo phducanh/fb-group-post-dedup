@@ -174,3 +174,36 @@ test('Mercari item page price is read from the converted-currency note when show
   const html = '<div data-testid="price"><span>VND</span><span>18,824,400</span></div><div data-testid="converted-currency-section" class="x"><span>(</span><span>¥</span><span>109,000</span><span> 為替レート更新日時 12月3日 02:10 UTC</span><span>)</span></div>';
   assert.equal(P.parseMercariItemPrice(html), 109000);
 });
+
+test('item, Buyee and seller links of every market can be opened; other sites cannot', () => {
+  const { isOpenableUrl } = require('../desktop/lib/external-links.js');
+  [
+    'https://auctions.yahoo.co.jp/jp/auction/h1244812435',
+    'https://auctions.yahoo.co.jp/seller/abc',
+    'https://www.facebook.com/groups/1/posts/2/',
+    'https://jp.mercari.com/item/m27165747023',
+    'https://jp.mercari.com/shops/product/abc123',
+    'https://buyee.jp/mercari/item/m27165747023',
+    'https://netmall.hardoff.co.jp/product/5501234/',
+    'https://www.daangn.com/kr/buy-sell/%EA%B0%80%EC%98%A4%ED%82%B9-apk8ra5hfy8j/',
+    'https://www.ruten.com.tw/item/show?22436171532871',
+    'https://www.carousell.com.hk/p/1234567/',
+  ].forEach((url) => assert.equal(isOpenableUrl(url), true, url));
+  [
+    'http://jp.mercari.com/item/m1',
+    'https://jp.mercari.com.evil.example/item/m1',
+    'https://evil.example/?https://jp.mercari.com/item/m1',
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    '',
+  ].forEach((url) => assert.equal(isOpenableUrl(url), false, url));
+});
+
+test('every stored listing link from the parsers is openable', () => {
+  const { isOpenableUrl } = require('../desktop/lib/external-links.js');
+  const cells = [{ rawId: 'm1', title: 'x', priceValue: 1000, priceCurrency: 'JPY', isShop: false }, { rawId: 's1', title: 'x', priceValue: 1000, priceCurrency: 'JPY', isShop: true }];
+  P.mercariItems(cells, 1).forEach((item) => {
+    assert.ok(isOpenableUrl(item.url), item.url);
+    if (item.buyeeUrl) assert.ok(isOpenableUrl(item.buyeeUrl), item.buyeeUrl);
+  });
+});
