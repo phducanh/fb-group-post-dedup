@@ -9,6 +9,8 @@ const FACEBOOK_PARTITION = 'persist:facebook';
 const FACEBOOK_URL = /^https:\/\/(?:www|web|m)\.facebook\.com\//;
 const REPLY_TIMEOUT_MS = 5000;
 const NO_RECEIVER = '__noReceiver';
+// Chuyển trang giữa chừng làm lần tải trước báo lỗi này: không phải lỗi thật.
+const ERR_ABORTED_CODE = -3;
 
 function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, checkSession, onSessionProblem, onSessionOk, log, allowLocalPages = false, openExternal }) {
   const { BrowserWindow, Notification, shell, session, ipcMain } = electron;
@@ -81,6 +83,12 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
       } catch (error) {
         return log(`Không kiểm tra được phiên Facebook: ${error.message}`);
       }
+    });
+    // Trang không tải được (thường do mất mạng): báo ngay để lượt quét chờ mạng thay vì đợi hết giờ chờ bước.
+    contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+      if (!isMainFrame || code === ERR_ABORTED_CODE) return undefined;
+      log(`Không tải được ${url}: ${description}`);
+      return getDispatch().tabUpdated(contents.id, { status: 'complete', loadFailed: true });
     });
   }
 

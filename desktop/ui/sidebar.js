@@ -5,6 +5,7 @@
   const { h, icon, swapIfChanged, reconcile, activate } = root.AppDom;
   const { formatAgo } = root.AppFormat;
 
+  const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
   const VIEW_ICONS = { running: 'bolt', soon: 'clock', watched: 'star', mine: 'person', unknown: 'help', ended: 'done', all: 'list' };
 
   function item({ focusId, iconName, label, count, active, onClick }) {
@@ -49,7 +50,7 @@
       );
     }
     const finished = state.sweep.finishedAt;
-    const title = !finished ? 'Chưa quét lần nào' : state.sweep.result === 'stopped' ? 'Đã dừng quét' : 'Quét xong';
+    const title = !finished ? 'Chưa quét lần nào' : SWEEP_OUTCOMES[state.sweep.result] || 'Quét xong';
     return h(
       'div',
       { class: 'side-status', role: 'status' },

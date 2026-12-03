@@ -47,6 +47,20 @@
   const MAX_LOG_ENTRIES = 100;
   const NO_REPLY_REASON = 'hết giờ chờ, không có phản hồi';
   const NOT_REACHED_REASON = 'không gửi được lệnh tới trang (extension chưa chạy trên trang này)';
+  const LOAD_FAILED_REASON = 'trang không tải được';
+  // Mất mạng giữa lượt quét: tạm dừng ở bước đang dở, cứ chừng này kiểm tra mạng một lần; có mạng lại
+  // thì mở lại đúng bước đó. Mất mạng quá lâu thì dừng hẳn (kết quả 'offline').
+  const OFFLINE_ALARM = 'auctionSweepOffline';
+  const OFFLINE_CHECK_MIN = 0.5;
+  const MAX_OFFLINE_MS = 15 * 60 * 1000;
+  // Mạng chập chờn: một bước bị mất mạng quá chừng này lần thì bỏ qua để lượt quét không kẹt mãi.
+  const MAX_OFFLINE_RETRIES = 3;
+  const PROBE_URL = 'https://www.facebook.com/favicon.ico';
+  const PROBE_TIMEOUT_MS = 8000;
+  const OFFLINE_PHASE = 'Mất mạng — chờ có mạng lại để quét tiếp…';
+  const OFFLINE_REASON = 'mất mạng, chờ có mạng lại để quét lại bước này';
+  const OFFLINE_SKIP_REASON = 'mạng chập chờn, bỏ qua bước này';
+  const OFFLINE_GIVE_UP_REASON = 'mất mạng quá lâu, dừng quét';
 
   async function readState() {
     const stored = await chrome.storage.session.get(STATE_KEY);
@@ -295,9 +309,10 @@
     const current = await readState();
     if (current && current.running) return { ok: true, running: true };
     const status = await readStatus();
-    if (!force && !status.single && status.finishedAt && status.finishedAt > Date.now() - FRESH_MS) {
-      return { ok: true, skipped: true };
-    }
+    const isFresh = status.result !== 'offline' && status.finishedAt > Date.now() - FRESH_MS;
+    if (!force && !status.single && isFresh) return { ok: true, skipped: true };
+    // Quét nền lúc mất mạng chỉ mở cửa sổ để chờ: bỏ qua, lần kiểm tra sau tự thử lại.
+    if (auto && !(await isOnline())) return { ok: true, skipped: true, reason: 'offline' };
 
     const groups = await readGroups();
     const steps = await buildSteps(groups, watchedOnly);
@@ -333,7 +348,7 @@
     const state = await readState();
     if (state && result === 'done') await recordHealth(state);
     await writeState(null);
-    await chrome.alarms.clear(WATCHDOG_ALARM);
+    await clearAlarms();
     if (state) {
       try {
         await chrome.windows.remove(state.windowId);
@@ -377,10 +392,81 @@
       startedAt: state.startedAt,
       log: state.log || [],
     });
-    if (!(await sendRun(state))) {
-      await logCurrentStep({ reason: NOT_REACHED_REASON });
-      await advance();
+    if (!(await sendRun(state))) await skipOrPause(NOT_REACHED_REASON);
+  }
+
+  async function clearAlarms() {
+    await chrome.alarms.clear(WATCHDOG_ALARM);
+    await chrome.alarms.clear(OFFLINE_ALARM);
+  }
+
+  // Có mạng tới Facebook không. navigator.onLine báo sai khi còn Wi-Fi mà mất internet, nên thử tải
+  // một tệp nhỏ của Facebook (no-cors: chỉ cần kết nối được, không đọc nội dung). Môi trường không
+  // có fetch thì coi như có mạng để không chặn quét.
+  async function isOnline() {
+    if (root.navigator && root.navigator.onLine === false) return false;
+    if (typeof root.fetch !== 'function') return true;
+    const signal = root.AbortSignal && root.AbortSignal.timeout ? root.AbortSignal.timeout(PROBE_TIMEOUT_MS) : undefined;
+    try {
+      await root.fetch(PROBE_URL, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal });
+      return true;
+    } catch (_error) {
+      // Lỗi mạng hoặc quá giờ chờ: chính là dấu hiệu mất mạng.
+      return false;
     }
+  }
+
+  // Bước không chạy được hoặc không trọn vẹn: nếu do mất mạng thì tạm dừng chờ mạng để quét lại
+  // bước này, còn mạng thì ghi lý do rồi sang bước sau như trước.
+  async function skipOrPause(reason) {
+    if (!(await isOnline())) return pauseOffline();
+    await logCurrentStep({ reason });
+    return advance();
+  }
+
+  function withLogLine(state, reason) {
+    const line = logEntry(state.steps[state.index], { reason });
+    return [...(state.log || []), line].slice(-MAX_LOG_ENTRIES);
+  }
+
+  // Giữ nguyên bước đang dở, hẹn kiểm tra lại mạng. stepStarted = true để trang lỗi tải xong
+  // trong lúc chờ không làm bước chạy.
+  async function pauseOffline() {
+    const state = await readState();
+    if (!state || !state.running) return;
+    const retries = (state.offlineRetries || 0) + 1;
+    if (retries > MAX_OFFLINE_RETRIES) {
+      await logCurrentStep({ reason: OFFLINE_SKIP_REASON });
+      return advance();
+    }
+    const log = state.paused ? state.log || [] : withLogLine(state, OFFLINE_REASON);
+    const offlineSince = state.offlineSince || Date.now();
+    await writeState({ ...state, paused: true, stepStarted: true, offlineSince, offlineRetries: retries, log });
+    await chrome.alarms.clear(WATCHDOG_ALARM);
+    await chrome.alarms.create(OFFLINE_ALARM, { delayInMinutes: OFFLINE_CHECK_MIN });
+    await setStatus({ running: true, phase: OFFLINE_PHASE, offline: true, startedAt: state.startedAt, log });
+  }
+
+  async function resumeAfterOffline(state) {
+    await writeState({ ...state, paused: false, offlineSince: null, stepStarted: false });
+    await setStatus({ running: true, phase: describe(state), startedAt: state.startedAt, log: state.log || [] });
+    try {
+      await chrome.tabs.update(state.tabId, { url: state.steps[state.index].url });
+    } catch (_error) {
+      // Cửa sổ quét đã bị đóng trong lúc chờ mạng.
+      await finish('stopped');
+    }
+  }
+
+  async function checkConnection() {
+    const state = await readState();
+    if (!state || !state.running || !state.paused) return;
+    if (await isOnline()) return resumeAfterOffline(state);
+    if (Date.now() - state.offlineSince >= MAX_OFFLINE_MS) {
+      await writeState({ ...state, log: withLogLine(state, OFFLINE_GIVE_UP_REASON) });
+      return finish('offline');
+    }
+    await chrome.alarms.create(OFFLINE_ALARM, { delayInMinutes: OFFLINE_CHECK_MIN });
   }
 
   // Nghỉ ngẫu nhiên giữa hai bước theo "tốc độ quét" (auctionPace) để không mở trang dồn dập;
@@ -407,11 +493,13 @@
     }
     if (index >= steps.length) return finish('done');
 
-    await writeState({ ...state, steps, index, postsAdded, stepStarted: false });
+    await writeState({ ...state, steps, index, postsAdded, stepStarted: false, offlineRetries: 0 });
     await pauseBetweenSteps();
     // Người dùng có thể đã dừng quét trong lúc nghỉ.
     const current = await readState();
     if (!current || !current.running) return;
+    // Mất mạng thì khỏi mở trang (chỉ ra trang lỗi): chờ có mạng rồi mới mở.
+    if (!(await isOnline())) return pauseOffline();
     try {
       await chrome.tabs.update(state.tabId, { url: steps[index].url });
     } catch (_error) {
@@ -423,6 +511,11 @@
     if (info.status !== 'complete') return;
     const state = await readState();
     if (!state || !state.running || state.tabId !== tabId || state.stepStarted) return;
+    // loadFailed: app desktop báo trang không tải được (Chrome thì hiện trang lỗi, gửi lệnh sẽ thất bại).
+    if (info.loadFailed) {
+      await writeState({ ...state, stepStarted: true });
+      return skipOrPause(LOAD_FAILED_REASON);
+    }
     await runStep(state);
   }
 
@@ -448,6 +541,14 @@
   async function onStepDone(sender, message = {}) {
     const state = await readState();
     if (!state || !sender.tab || sender.tab.id !== state.tabId) return { ok: false };
+    // Đang chờ mạng thì bước này sẽ được quét lại: bỏ qua báo cáo đến muộn.
+    if (state.paused) return { ok: true };
+    // Mất mạng giữa bước (trang tải dở, không cuộn thêm được): không tin kết quả, quét lại bước này
+    // khi có mạng, và không đánh dấu bài bị xoá / đã tìm link.
+    if (!(await isOnline())) {
+      await pauseOffline();
+      return { ok: true };
+    }
     const step = state.steps[state.index];
     if (message.unavailable && step && step.mode === 'post') await markUnavailable(step.key);
     if (step && step.mode === 'search') await markSearched(step.key);
@@ -460,7 +561,7 @@
     const state = await readState();
     if (!state || state.windowId !== windowId) return;
     await writeState(null);
-    await chrome.alarms.clear(WATCHDOG_ALARM);
+    await clearAlarms();
     await setStatus({
       running: false,
       result: 'stopped',
@@ -471,9 +572,9 @@
   }
 
   async function onAlarm(alarm) {
+    if (alarm.name === OFFLINE_ALARM) return checkConnection();
     if (alarm.name !== WATCHDOG_ALARM) return;
-    await logCurrentStep({ reason: NO_REPLY_REASON });
-    await advance();
+    await skipOrPause(NO_REPLY_REASON);
   }
 
   // Trạng thái đang quét nằm trong bộ nhớ (storage.session) còn cờ "đang quét" nằm trên đĩa: nếu app

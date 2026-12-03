@@ -29,6 +29,7 @@
     '1707439593022578',
     '640737300538643',
   ];
+  const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
   const HIDE_ENDED_KEY = 'auctionsHideEnded';
   const SORT_KEY = 'auctionsSort';
   const AUTO_SWEEP_KEY = 'auctionsAutoSweep';
@@ -739,7 +740,7 @@
     if (running) {
       nodes.sweepStatus.textContent = `${status.phase || 'Đang quét…'} (cửa sổ quét sẽ tự đóng)`;
     } else if (status && status.finishedAt) {
-      const outcome = status.result === 'stopped' ? 'Đã dừng quét' : 'Quét xong';
+      const outcome = SWEEP_OUTCOMES[status.result] || 'Quét xong';
       nodes.sweepStatus.textContent = `${outcome} lúc ${timeFormat.format(status.finishedAt)}`;
     } else {
       nodes.sweepStatus.textContent = '';

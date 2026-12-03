@@ -209,7 +209,8 @@
       mode: data.settings.backgroundSweep,
       records: data.records,
       watch: data.watch,
-      lastFinishedAt: data.status.finishedAt,
+      // Lượt trước dừng vì mất mạng thì chưa quét được gì: có mạng lại là quét ngay, không chờ hết giãn cách.
+      lastFinishedAt: data.status.result === 'offline' ? undefined : data.status.finishedAt,
       isRunning: Boolean(data.status.running),
       pace: data.settings.pace,
       quiet: data.settings.quietHours,

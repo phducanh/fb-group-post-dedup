@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -131,6 +132,13 @@ class ScannerHost(private val core: AppCore) {
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = Unit
 
         override fun onPageFinished(view: WebView, url: String) = this@ScannerHost.onPageFinished(url)
+
+        // Trang chính không tải được (thường do mất mạng): báo ngay để lượt quét chờ mạng thay vì đợi hết giờ chờ bước.
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            val id = windowId
+            if (!request.isForMainFrame || id == NO_WINDOW) return
+            core.engine.emit("engine:tab-updated", id, JSONObject().put("status", "complete").put("loadFailed", true))
+        }
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
             requestInterceptor?.invoke(request) ?: super.shouldInterceptRequest(view, request)
