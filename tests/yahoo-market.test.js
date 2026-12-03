@@ -7,7 +7,8 @@ const assert = require('node:assert/strict');
 const { classifyTitle } = require('../desktop/yahoo/yahoo-assess.js');
 const { tierOf, sampleOf, buildIndex, marketFor, dealOf, dealTag, isDeal } = require('../desktop/yahoo/yahoo-market.js');
 const { closedSearchUrl } = require('../desktop/lib/yahoo-parse.js');
-const { createYahooScanner, MARKET_KEY } = require('../desktop/lib/yahoo-scanner.js');
+const { createYahooScanner, MARKET_KEY, MAX_MARKET_QUERIES } = require('../desktop/lib/yahoo-scanner.js');
+const { searchQueries } = require('../desktop/yahoo/yahoo-catalog.js');
 
 const NOW = Date.parse('2026-12-03T12:00:00+09:00');
 const HOUR = 60 * 60 * 1000;
@@ -114,7 +115,7 @@ function searchPage(items) {
   return `<script id="__NEXT_DATA__" type="application/json">${json}</script>`;
 }
 
-test('scanner reads sold prices once a day per query', async () => {
+test('scanner reads sold prices once a day per query, a few stale queries per scan', async () => {
   const soldRaw = { auctionId: 'k123456789', title: GAOKING, price: 33000, bidCount: 12, endTime: '2026-11-30T21:00:00+09:00', itemCondition: 'USED40', seller: {} };
   const calls = [];
   const fetchImpl = async (url) => {
@@ -127,11 +128,15 @@ test('scanner reads sold prices once a day per query', async () => {
   const market = storage.read(MARKET_KEY);
   assert.equal(market.samples.k123456789.price, 33000);
   assert.equal(market.samples.k123456789.kind, 'robo');
-  const closedCalls = calls.filter((url) => url.includes('closedsearch')).length;
-  assert.ok(closedCalls > 10);
+  const closedCalls = () => calls.filter((url) => url.includes('closedsearch')).length;
+  assert.equal(closedCalls(), MAX_MARKET_QUERIES, 'only a batch of queries per scan keeps the first scan of the day short');
+
+  // Các lượt sau lấy nốt những từ khoá còn cũ cho tới khi đủ.
+  for (let scans = 0; scans < 5; scans += 1) await scan();
   assert.ok(calls.includes(closedSearchUrl('ガオキング')));
+  assert.equal(closedCalls(), searchQueries().length, 'every query read exactly once');
 
   calls.length = 0;
   await scan();
-  assert.equal(calls.filter((url) => url.includes('closedsearch')).length, 0, 'fresh queries are not fetched again');
+  assert.equal(closedCalls(), 0, 'fresh queries are not fetched again');
 });

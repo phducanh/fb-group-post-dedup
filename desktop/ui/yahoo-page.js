@@ -178,7 +178,7 @@
         scanButton.dataset.running = String(running);
         scanButton.classList.toggle('primary', !running);
         scanButton.replaceChildren(icon(running ? 'stop' : 'refresh', 14), running ? 'Dừng' : 'Quét');
-        scanButton.title = running ? 'Dừng quét' : 'Quét Yahoo, Mercari, Surugaya, Off-Mall, Daangn, Ruten, Carousell (⌘R)';
+        scanButton.title = running ? 'Dừng quét' : 'Quét Yahoo, Mercari, Off-Mall, Daangn, Ruten, Carousell cùng lúc (⌘R)';
       }
     };
     nodes.focusSearch = () => search.focus();

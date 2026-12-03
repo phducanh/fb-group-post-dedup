@@ -140,9 +140,12 @@ function closedSearchUrl(query) {
   return `https://auctions.yahoo.co.jp/closedsearch/closedsearch?${params}`;
 }
 
-function searchUrl(query) {
-  const params = new URLSearchParams({ p: query, s1: 'end', o1: 'a', n: '100' });
+const SEARCH_PAGE_SIZE = 100;
+
+/** start: vị trí món đầu trang (1, 101, ...) — trang kết quả có tối đa SEARCH_PAGE_SIZE món. */
+function searchUrl(query, start = 1) {
+  const params = new URLSearchParams({ p: query, s1: 'end', o1: 'a', n: String(SEARCH_PAGE_SIZE), ...(start > 1 ? { b: String(start) } : {}) });
   return `https://auctions.yahoo.co.jp/search/search?${params}`;
 }
 
-module.exports = { nextData, parseSearch, parseItem, stripHtml, searchUrl, closedSearchUrl, itemUrl, AUCTION_ID };
+module.exports = { nextData, parseSearch, parseItem, stripHtml, searchUrl, closedSearchUrl, itemUrl, AUCTION_ID, SEARCH_PAGE_SIZE };

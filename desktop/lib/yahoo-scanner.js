@@ -4,10 +4,11 @@
 // (yahoo-catalog.js), giữ các món là robo hợp thể / mảnh lẻ / linh kiện, rồi mở trang từng món còn hạn
 // để lấy thêm thông tin người bán, ship, mô tả. Kết quả ghi vào storage local (khoá `yahooAuctions`)
 // nên giao diện tự cập nhật; tiến độ ở `yahooScanStatus`. Chỉ đọc trang công khai, không đăng nhập.
-const { parseSearch, parseItem, searchUrl, closedSearchUrl } = require('./yahoo-parse.js');
-const { searchQueries } = require('../yahoo/yahoo-catalog.js');
+// Yahoo và từng chợ khác (shop-sources.js) chạy song song, mỗi làn tự nghỉ giữa hai trang. Chỉ chạy khi người dùng bấm Quét.
+const { parseSearch, parseItem, searchUrl, closedSearchUrl, SEARCH_PAGE_SIZE } = require('./yahoo-parse.js');
+const { searchQueries, liveQueries } = require('../yahoo/yahoo-catalog.js');
 const { classifyListing } = require('../yahoo/yahoo-assess.js');
-const { sampleOf } = require('../yahoo/yahoo-market.js');
+const { sampleOf, buildIndex, marketFor, dealOf } = require('../yahoo/yahoo-market.js');
 const { createShopSources } = require('./shop-sources.js');
 
 const ITEMS_KEY = 'yahooAuctions';
@@ -19,7 +20,11 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DETAIL_FRESH_MS = 6 * HOUR_MS;
 const DETAIL_FRESH_SOON_MS = 10 * MINUTE_MS;
 const SOON_MS = 2 * HOUR_MS;
-const MAX_DETAILS_PER_SCAN = 60;
+// Món đã đọc chi tiết rồi chỉ đọc lại khi còn dưới chừng này.
+const REFRESH_WITHIN_MS = 24 * HOUR_MS;
+const MAX_DETAILS_PER_SCAN = 30;
+// Giá đã bán: mỗi lượt lấy lại tối đa chừng này từ khoá (cũ nhất trước) để lượt quét đầu ngày không quá lâu.
+const MAX_MARKET_QUERIES = 15;
 // Món đã kết thúc giữ thêm chừng này rồi bỏ.
 const KEEP_ENDED_MS = 24 * HOUR_MS;
 // Giá đã bán của một từ khoá dùng lại chừng này rồi mới lấy lại; mẫu giá giữ tối đa chừng này.
@@ -30,6 +35,7 @@ const PAUSE_MS = 1200;
 const PAUSE_JITTER_MS = 800;
 const REQUEST_TIMEOUT_MS = 20 * 1000;
 const MAX_FAILURES_IN_ROW = 3;
+const NOT_FOUND = 404;
 const SAVE_EVERY = 5;
 
 function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, log = () => {}, sleep, now = Date.now, random = Math.random, browser = null, makeSources = createShopSources }) {
@@ -52,7 +58,7 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
       headers: { 'User-Agent': userAgent, 'Accept-Language': 'ja,en;q=0.8' },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    if (!response.ok) throw new Error(`Yahoo trả về lỗi ${response.status}`);
+    if (!response.ok) throw Object.assign(new Error(`Yahoo trả về lỗi ${response.status}`), { status: response.status });
     return response.text();
   }
 
@@ -87,37 +93,94 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     };
   }
 
-  function needsDetail(item, at) {
-    if (item.ended || !item.endTime || item.endTime <= at) return false;
-    if (!item.detailAt) return true;
-    const freshFor = item.endTime - at < SOON_MS ? DETAIL_FRESH_SOON_MS : DETAIL_FRESH_MS;
-    return at - item.detailAt > freshFor;
+  // --- Trạng thái của một lượt quét ---
+  // Các làn (Yahoo và từng chợ) chạy song song nhưng cùng sửa một danh sách món và một kho giá: mọi thay đổi đi
+  // qua updateItems / updateMarket (hàm thuần trên bản hiện tại) nên làn này không ghi đè kết quả của làn kia.
+  let items = {};
+  let market = { samples: {}, fetchedAt: {} };
+  let itemChanges = 0;
+  let lanes = {};
+  let baseStatus = {};
+
+  function updateItems(change, { save = false } = {}) {
+    items = change(items);
+    itemChanges += 1;
+    if (save || itemChanges % SAVE_EVERY === 0) saveItems(items);
+  }
+
+  function updateMarket(change) {
+    market = change(market);
+    saveMarket(market);
+  }
+
+  // Tiến độ gộp các làn đang chạy cho gọn một dòng: tiến độ của làn Yahoo (hoặc làn đầu còn chạy), các làn khác
+  // chỉ ghi tên, vd. "Yahoo: tìm "ダイボウケン" (12/24) · cùng lúc: Mercari, Daangn".
+  function setLane(id, phase, label = id) {
+    lanes = phase ? { ...lanes, [id]: { phase, label } } : Object.fromEntries(Object.entries(lanes).filter(([key]) => key !== id));
+    const [main, ...others] = [...Object.keys(lanes).filter((key) => key === 'yahoo'), ...Object.keys(lanes).filter((key) => key !== 'yahoo')];
+    const text = main ? [lanes[main].phase, others.length ? `cùng lúc: ${others.map((key) => lanes[key].label).join(', ')}` : ''].filter(Boolean).join(' · ') : '';
+    setStatus({ ...baseStatus, phase: text || 'Đang quét…', lanes: Object.keys(lanes) });
   }
 
   // Bộ lọc tên có thể chặt hơn sau mỗi bản sửa: bỏ luôn tin cũ giờ không còn là robo (vd. thẻ bài "天空神").
   const stillWanted = (item) => classifyListing(item.title).kind !== 'excluded';
 
-  function prune(items, at) {
+  function prune(list, at) {
     return Object.fromEntries(
-      Object.entries(items).filter(([, item]) => (!item.endTime || item.endTime > at - KEEP_ENDED_MS) && stillWanted(item))
+      Object.entries(list).filter(([, item]) => (!item.endTime || item.endTime > at - KEEP_ENDED_MS) && stillWanted(item))
     );
   }
 
-  async function searchPhase(items, status) {
-    const queries = searchQueries();
-    let next = { ...items };
+  function pruneMarket(current, at) {
+    const samples = Object.fromEntries(
+      Object.entries(current.samples).filter(([, sample]) => (!sample.endTime || sample.endTime > at - KEEP_SAMPLES_MS) && stillWanted(sample))
+    );
+    return { ...current, samples };
+  }
+
+  function addSamples(sold, fetched = []) {
+    const at = now();
+    const samples = sold
+      .map((item) => sampleOf({ ...item, bids: 0, isFixedPrice: true, endTime: item.endTime || at }, classifyListing(item.title)))
+      .filter(Boolean);
+    if (samples.length === 0 && fetched.length === 0) return;
+    updateMarket((current) => ({
+      samples: {
+        ...current.samples,
+        // Món đã thấy bán từ lần trước giữ ngày bán cũ.
+        ...Object.fromEntries(samples.map((sample) => [sample.id, { ...sample, endTime: (current.samples[sample.id] || sample).endTime }])),
+      },
+      fetchedAt: { ...current.fetchedAt, ...Object.fromEntries(fetched.map((key) => [key, at])) },
+    }));
+  }
+
+  // --- Làn Yahoo: tìm tin đang bán → giá đã bán → trang chi tiết ---
+
+  function addFound(found, query) {
+    const at = now();
+    updateItems((current) =>
+      found.reduce((next, item) => {
+        const kind = classifyListing(item.title);
+        return kind.kind === 'excluded' ? next : { ...next, [item.id]: mergeSearch(next[item.id], item, kind, query, at) };
+      }, current)
+    );
+  }
+
+  async function searchPhase() {
+    const queries = liveQueries();
     let failuresInRow = 0;
     let failed = 0;
     for (let index = 0; index < queries.length && !stopRequested; index += 1) {
       const { query } = queries[index];
-      setStatus({ ...status, phase: `Tìm "${query}" (${index + 1}/${queries.length})` });
+      setLane('yahoo', `Yahoo: tìm "${query}" (${index + 1}/${queries.length})`);
       try {
         const found = parseSearch(await fetchText(searchUrl(query)));
-        const at = now();
-        found.forEach((item) => {
-          const kind = classifyListing(item.title);
-          if (kind.kind !== 'excluded') next = { ...next, [item.id]: mergeSearch(next[item.id], item, kind, query, at) };
-        });
+        addFound(found, query);
+        // Trang đầy thì còn tin ở trang sau (kết quả xếp theo giờ hết hạn): đọc thêm một trang.
+        if (found.length >= SEARCH_PAGE_SIZE && !stopRequested) {
+          await pause();
+          addFound(parseSearch(await fetchText(searchUrl(query, SEARCH_PAGE_SIZE + 1))), query);
+        }
         failuresInRow = 0;
       } catch (error) {
         failed += 1;
@@ -125,62 +188,30 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
         log(`Yahoo: tìm "${query}" lỗi: ${error.message}`);
         if (failuresInRow >= MAX_FAILURES_IN_ROW) throw new Error(`Không tải được Yahoo Auction (${error.message})`);
       }
-      if ((index + 1) % SAVE_EVERY === 0) saveItems(next);
       await pause();
     }
-    return { items: next, failed };
+    return { failed };
   }
 
-  async function detailPhase(items, status) {
+  /** Giá chốt các món đã bán (closedsearch): mỗi lượt lấy lại tối đa MAX_MARKET_QUERIES từ khoá cũ nhất quá 24 giờ. */
+  async function marketPhase() {
     const at = now();
-    const ids = Object.values(items)
-      .filter((item) => needsDetail(item, at))
-      .sort((a, b) => a.endTime - b.endTime)
-      .slice(0, MAX_DETAILS_PER_SCAN)
-      .map((item) => item.id);
-    let next = { ...items };
-    let failed = 0;
-    for (let index = 0; index < ids.length && !stopRequested; index += 1) {
-      const id = ids[index];
-      setStatus({ ...status, phase: `Đọc chi tiết món ${index + 1}/${ids.length}` });
-      try {
-        const detail = parseItem(await fetchText(next[id].url));
-        next = { ...next, [id]: mergeDetail(next[id], detail, now()) };
-      } catch (error) {
-        failed += 1;
-        log(`Yahoo: đọc món ${id} lỗi: ${error.message}`);
-      }
-      if ((index + 1) % SAVE_EVERY === 0) saveItems(next);
-      await pause();
-    }
-    return { items: next, failed };
-  }
-
-  function pruneMarket(market, at) {
-    const samples = Object.fromEntries(
-      Object.entries(market.samples).filter(([, sample]) => (!sample.endTime || sample.endTime > at - KEEP_SAMPLES_MS) && stillWanted(sample))
-    );
-    return { ...market, samples };
-  }
-
-  /** Giá chốt các món đã bán (closedsearch) cho từng từ khoá chưa lấy trong 24 giờ qua. */
-  async function marketPhase(status) {
-    const at = now();
-    const start = readMarket();
-    const queries = searchQueries().filter(({ query }) => !(at - (start.fetchedAt[query] || 0) < MARKET_FRESH_MS));
-    let market = start;
+    const queries = searchQueries()
+      .filter(({ query }) => !(at - (market.fetchedAt[query] || 0) < MARKET_FRESH_MS))
+      .sort((a, b) => (market.fetchedAt[a.query] || 0) - (market.fetchedAt[b.query] || 0))
+      .slice(0, MAX_MARKET_QUERIES);
     let failed = 0;
     let failuresInRow = 0;
     for (let index = 0; index < queries.length && !stopRequested; index += 1) {
       const { query } = queries[index];
-      setStatus({ ...status, phase: `Giá đã bán "${query}" (${index + 1}/${queries.length})` });
+      setLane('yahoo', `Yahoo: giá đã bán "${query}" (${index + 1}/${queries.length})`);
       try {
         const sold = parseSearch(await fetchText(closedSearchUrl(query)));
         const samples = sold.map((item) => sampleOf(item, classifyListing(item.title))).filter(Boolean);
-        market = {
-          samples: { ...market.samples, ...Object.fromEntries(samples.map((sample) => [sample.id, sample])) },
-          fetchedAt: { ...market.fetchedAt, [query]: now() },
-        };
+        updateMarket((current) => ({
+          samples: { ...current.samples, ...Object.fromEntries(samples.map((sample) => [sample.id, sample])) },
+          fetchedAt: { ...current.fetchedAt, [query]: now() },
+        }));
         failuresInRow = 0;
       } catch (error) {
         failed += 1;
@@ -188,17 +219,74 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
         log(`Yahoo: giá đã bán "${query}" lỗi: ${error.message}`);
         if (failuresInRow >= MAX_FAILURES_IN_ROW) break;
       }
-      if ((index + 1) % SAVE_EVERY === 0) saveMarket(market);
       await pause();
     }
-    saveMarket(pruneMarket(market, now()));
     return { failed };
   }
 
-  /** Món của chợ khác: giữ thông tin cũ, cập nhật giá; nguồn quét xong không lỗi mà món không còn thì coi là đã bán. */
-  function mergeShop(items, source, found, runStartedAt, complete) {
+  /**
+   * Trang món chỉ thêm người bán, ship, mô tả: chỉ đọc món đáng xem. Bỏ món đắt hơn giá thị trường; món đã đọc
+   * rồi chỉ đọc lại khi còn dưới 24 giờ (giá, lượt đấu đổi nhanh lúc gần hết hạn).
+   */
+  function needsDetail(item, at, index) {
+    if (item.source || item.ended || !item.endTime || item.endTime <= at) return false;
+    if (dealOf(item, marketFor(item, index), at).verdict === 'high') return false;
+    if (!item.detailAt) return true;
+    const left = item.endTime - at;
+    if (left > REFRESH_WITHIN_MS) return false;
+    const freshFor = left < SOON_MS ? DETAIL_FRESH_SOON_MS : DETAIL_FRESH_MS;
+    return at - item.detailAt > freshFor;
+  }
+
+  async function detailPhase() {
     const at = now();
-    let next = { ...items };
+    const index = buildIndex(market);
+    const rankOf = (item) => dealOf(item, marketFor(item, index), at).rank;
+    // Kèo ngon trước, rồi món sắp hết hạn.
+    const ids = Object.values(items)
+      .filter((item) => needsDetail(item, at, index))
+      .map((item) => ({ id: item.id, rank: rankOf(item), endTime: item.endTime }))
+      .sort((a, b) => a.rank - b.rank || a.endTime - b.endTime)
+      .slice(0, MAX_DETAILS_PER_SCAN)
+      .map((item) => item.id);
+    let failed = 0;
+    for (let position = 0; position < ids.length && !stopRequested; position += 1) {
+      const id = ids[position];
+      setLane('yahoo', `Yahoo: đọc chi tiết ${position + 1}/${ids.length}`);
+      try {
+        const detail = parseItem(await fetchText(items[id].url));
+        updateItems((current) => (current[id] ? { ...current, [id]: mergeDetail(current[id], detail, now()) } : current));
+      } catch (error) {
+        if (error.status === NOT_FOUND) {
+          // Trang món không còn: người bán đã gỡ hoặc đã bán (hay gặp ở tin giá cố định hạn rất xa).
+          updateItems((current) => (current[id] ? { ...current, [id]: { ...current[id], ended: true, endTime: now(), detailAt: now() } } : current));
+        } else {
+          failed += 1;
+          log(`Yahoo: đọc món ${id} lỗi: ${error.message}`);
+        }
+      }
+      await pause();
+    }
+    return { failed };
+  }
+
+  async function yahooLane() {
+    try {
+      const searched = await searchPhase();
+      const priced = stopRequested ? { failed: 0 } : await marketPhase();
+      const detailed = stopRequested ? { failed: 0 } : await detailPhase();
+      return { failed: searched.failed + priced.failed + detailed.failed };
+    } finally {
+      setLane('yahoo', null);
+    }
+  }
+
+  // --- Làn các chợ khác ---
+
+  /** Món của chợ khác: giữ thông tin cũ, cập nhật giá; nguồn quét xong không lỗi mà món không còn thì coi là đã bán. */
+  function mergeShop(current, source, found, runStartedAt, complete) {
+    const at = now();
+    let next = { ...current };
     found.forEach((item) => {
       const kind = classifyListing(item.title);
       if (kind.kind === 'excluded') return;
@@ -213,66 +301,66 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     );
   }
 
-  function addSamples(sold) {
-    if (sold.length === 0) return;
-    const market = readMarket();
-    const samples = sold
-      .map((item) => sampleOf({ ...item, bids: 0, isFixedPrice: true, endTime: item.endTime || now() }, classifyListing(item.title)))
-      .filter(Boolean)
-      .map((sample) => [sample.id, { ...sample, endTime: (market.samples[sample.id] || sample).endTime }]);
-    saveMarket({ ...market, samples: { ...market.samples, ...Object.fromEntries(samples) } });
-  }
-
-  /** Mercari, Surugaya, Off-Mall, Daangn, Ruten, Carousell. */
-  async function shopsPhase(items, status) {
+  async function runSource(source) {
+    const startedAt = now();
     const step = async (phase) => {
       if (stopRequested) return false;
-      setStatus({ ...status, phase });
+      setLane(source.id, phase, source.label);
       await pause();
       return !stopRequested;
     };
-    const fetchJson = (url) => fetchText(url);
-    const sources = makeSources({ fetchText: fetchJson, browser, step, log });
-    let next = items;
-    let failed = 0;
-    for (const source of sources) {
-      if (stopRequested) break;
-      const startedAt = now();
-      try {
-        const result = await source.run();
-        if (result.skipped) continue;
-        next = mergeShop(next, source.id, result.items, startedAt, !result.stopped && result.failed === 0);
-        addSamples(result.sold);
-        failed += result.failed;
-        saveItems(next);
-      } catch (error) {
-        failed += 1;
-        log(`${source.label}: lỗi: ${error.message}`);
-      }
+    try {
+      const result = await source.run(step);
+      if (result.skipped) return { failed: 0 };
+      updateItems((current) => mergeShop(current, source.id, result.items, startedAt, !result.stopped && result.failed === 0), { save: true });
+      addSamples(result.sold, result.fetched || []);
+      return { failed: result.failed };
+    } catch (error) {
+      log(`${source.label}: lỗi: ${error.message}`);
+      return { failed: 1 };
+    } finally {
+      setLane(source.id, null);
     }
-    if (browser && browser.close) browser.close();
-    return { items: next, failed };
+  }
+
+  /**
+   * Mỗi chợ một làn, chạy song song với Yahoo (khác máy chủ nên không dồn tải lên chợ nào; mỗi làn vẫn nghỉ
+   * giữa hai trang như cũ). Các chợ đọc qua cửa sổ trình duyệt dùng chung một cửa sổ nên xếp chung một làn.
+   */
+  async function shopLanes() {
+    const isFresh = (key) => now() - (market.fetchedAt[key] || 0) < MARKET_FRESH_MS;
+    const sources = makeSources({ fetchText, browser, step: async () => !stopRequested, isFresh, log });
+    const viaBrowser = sources.filter((source) => source.via === 'browser');
+    const browserLane = async () => {
+      let failed = 0;
+      for (const source of viaBrowser) if (!stopRequested) failed += (await runSource(source)).failed;
+      if (browser && browser.close) browser.close();
+      return { failed };
+    };
+    const others = sources.filter((source) => source.via !== 'browser').map((source) => runSource(source));
+    const results = await Promise.all([browserLane(), ...others]);
+    return { failed: results.reduce((sum, result) => sum + result.failed, 0) };
   }
 
   async function run() {
     const startedAt = now();
-    const status = { running: true, startedAt };
+    baseStatus = { running: true, startedAt };
+    lanes = {};
+    items = readItems();
+    market = readMarket();
+    itemChanges = 0;
     try {
-      const searched = await searchPhase(readItems(), status);
-      const priced = stopRequested ? { failed: 0 } : await marketPhase(status);
-      const detailed = stopRequested ? { items: searched.items, failed: 0 } : await detailPhase(searched.items, status);
-      const shops = stopRequested ? { items: detailed.items, failed: 0 } : await shopsPhase(detailed.items, status);
-      const items = prune(shops.items, now());
-      saveItems(items);
-      const failed = searched.failed + priced.failed + detailed.failed + shops.failed;
-      setStatus({
-        running: false,
-        startedAt,
-        finishedAt: now(),
-        outcome: stopRequested ? 'stopped' : 'done',
-        count: Object.keys(items).length,
-        failed,
-      });
+      // Yahoo lỗi hẳn (vd. mất mạng) thì các chợ khác vẫn chạy hết rồi mới báo lỗi.
+      const [yahoo, shops] = await Promise.all([yahooLane().catch((error) => ({ failed: 1, error })), shopLanes()]);
+      updateItems((current) => prune(current, now()), { save: true });
+      updateMarket((current) => pruneMarket(current, now()));
+      const finished = { running: false, startedAt, finishedAt: now(), count: Object.keys(items).length, failed: yahoo.failed + shops.failed };
+      if (yahoo.error) {
+        log(`Yahoo: lượt quét dừng vì lỗi: ${yahoo.error.message}`);
+        setStatus({ ...finished, outcome: 'error', error: yahoo.error.message });
+      } else {
+        setStatus({ ...finished, outcome: stopRequested ? 'stopped' : 'done' });
+      }
     } catch (error) {
       log(`Yahoo: lượt quét dừng vì lỗi: ${error.message}`);
       setStatus({ running: false, startedAt, finishedAt: now(), outcome: 'error', error: error.message });
@@ -287,7 +375,7 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     if (running) return { ok: false, reason: 'busy' };
     running = true;
     stopRequested = false;
-    setStatus({ running: true, startedAt: now(), phase: 'Bắt đầu quét Yahoo Auction…' });
+    setStatus({ running: true, startedAt: now(), phase: 'Bắt đầu quét…' });
     const done = run();
     return { ok: true, done };
   }
@@ -306,4 +394,4 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
   return { start, stop, recover, isRunning: () => running };
 }
 
-module.exports = { createYahooScanner, ITEMS_KEY, STATUS_KEY, MARKET_KEY, MAX_DETAILS_PER_SCAN };
+module.exports = { createYahooScanner, ITEMS_KEY, STATUS_KEY, MARKET_KEY, MAX_DETAILS_PER_SCAN, MAX_MARKET_QUERIES };

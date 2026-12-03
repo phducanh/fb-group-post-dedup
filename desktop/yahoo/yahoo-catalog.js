@@ -170,17 +170,35 @@
 
   // Mỗi series: tìm theo tên series (bản DX, hợp thể, đồ tách lẻ) và theo tên từng robo hợp thể.
   const SERIES_SUFFIXES = ['DX', '合体', '分売'];
+  // Lượt quét tin đang bán chỉ dùng các từ khoá này của series: tin 分売 của bộ DX đều có trong kết quả "DX".
+  const LIVE_SUFFIXES = ['DX', '合体'];
+  // Robo mà mọi tin DX đều đã nằm trong kết quả tìm theo tên series (đo trên dữ liệu quét thật, 12/2026):
+  // tìm riêng chỉ tốn thêm trang. Giá đã bán vẫn tìm đủ theo từng tên để có đủ mẫu giá cho từng robo.
+  const LIVE_SKIP = new Set([
+    'ガオキングストライカー', 'ガオナイト',
+    '天空轟雷旋風神', '天空旋風神', '轟雷旋風神', '天雷旋風神',
+    'マックスオージャ', 'アバレンオー', 'キラーオー',
+    'デカレンジャーロボ', 'デカウイングロボ',
+    'アルティメットダイボウケン', 'スーパーダイボウケン', 'ダイタンケン', 'ダイボイジャー', 'サイレンビルダー',
+  ]);
 
+  // Tên chung chung tìm kèm tên series, không thì trang kết quả toàn đồ khác trùng tên.
+  const roboQuery = (series, [jp, , options]) => (options && options.generic ? `${series.terms[0]} ${jp}` : jp);
+
+  /** Từ khoá đầy đủ: dùng cho giá đã bán (mỗi ngày một lần). */
   function searchQueries() {
-    const queries = [];
-    SERIES.forEach((series) => {
-      SERIES_SUFFIXES.forEach((suffix) => queries.push({ series: series.id, query: `${series.terms[0]} ${suffix}` }));
-      // Tên chung chung tìm kèm tên series, không thì trang kết quả toàn đồ khác trùng tên.
-      series.robos.forEach(([jp, , options]) =>
-        queries.push({ series: series.id, query: options && options.generic ? `${series.terms[0]} ${jp}` : jp })
-      );
-    });
-    return queries;
+    return SERIES.flatMap((series) => [
+      ...SERIES_SUFFIXES.map((suffix) => ({ series: series.id, query: `${series.terms[0]} ${suffix}` })),
+      ...series.robos.map((robo) => ({ series: series.id, query: roboQuery(series, robo) })),
+    ]);
+  }
+
+  /** Từ khoá rút gọn cho tin đang bán (mỗi lượt quét). */
+  function liveQueries() {
+    return SERIES.flatMap((series) => [
+      ...LIVE_SUFFIXES.map((suffix) => ({ series: series.id, query: `${series.terms[0]} ${suffix}` })),
+      ...series.robos.filter(([jp]) => !LIVE_SKIP.has(jp)).map((robo) => ({ series: series.id, query: roboQuery(series, robo) })),
+    ]);
   }
 
   const mainRobo = (series) => series.robos.find(([jp]) => ALIASES[jp]) || series.robos[0];
@@ -188,7 +206,8 @@
   /**
    * Từ khoá cho chợ ngoài Yahoo (ít hơn để lượt quét không quá lâu):
    * - jp (Mercari, Surugaya, Off-Mall): tên series + robo chính.
-   * - kr (Daangn), zh (Ruten, Carousell): tên series theo nước + tên robo chính theo nước nếu có.
+   * - kr (Daangn): một tên series (cách gọi bản Nhật "…렌쟈" người bán hay dùng) + tên robo chính.
+   * - zh (Ruten, Carousell): tên series kèm DX + tên robo chính theo nước nếu có.
    */
   function regionQueries(region) {
     return SERIES.flatMap((series) => {
@@ -196,12 +215,12 @@
       if (region === 'jp') return [series.terms[0], jp].map((query) => ({ series: series.id, query }));
       const local = (series.intl && series.intl[region]) || [];
       const robo = (ALIASES[jp] || []).find((name) => (region === 'kr' ? /[가-힣]/ : /[一-龥]/).test(name));
-      const terms = region === 'zh' ? local.slice(0, 1).map((term) => `${term} DX`) : local.slice(0, 2);
+      const terms = region === 'zh' ? local.slice(0, 1).map((term) => `${term} DX`) : [local[1] || local[0]].filter(Boolean);
       return [...terms, robo].filter(Boolean).map((query) => ({ series: series.id, query }));
     });
   }
 
-  const api = { SERIES, ALIASES, searchQueries, regionQueries };
+  const api = { SERIES, ALIASES, searchQueries, liveQueries, regionQueries };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.YahooCatalog = api;
 })(globalThis);

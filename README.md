@@ -165,6 +165,12 @@ Không làm được: **Bunjang** (robots.txt cấm đọc tự động) và **X
 
 - **Bố cục:** danh sách bên trái, chi tiết bên phải. Chip lọc theo series, loại món (robo / mảnh lẻ / linh kiện), "Kèo ngon", "Đã kết thúc", và hàng chip theo chợ. Giá hiện theo tiền của chợ (¥, ₩, NT$, HK$). Sắp xếp: hết hạn, kèo ngon, rẻ nhất, mới. Phím ↑/↓ chọn món, Enter mở trên Yahoo, Esc đóng, ⌘F tìm.
 - Mỗi món có giải thích tiếng Việt về tình trạng (mã tình trạng Yahoo + từ khoá rủi ro như ジャンク, 欠品, 動作未確認…), người bán (cửa hàng/cá nhân, % đánh giá tốt, số đánh giá, tỉnh gửi, hạn chế người đấu) và cách gửi.
+**Một lượt quét** (chỉ khi bấm Quét, không quét nền) chạy Yahoo và từng chợ **song song**: mỗi chợ một làn, mỗi làn vẫn nghỉ 1,2–2 giây giữa hai trang nên không chợ nào bị dồn tải. Mercari (và Surugaya nếu bật lại) dùng chung một cửa sổ trình duyệt nên đi chung một làn.
+- **Yahoo:** tìm tin đang bán bằng 24 từ khoá rút gọn (tên series + DX / 合体, và các robo không nằm sẵn trong kết quả đó; danh sách bỏ qua ở `LIVE_SKIP` trong `yahoo-catalog.js`). Trang kết quả đầy 100 món thì đọc thêm trang sau. Giá đã bán vẫn tìm đủ 45 từ khoá, mỗi từ khoá mỗi ngày một lần, mỗi lượt lấy tối đa 15 từ khoá cũ nhất.
+- **Trang chi tiết Yahoo** (người bán, ship, mô tả) chỉ đọc món đáng xem, tối đa 30 món mỗi lượt, kèo ngon trước rồi món sắp hết hạn. Món đắt hơn giá thị trường quá 15% thì bỏ. Món đã đọc rồi chỉ đọc lại khi còn dưới 24 giờ.
+- **Mercari:** trang "đã bán" của mỗi từ khoá chỉ đọc mỗi ngày một lần. **Daangn** dùng 10 từ khoá (một tên series + robo chính).
+- Thanh trạng thái hiện tiến độ làn Yahoo và tên các chợ đang chạy cùng lúc. Một chợ lỗi không làm dừng chợ khác; Yahoo lỗi hẳn thì các chợ khác vẫn chạy xong rồi mới báo lỗi.
+
 - **Kèo ngon theo giá thị trường:** so món đang rao với các món giống nó đã bán trên Yahoo. Món giống là cùng series, cùng loại, cùng bộ tên robo; nếu thiếu mẫu thì nới sang các món cùng robo chính. App ưu tiên mẫu cùng tình trạng (mới / đã dùng / junk) và bỏ bản ブラック, 限定, まとめ売り cùng giá lệch quá 4 lần. Cần ít nhất 3 mẫu.
   - Giá chốt thường là trung vị, kèm khoảng 25–75%.
   - Chấm theo tỉ lệ giá ÷ giá chốt thường: ≤ 0,7 là **Kèo ngon**, ≤ 0,9 là **Giá tốt**, ≤ 1,15 là ngang thị trường, cao hơn là **Đắt**.

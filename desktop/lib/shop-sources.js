@@ -21,9 +21,12 @@ const SOURCES = [
 /**
  * fetchText(url) → text; browser.read(url, options) → HTML đã vẽ (null nếu app không có cửa sổ trình duyệt,
  * ví dụ khi test). step(label) báo tiến độ và nghỉ giữa các trang; trả false nếu người dùng bấm Dừng.
+ * Mỗi nguồn chạy riêng nên run(step) nhận step của nguồn đó (bộ quét chạy các chợ song song).
+ * isFresh(key) cho biết trang "đã bán" nào vừa đọc trong ngày, khỏi đọc lại; nguồn trả về `fetched` là các
+ * key vừa đọc xong.
  */
-function createShopSources({ fetchText, browser, step, log = () => {} }) {
-  async function each(queries, label, read) {
+function createShopSources({ fetchText, browser, step: defaultStep, isFresh = () => false, log = () => {} }) {
+  async function each(step, queries, label, read) {
     const found = [];
     let failed = 0;
     for (let index = 0; index < queries.length; index += 1) {
@@ -42,25 +45,32 @@ function createShopSources({ fetchText, browser, step, log = () => {} }) {
 
   const split = (result) => ({ ...result, items: result.found.filter((item) => !item.soldOut), sold: result.found.filter((item) => item.soldOut) });
 
-  async function mercari() {
+  const mercariSoldKey = (query) => `mercari-sold:${query}`;
+
+  async function mercari(step) {
     if (!browser) return { items: [], sold: [], failed: 0, skipped: true };
     const queries = SERIES.map((series) => ({ query: series.terms[0] }));
     const pages = [];
-    const sale = await each(queries, 'Mercari', async (query) => {
+    const sale = await each(step, queries, 'Mercari', async (query) => {
       const cells = P.parseMercariSearch(await browser.read(P.URLS.mercariSearch(query), { waitFor: '[data-testid="item-cell"]', scrolls: MERCARI_SCROLLS }));
       pages.push(...cells);
       return [];
     });
-    const sold = sale.stopped ? { found: [], failed: 0 } : await each(queries, 'Mercari đã bán', async (query) =>
-      P.parseMercariSearch(await browser.read(P.URLS.mercariSearch(query, true), { waitFor: '[data-testid="item-cell"]', scrolls: MERCARI_SCROLLS })).map((cell) => ({ ...cell, sold: true }))
-    );
+    // Giá đã bán không đổi theo giờ: mỗi từ khoá chỉ đọc trang "đã bán" mỗi ngày một lần.
+    const fetched = [];
+    const soldQueries = queries.filter(({ query }) => !isFresh(mercariSoldKey(query)));
+    const sold = sale.stopped ? { found: [], failed: 0 } : await each(step, soldQueries, 'Mercari đã bán', async (query) => {
+      const cells = P.parseMercariSearch(await browser.read(P.URLS.mercariSearch(query, true), { waitFor: '[data-testid="item-cell"]', scrolls: MERCARI_SCROLLS }));
+      fetched.push(mercariSoldKey(query));
+      return cells.map((cell) => ({ ...cell, sold: true }));
+    });
     const all = [...pages, ...sold.found];
     const rate = await mercariRate(all);
     const needsRate = all.some((cell) => cell.priceCurrency !== 'JPY');
     if (needsRate && !rate) log('Mercari: không biết tỷ giá Mercari đang dùng nên bỏ các món hiện giá bằng tiền địa phương');
     const items = P.mercariItems(pages, rate);
     const soldItems = P.mercariItems(sold.found, rate, { sold: true });
-    return { items, sold: soldItems, failed: sale.failed + sold.failed + (needsRate && !rate ? 1 : 0), stopped: sale.stopped || sold.stopped };
+    return { items, sold: soldItems, fetched, failed: sale.failed + sold.failed + (needsRate && !rate ? 1 : 0), stopped: sale.stopped || sold.stopped };
   }
 
   // Mercari hiện giá theo tiền nơi người dùng ở: mở một trang món để biết giá yên gốc rồi suy ra tỷ giá.
@@ -76,34 +86,37 @@ function createShopSources({ fetchText, browser, step, log = () => {} }) {
     }
   }
 
-  async function surugaya() {
+  async function surugaya(step) {
     if (!browser) return { items: [], sold: [], failed: 0, skipped: true };
-    return split(await each(regionQueries('jp'), 'Surugaya', async (query) => P.parseSurugaya(await browser.read(P.URLS.surugaya(query), { waitFor: '.item_box, .search_result' }))));
+    return split(await each(step, regionQueries('jp'), 'Surugaya', async (query) => P.parseSurugaya(await browser.read(P.URLS.surugaya(query), { waitFor: '.item_box, .search_result' }))));
   }
 
-  async function offmall() {
-    return split(await each(regionQueries('jp'), 'Off-Mall', async (query) => P.parseOffMall(await fetchText(P.URLS.offmall(query)))));
+  async function offmall(step) {
+    return split(await each(step, regionQueries('jp'), 'Off-Mall', async (query) => P.parseOffMall(await fetchText(P.URLS.offmall(query)))));
   }
 
-  async function daangn() {
-    return split(await each(regionQueries('kr'), 'Daangn', async (query) => P.parseDaangn(await fetchText(P.URLS.daangn(query)))));
+  async function daangn(step) {
+    return split(await each(step, regionQueries('kr'), 'Daangn', async (query) => P.parseDaangn(await fetchText(P.URLS.daangn(query)))));
   }
 
-  async function ruten() {
+  async function ruten(step) {
     return split(
-      await each(regionQueries('zh'), 'Ruten', async (query) => {
+      await each(step, regionQueries('zh'), 'Ruten', async (query) => {
         const ids = P.parseRutenSearch(await fetchText(P.URLS.rutenSearch(query)));
         return ids.length === 0 ? [] : P.parseRutenDetails(await fetchText(P.URLS.rutenDetails(ids)));
       })
     );
   }
 
-  async function carousell() {
-    return split(await each(regionQueries('zh'), 'Carousell', async (query) => P.parseCarousell(await fetchText(P.URLS.carousell(query)))));
+  async function carousell(step) {
+    return split(await each(step, regionQueries('zh'), 'Carousell', async (query) => P.parseCarousell(await fetchText(P.URLS.carousell(query)))));
   }
 
   const runners = { mercari, surugaya, offmall, daangn, ruten, carousell };
-  return SOURCES.filter((source) => source.enabled !== false).map((source) => ({ ...source, run: runners[source.id] }));
+  return SOURCES.filter((source) => source.enabled !== false).map((source) => ({
+    ...source,
+    run: (step) => runners[source.id](step || defaultStep),
+  }));
 }
 
 module.exports = { createShopSources, SOURCES };

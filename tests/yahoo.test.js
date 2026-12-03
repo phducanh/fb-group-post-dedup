@@ -390,7 +390,7 @@ test('scanner skips fresh details, drops long-ended items and stops after repeat
   const status = storage.read(STATUS_KEY);
   assert.equal(status.outcome, 'error');
   assert.match(status.error, /403/);
-  assert.equal(failing.calls.length, 3);
+  assert.equal(failing.calls.filter((url) => url.includes('auctions.yahoo.co.jp')).length, 3, 'Yahoo stops after 3 failures in a row');
 });
 
 test('scanner stop() ends the scan early and recover() clears a stale running status', async () => {
