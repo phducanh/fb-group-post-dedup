@@ -4,7 +4,8 @@
 // từng mảnh (thú máy / xe) bằng tiếng Nhật kèm tên đọc cho người Việt, và các từ khoá tìm kiếm.
 // Thuần dữ liệu: dùng chung cho tiến trình chính (quét) và giao diện (giải thích).
 (function (root) {
-  // generic: tên mảnh dễ trùng đồ khác (vd. "ティラノサウルス") — chỉ tính khi tiêu đề có tên series.
+  // generic: tên dễ trùng đồ khác (vd. "ティラノサウルス", "天空神" của thẻ bài / sticker) — chỉ tính khi tiêu đề có
+  // tên series hoặc một từ trong hints (tên gọi riêng của món đồ chơi, vd. "飛翔変形").
   const SERIES = [
     {
       id: 'gaoranger',
@@ -56,7 +57,7 @@
         ['天雷旋風神', 'Tenrai Senpuujin'],
         ['旋風神', 'Senpuujin'],
         ['轟雷神', 'Gouraijin'],
-        ['天空神', 'Tenkuujin'],
+        ['天空神', 'Tenkuujin', { generic: true, hints: ['飛翔変形', 'テンクウジン'] }],
       ],
       mechas: [
         ['シノビマシン', 'Shinobi Machine'],
@@ -174,7 +175,10 @@
     const queries = [];
     SERIES.forEach((series) => {
       SERIES_SUFFIXES.forEach((suffix) => queries.push({ series: series.id, query: `${series.terms[0]} ${suffix}` }));
-      series.robos.forEach(([jp]) => queries.push({ series: series.id, query: jp }));
+      // Tên chung chung tìm kèm tên series, không thì trang kết quả toàn đồ khác trùng tên.
+      series.robos.forEach(([jp, , options]) =>
+        queries.push({ series: series.id, query: options && options.generic ? `${series.terms[0]} ${jp}` : jp })
+      );
     });
     return queries;
   }

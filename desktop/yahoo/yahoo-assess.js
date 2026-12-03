@@ -27,6 +27,10 @@
 
   const isGeneric = (series, jp) => series.mechas.some(([name, , options]) => name === jp && options && options.generic);
 
+  // Tên chung chung mà tiêu đề không có tên series hay từ gợi ý riêng của món đồ chơi.
+  const isAmbiguous = (title, options) =>
+    Boolean(options && options.generic) && !(options.hints || []).some((hint) => title.includes(hint));
+
   // Tên Latin so không phân biệt hoa thường, bỏ khoảng trắng ("GAOKING" = "Gao King").
   const latin = (text) => String(text).toLowerCase().replace(/[\s\-_.・]/g, '');
   const LATIN_MIN = 6;
@@ -44,7 +48,7 @@
     const flat = latin(title);
     const pick = (list, role) =>
       list
-        .filter(([jp, vi, options]) => hasName(title, flat, jp, vi) && (hasSeriesTerm || !(options && options.generic)))
+        .filter(([jp, vi, options]) => hasName(title, flat, jp, vi) && (hasSeriesTerm || !isAmbiguous(title, options)))
         .map(([jp, vi]) => ({ jp, vi, role }));
     const robos = pick(series.robos, 'robo');
     // Bỏ tên ngắn nằm trong tên dài đã khớp (旋風神 trong 轟雷旋風神).

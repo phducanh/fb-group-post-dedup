@@ -122,10 +122,29 @@ test('classifyTitle: generic mecha names count only next to the series name; lon
   assert.deepEqual(result.names.map((item) => item.jp), ['天空轟雷旋風神']);
 });
 
+test('classifyTitle: 天空神 cards, stickers and books are not the Hurricaneger robo', () => {
+  [
+    '遊戯王 天空神騎士ロードパーシアス スーパーレア LVP2-JP016',
+    'Furuta ドキドキ学園 天空神 スーパードラゴン 柄違い',
+    '元祖SDガンダム 0009 天空神ホルスガンダム',
+    'ピンバッジ ホルスの目 古代エジプト天空神のシンボル ピンズ 合金製',
+    'モンスターストライク リアルディスクバトル S-001 天空神ゼウス BANDAI',
+  ].forEach((title) => assert.equal(classifyTitle(title).kind, 'excluded', title));
+  assert.equal(classifyTitle('美品 忍風戦隊ハリケンジャー 飛翔変形 天空神').kind, 'robo');
+  assert.equal(classifyTitle('BANDAI 飛翔変形 DX天空神 本体').kind, 'robo');
+  assert.equal(classifyTitle('食玩 ミニプラ テンクウジン 天空神').kind, 'mini');
+});
+
+test('searchQueries searches ambiguous robo names together with the series name', () => {
+  const queries = searchQueries().map((item) => item.query);
+  assert.ok(queries.includes('ハリケンジャー 天空神'));
+  assert.ok(!queries.includes('天空神'));
+});
+
 test('searchQueries covers every series and every robo name once', () => {
   const queries = searchQueries();
   SERIES.forEach((series) => {
-    series.robos.forEach(([jp]) => assert.ok(queries.some((item) => item.query === jp), jp));
+    series.robos.forEach(([jp]) => assert.ok(queries.some((item) => item.query.endsWith(jp)), jp));
     assert.ok(queries.some((item) => item.query === `${series.terms[0]} DX`));
   });
   assert.equal(new Set(queries.map((item) => item.query)).size, queries.length);

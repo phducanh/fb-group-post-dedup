@@ -146,6 +146,18 @@ test('scanner merges shop listings, records sold ones as market samples and ends
   assert.equal(storage.read(MARKET_KEY).samples['offmall:2'].price, 28000);
 });
 
+test('scanner drops stored listings and market samples that the name filter now excludes', async () => {
+  const card = { id: 'y1', title: '遊戯王 天空神騎士ロードパーシアス スーパーレア', price: 30, kind: 'robo', series: 'hurricaneger', names: [], seenAt: NOW };
+  const robo = { id: 'y2', title: '忍風戦隊ハリケンジャー 飛翔変形 DX天空神', price: 9000, kind: 'robo', series: 'hurricaneger', names: [], seenAt: NOW };
+  const market = { fetchedAt: {}, samples: { y1: { ...card, endTime: NOW - 1000 }, y2: { ...robo, endTime: NOW - 1000 } } };
+  const storage = memoryStorage({ [ITEMS_KEY]: { y1: card, y2: robo }, [MARKET_KEY]: market });
+  const fetchImpl = async () => ({ ok: true, text: async () => '<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"initialState":{"search":{"items":{"listing":{"items":[]}}}}}}}</script>' });
+  const scanner = createYahooScanner({ storage, fetchImpl, userAgent: 'test', sleep: async () => {}, now: () => NOW, makeSources: () => [] });
+  await scanner.start().done;
+  assert.deepEqual(Object.keys(storage.read(ITEMS_KEY)), ['y2']);
+  assert.deepEqual(Object.keys(storage.read(MARKET_KEY).samples), ['y2']);
+});
+
 test('a page that needs verification stops that source instead of waiting on every query', async () => {
   const { createShopSources } = require('../desktop/lib/shop-sources.js');
   let reads = 0;

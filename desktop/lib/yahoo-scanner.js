@@ -94,8 +94,13 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     return at - item.detailAt > freshFor;
   }
 
+  // Bộ lọc tên có thể chặt hơn sau mỗi bản sửa: bỏ luôn tin cũ giờ không còn là robo (vd. thẻ bài "天空神").
+  const stillWanted = (item) => classifyTitle(item.title).kind !== 'excluded';
+
   function prune(items, at) {
-    return Object.fromEntries(Object.entries(items).filter(([, item]) => !item.endTime || item.endTime > at - KEEP_ENDED_MS));
+    return Object.fromEntries(
+      Object.entries(items).filter(([, item]) => (!item.endTime || item.endTime > at - KEEP_ENDED_MS) && stillWanted(item))
+    );
   }
 
   async function searchPhase(items, status) {
@@ -152,7 +157,9 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
   }
 
   function pruneMarket(market, at) {
-    const samples = Object.fromEntries(Object.entries(market.samples).filter(([, sample]) => !sample.endTime || sample.endTime > at - KEEP_SAMPLES_MS));
+    const samples = Object.fromEntries(
+      Object.entries(market.samples).filter(([, sample]) => (!sample.endTime || sample.endTime > at - KEEP_SAMPLES_MS) && stillWanted(sample))
+    );
     return { ...market, samples };
   }
 
