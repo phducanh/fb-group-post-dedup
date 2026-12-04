@@ -59,6 +59,8 @@
   const FNV_PRIME = 0x01000193;
   // Ảnh có cạnh ngắn dưới mức này (px) là avatar hoặc biểu tượng, không phải ảnh món đồ.
   const IMAGE_MIN_SIDE = 120;
+  // Bài nhiều ảnh: giữ tối đa chừng này ảnh để bản ghi không phình to.
+  const IMAGE_MAX_COUNT = 20;
 
   const AUCTION_PATTERN =
     /\b(dau gia|auction|auc|buoc gia|buoc nhay|buoc|gia khoi (diem|dau)|khoi diem|gkd|bid|dg|phien|start|step|chot phien|ket thuc phien)\b/;
@@ -625,17 +627,31 @@
 
   // Ảnh đại diện của bài: ảnh https lớn nhất trong bài, bỏ avatar, emoji và biểu tượng nhỏ.
   // candidates: [{ src, width, height }] đo theo kích thước hiển thị.
+  function isPostPhoto({ src, width, height }) {
+    const isUsable = /^https:\/\//.test(src || '') && !/emoji\.php|\/rsrc\.php/.test(src);
+    return isUsable && Math.min(width || 0, height || 0) >= IMAGE_MIN_SIDE;
+  }
+
   function pickPostImage(candidates) {
     let best = null;
     let bestArea = 0;
-    (candidates || []).forEach(({ src, width, height }) => {
+    (candidates || []).forEach((candidate) => {
+      const { src, width, height } = candidate;
       const area = (width || 0) * (height || 0);
-      const isUsable = /^https:\/\//.test(src || '') && !/emoji\.php|\/rsrc\.php/.test(src);
-      if (!isUsable || Math.min(width || 0, height || 0) < IMAGE_MIN_SIDE || area <= bestArea) return;
+      if (!isPostPhoto(candidate) || area <= bestArea) return;
       best = src;
       bestArea = area;
     });
     return best || '';
+  }
+
+  // Mọi ảnh của bài theo thứ tự hiện trên Facebook (lưới ảnh), bỏ trùng và bỏ avatar/biểu tượng.
+  function pickPostImages(candidates) {
+    const urls = [];
+    (candidates || []).forEach((candidate) => {
+      if (urls.length < IMAGE_MAX_COUNT && isPostPhoto(candidate) && !urls.includes(candidate.src)) urls.push(candidate.src);
+    });
+    return urls;
   }
 
   // Khoá tạm cho bài chưa lấy được id (link thời gian của Facebook vẫn là "#").
@@ -778,6 +794,7 @@
     highestPrice,
     textKey,
     pickPostImage,
+    pickPostImages,
     compareNewest,
     parsePostTime,
   };

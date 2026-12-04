@@ -46,6 +46,7 @@
 .yh-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .yh-shot:hover { opacity: 0.9; }
 .yh-shot[aria-pressed='true'] { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+.yh-shot.fb-more { opacity: 1; font-size: 13px; font-weight: 600; color: var(--text-2); cursor: pointer; }
 .yh-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .yh-chips .chip { align-self: auto; }
 .yh-jp { margin-top: -6px; line-height: 1.4; }

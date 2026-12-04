@@ -769,6 +769,28 @@ test('pickPostImage returns an empty string when the post has no usable photo', 
   assert.equal(pickPostImage(undefined), '');
 });
 
+test('pickPostImages keeps every real photo in display order, without duplicates or icons', () => {
+  const { pickPostImages } = require('../auction-records.js');
+  const photo = (src, width, height) => ({ src, width, height });
+  const images = [
+    photo('https://scontent.fbcdn.net/avatar.jpg', 40, 40),
+    photo('https://scontent.fbcdn.net/1.jpg', 300, 300),
+    photo('https://static.xx.fbcdn.net/rsrc.php/v3/x.png', 200, 200),
+    photo('https://scontent.fbcdn.net/2.jpg', 150, 150),
+    photo('https://scontent.fbcdn.net/1.jpg', 300, 300),
+    photo('data:image/gif;base64,AAAA', 600, 600),
+    photo('https://scontent.fbcdn.net/3.jpg', 150, 150),
+  ];
+
+  assert.deepEqual(pickPostImages(images), [
+    'https://scontent.fbcdn.net/1.jpg',
+    'https://scontent.fbcdn.net/2.jpg',
+    'https://scontent.fbcdn.net/3.jpg',
+  ]);
+  assert.deepEqual(pickPostImages(undefined), []);
+  assert.equal(pickPostImages(Array.from({ length: 30 }, (_, i) => photo(`https://x/${i}.jpg`, 200, 200))).length, 20);
+});
+
 test('parseAuctionPost reads the bid step written in the usual ways', () => {
   const { parseAuctionPost } = require('../auction-records.js');
   const step = (text) => parseAuctionPost(text, REFERENCE).stepPrice;

@@ -125,6 +125,7 @@ async function getAppState() {
     openAtLogin: app.getLoginItemSettings().openAtLogin,
     showSweepWindow: getPrefs().showSweepWindow,
     browserPath: getPrefs().browserPath,
+    platform: process.platform,
     dataFile: path.join(app.getPath('userData'), DATA_FILE_NAME),
   };
 }

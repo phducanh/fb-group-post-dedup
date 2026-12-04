@@ -255,6 +255,13 @@ function parseRutenSearch(text) {
   return (Array.isArray(data.Rows) ? data.Rows : []).map((row) => String(row.Id)).filter((id) => /^\d+$/.test(id));
 }
 
+// Ảnh Ruten nằm ở hai host theo thư mục đầu: /g…/ ở gcs.rimg.com.tw, còn lại (/c1/…) ở a.rimg.com.tw.
+// Gọi nhầm host không báo lỗi mà trả về một ảnh PNG giữ chỗ.
+function rutenImage(imagePath) {
+  if (typeof imagePath !== 'string' || !imagePath.startsWith('/')) return '';
+  return `${/^\/g\d*\//.test(imagePath) ? 'https://gcs.rimg.com.tw' : 'https://a.rimg.com.tw'}${imagePath}`;
+}
+
 function parseRutenDetails(text) {
   const rows = JSON.parse(text);
   return (Array.isArray(rows) ? rows : [])
@@ -264,7 +271,7 @@ function parseRutenDetails(text) {
       return item('ruten', row.ProdId, {
         url: `https://www.ruten.com.tw/item/show?${row.ProdId}`,
         title: decode(row.ProdName),
-        image: row.Image ? `https://gcs.rimg.com.tw${row.Image}` : '',
+        image: rutenImage(row.Image),
         price,
         currency: 'TWD',
         localShipping: Number.isFinite(row.ShippingCost) ? row.ShippingCost : null,

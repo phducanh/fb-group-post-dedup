@@ -17,17 +17,42 @@
     return value ? h('div', { class: 'fact' }, h('dt', { text: label }), h('dd', { text: value })) : null;
   }
 
-  // Ảnh của bài lấy lúc quét. Link ảnh Facebook có hạn: lỗi tải thì ẩn đi, không để ô vỡ.
+  // Ảnh của bài lấy lúc quét: ảnh lớn + dải ảnh nhỏ để chọn khi bài có nhiều ảnh. Link ảnh Facebook có hạn:
+  // lỗi tải thì ẩn đi, không để ô vỡ. Lưới ảnh Facebook chỉ hiện vài ảnh đầu: phần còn lại ("+N") mở bài để xem.
   function photo(record) {
-    if (!record.imageUrl) return null;
-    return h('img', {
+    const urls = Array.isArray(record.imageUrls) && record.imageUrls.length > 0 ? record.imageUrls : record.imageUrl ? [record.imageUrl] : [];
+    if (urls.length === 0) return null;
+    const main = h('img', {
       class: 'detail-photo',
-      src: record.imageUrl,
+      src: urls[0],
       alt: titleOf(record),
       loading: 'lazy',
       referrerpolicy: 'no-referrer',
       onError: (event) => event.target.remove(),
     });
+    const more = Number(record.imageMore) || 0;
+    if (urls.length === 1 && more === 0) return main;
+    const thumbs = urls.map((url, index) =>
+      h('button', {
+        type: 'button',
+        class: 'yh-shot',
+        'aria-label': `Ảnh ${index + 1}/${urls.length}`,
+        'aria-pressed': String(index === 0),
+        onClick: (event) => {
+          main.src = url;
+          event.currentTarget.parentElement.querySelectorAll('.yh-shot').forEach((node) => node.setAttribute('aria-pressed', String(node === event.currentTarget)));
+        },
+      }, h('img', { src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (event) => event.target.closest('.yh-shot').remove() }))
+    );
+    const moreTile = more > 0
+      ? h('button', {
+          type: 'button',
+          class: 'yh-shot fb-more',
+          title: `Còn ${more} ảnh nữa, mở bài trên Facebook để xem`,
+          onClick: () => root.desktopApp.openExternal(record.url),
+        }, `+${more}`)
+      : null;
+    return h('div', { class: 'yh-gallery' }, main, h('div', { class: 'yh-shots' }, thumbs, moreTile));
   }
 
   function priceCard(record) {

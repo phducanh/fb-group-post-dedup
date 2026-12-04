@@ -15,6 +15,7 @@
     parseAuctionPost,
     textKey,
     pickPostImage,
+    pickPostImages,
     parsePostTime,
     pickGroupName,
     pickBidder,
@@ -201,11 +202,21 @@
     return longest;
   }
 
-  function postImage(post) {
-    const candidates = [...post.querySelectorAll('img')]
+  function imageCandidates(post) {
+    return [...post.querySelectorAll('img')]
       .filter((node) => belongsTo(node, post))
       .map((node) => ({ src: node.currentSrc || node.src, width: node.clientWidth, height: node.clientHeight }));
-    return pickPostImage(candidates);
+  }
+
+  // Lưới ảnh của Facebook chỉ hiện vài ảnh đầu, ô cuối phủ chữ "+N" cho số ảnh còn lại.
+  function hiddenImageCount(post) {
+    let count = 0;
+    post.querySelectorAll('div, span').forEach((node) => {
+      if (node.childElementCount > 0) return;
+      const match = /^\+\s*(\d{1,3})$/.exec((node.textContent || '').trim());
+      if (match && belongsTo(node, post)) count = Math.max(count, Number(match[1]));
+    });
+    return count;
   }
 
   function authorName(post) {
@@ -459,8 +470,11 @@
     if (settings.skipLockedComments && locked) seenThisPage.delete(key);
     else seenThisPage.add(key);
     // Ảnh tải chậm: khi ảnh vừa hiện ra thì bài phải được ghi lại dù không có gì khác đổi.
-    const imageUrl = postImage(post);
-    const signature = `${Boolean(imageUrl)}|${text.length}|${bids.length}|${Math.max(0, ...bids)}|${Boolean(postedAt)}|${locked}|${boughtOut}|${truncated}|${JSON.stringify(lots)}`;
+    const candidates = imageCandidates(post);
+    const imageUrl = pickPostImage(candidates);
+    const imageUrls = pickPostImages(candidates);
+    const imageMore = imageUrls.length > 0 ? hiddenImageCount(post) : 0;
+    const signature = `${imageUrls.length}|${imageMore}|${text.length}|${bids.length}|${Math.max(0, ...bids)}|${Boolean(postedAt)}|${locked}|${boughtOut}|${truncated}|${JSON.stringify(lots)}`;
     if (lastQueued.get(key) === signature) return true;
     lastQueued.set(key, signature);
 
@@ -475,6 +489,8 @@
       url: postId ? `https://www.facebook.com/groups/${group}/posts/${postId}/` : searchUrl(group, text),
       authorName: authorName(post) || previous.authorName || '',
       imageUrl: imageUrl || previous.imageUrl || '',
+      imageUrls: imageUrls.length >= (previous.imageUrls || []).length ? imageUrls : previous.imageUrls,
+      imageMore: imageUrls.length >= (previous.imageUrls || []).length ? imageMore : previous.imageMore || 0,
       text: isLongest ? text : previous.text,
       truncated: isLongest ? truncated : Boolean(previous.truncated),
       highestBid: Math.max(previous.highestBid || 0, ...bids, 0) || null,
@@ -487,6 +503,13 @@
     });
     schedulePersist();
     return true;
+  }
+
+  function pickImages(old, next) {
+    const oldUrls = (old && old.imageUrls) || [];
+    const nextUrls = next.imageUrls || [];
+    if (nextUrls.length > 0 && nextUrls.length >= oldUrls.length) return { imageUrls: nextUrls, imageMore: next.imageMore || 0 };
+    return { imageUrls: oldUrls, imageMore: (old && old.imageMore) || 0 };
   }
 
   function mergeRecord(old, next, now) {
@@ -502,6 +525,8 @@
       authorName: next.authorName || (old && old.authorName) || '',
       // Link ảnh của Facebook hết hạn sau một thời gian: lấy bản mới nhất mỗi lần quét thấy ảnh.
       imageUrl: next.imageUrl || (old && old.imageUrl) || '',
+      // Lần quét này thấy đủ ảnh như trước (hoặc hơn) thì lấy link mới; lưới chưa tải hết thì giữ bản cũ.
+      ...pickImages(old, next),
       firstSeenAt,
       updatedAt: now,
       highestBid: Math.max((old && old.highestBid) || 0, next.highestBid || 0) || null,

@@ -71,7 +71,13 @@ test('Ruten reads ids from search and items from the details call', () => {
     { ProdId: '227', ProdName: '已售出', Currency: 'TWD', PriceRange: [999999, 999999], StockStatus: 1 },
   ];
   const items = P.parseRutenDetails(JSON.stringify(details));
-  assert.deepEqual(items.map((item) => [item.id, item.price, item.localShipping, item.image]), [['ruten:226', 5250, 60, 'https://gcs.rimg.com.tw/c1/x.jpg']]);
+  assert.deepEqual(items.map((item) => [item.id, item.price, item.localShipping, item.image]), [['ruten:226', 5250, 60, 'https://a.rimg.com.tw/c1/x.jpg']]);
+});
+
+test('Ruten images use the host that serves their folder (gcs for /g…/, a.rimg otherwise)', () => {
+  const row = (Image) => ({ ProdId: '1', ProdName: 'x', Currency: 'TWD', PriceRange: [100, 100], StockStatus: 1, Image });
+  const images = P.parseRutenDetails(JSON.stringify([row('/c1/a/1_m.jpg'), row('/g4/b/2_m.jpg'), row('/g1/c/3_m.jpg'), row(''), row(null)])).map((item) => item.image);
+  assert.deepEqual(images, ['https://a.rimg.com.tw/c1/a/1_m.jpg', 'https://gcs.rimg.com.tw/g4/b/2_m.jpg', 'https://gcs.rimg.com.tw/g1/c/3_m.jpg', '', '']);
 });
 
 test('Korean and Chinese titles map to the same robo names as Japanese', () => {

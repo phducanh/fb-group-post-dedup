@@ -42,11 +42,15 @@
   function browserRow(app, ctx) {
     if (typeof app.browserPath !== 'string' || !root.desktopApp.listBrowsers) return [];
     loadBrowsers(ctx);
-    const options = [['', 'Trình duyệt mặc định của macOS'], ...(browserList || []).map((item) => [item.path, item.name])];
+    const system = app.platform === 'win32' ? 'Windows' : 'macOS';
+    const options = [['', `Trình duyệt mặc định của ${system}`], ...(browserList || []).map((item) => [item.path, item.name])];
     // Trình duyệt đã chọn mà không còn trên máy: vẫn hiện để biết app sẽ quay về mặc định.
-    if (app.browserPath && !options.some(([id]) => id === app.browserPath)) options.push([app.browserPath, `${app.browserPath.split('/').pop().replace(/\.app$/, '')} (không tìm thấy)`]);
+    // Windows lưu đường dẫn .exe (không phân biệt hoa thường), macOS lưu đường dẫn .app.
+    const sameBrowser = (id) => (app.platform === 'win32' ? id.toLowerCase() === app.browserPath.toLowerCase() : id === app.browserPath);
+    const selected = (options.find(([id]) => id && sameBrowser(id)) || [app.browserPath])[0];
+    if (app.browserPath && !options.some(([id]) => id && sameBrowser(id))) options.push([app.browserPath, `${app.browserPath.split(/[\\/]/).pop().replace(/\.(app|exe)$/i, '')} (không tìm thấy)`]);
     const choose = (value) => root.desktopApp.setPref('browserPath', value).catch(() => ctx.sheets.toast('Không chọn được trình duyệt này'));
-    return [row('Mở link Facebook bằng', select(options, app.browserPath, choose, 'Trình duyệt mở link'), 'Áp dụng cho nút Mở trên Facebook và link trong app. Không tìm thấy hoặc mở lỗi thì dùng trình duyệt mặc định.')];
+    return [row('Mở link Facebook bằng', select(options, selected, choose, 'Trình duyệt mở link'), 'Áp dụng cho nút Mở trên Facebook và link trong app. Không tìm thấy hoặc mở lỗi thì dùng trình duyệt mặc định.')];
   }
 
   function chips(items, onRemove, emptyText) {
