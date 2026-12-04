@@ -15,6 +15,9 @@
     parseAuctionPost,
     textKey,
     pickPostImage,
+    pickPostImages,
+    parseMoreImages,
+    mergeImages,
     parsePostTime,
     pickGroupName,
     pickBidder,
@@ -201,11 +204,17 @@
     return longest;
   }
 
-  function postImage(post) {
-    const candidates = [...post.querySelectorAll('img')]
+  function imageCandidates(post) {
+    return [...post.querySelectorAll('img')]
       .filter((node) => belongsTo(node, post))
       .map((node) => ({ src: node.currentSrc || node.src, width: node.clientWidth, height: node.clientHeight }));
-    return pickPostImage(candidates);
+  }
+
+  // Số ảnh Facebook giấu sau ô "+N" ở cuối lưới ảnh của bài.
+  function moreImageCount(post) {
+    const labels = [...post.querySelectorAll('a[href*="photo"] span, a[href*="photo"] div')]
+      .filter((node) => node.childElementCount === 0 && belongsTo(node, post));
+    return Math.max(0, ...labels.map((node) => parseMoreImages(node.textContent)));
   }
 
   function authorName(post) {
@@ -459,8 +468,10 @@
     if (settings.skipLockedComments && locked) seenThisPage.delete(key);
     else seenThisPage.add(key);
     // Ảnh tải chậm: khi ảnh vừa hiện ra thì bài phải được ghi lại dù không có gì khác đổi.
-    const imageUrl = postImage(post);
-    const signature = `${Boolean(imageUrl)}|${text.length}|${bids.length}|${Math.max(0, ...bids)}|${Boolean(postedAt)}|${locked}|${boughtOut}|${truncated}|${JSON.stringify(lots)}`;
+    const candidates = imageCandidates(post);
+    const imageUrl = pickPostImage(candidates);
+    const images = { imageUrls: pickPostImages(candidates), moreImageCount: moreImageCount(post) };
+    const signature = `${images.imageUrls.length}+${images.moreImageCount}|${text.length}|${bids.length}|${Math.max(0, ...bids)}|${Boolean(postedAt)}|${locked}|${boughtOut}|${truncated}|${JSON.stringify(lots)}`;
     if (lastQueued.get(key) === signature) return true;
     lastQueued.set(key, signature);
 
@@ -475,6 +486,7 @@
       url: postId ? `https://www.facebook.com/groups/${group}/posts/${postId}/` : searchUrl(group, text),
       authorName: authorName(post) || previous.authorName || '',
       imageUrl: imageUrl || previous.imageUrl || '',
+      ...mergeImages(previous, images),
       text: isLongest ? text : previous.text,
       truncated: isLongest ? truncated : Boolean(previous.truncated),
       highestBid: Math.max(previous.highestBid || 0, ...bids, 0) || null,
@@ -502,6 +514,7 @@
       authorName: next.authorName || (old && old.authorName) || '',
       // Link ảnh của Facebook hết hạn sau một thời gian: lấy bản mới nhất mỗi lần quét thấy ảnh.
       imageUrl: next.imageUrl || (old && old.imageUrl) || '',
+      ...mergeImages(old, next),
       firstSeenAt,
       updatedAt: now,
       highestBid: Math.max((old && old.highestBid) || 0, next.highestBid || 0) || null,

@@ -276,7 +276,7 @@
   }
 
   document.addEventListener('keydown', (event) => {
-    if (document.getElementById('sheet').open) return;
+    if (document.querySelector('dialog[open]')) return;
     const meta = event.metaKey || event.ctrlKey;
     if (meta && event.key === 'f') {
       event.preventDefault();
@@ -325,9 +325,9 @@
 
   // Phím Back của Android: đóng lớp trên cùng (hộp thoại, ngăn kéo, popover, chi tiết, trang con); true nếu đã xử lý.
   root.AppBack = () => {
-    const sheet = document.getElementById('sheet');
-    if (sheet.open) {
-      sheet.close();
+    const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+    if (dialog) {
+      dialog.close();
       return true;
     }
     if (root.AppMobile && root.AppMobile.isDrawerOpen()) {

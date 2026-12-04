@@ -5,7 +5,7 @@
   const { h, icon, sparkline, swapIfChanged, activate } = root.AppDom;
   const { formatMoney, formatRemaining, formatDateTime, formatAgo } = root.AppFormat;
   const { statusOf } = root.AppViews;
-  const { highestPrice, missingInfo } = root.AuctionCore;
+  const { highestPrice, missingInfo, postImagesOf } = root.AuctionCore;
   const { findSimilar } = root.AuctionHistory;
   const { titleOf } = root.AppList;
 
@@ -17,17 +17,31 @@
     return value ? h('div', { class: 'fact' }, h('dt', { text: label }), h('dd', { text: value })) : null;
   }
 
-  // Ảnh của bài lấy lúc quét. Link ảnh Facebook có hạn: lỗi tải thì ẩn đi, không để ô vỡ.
-  function photo(record) {
-    if (!record.imageUrl) return null;
-    return h('img', {
-      class: 'detail-photo',
-      src: record.imageUrl,
-      alt: titleOf(record),
-      loading: 'lazy',
-      referrerpolicy: 'no-referrer',
-      onError: (event) => event.target.remove(),
-    });
+  // Link ảnh Facebook có hạn: ảnh lỗi tải thì ẩn cả ô, không để ô vỡ.
+  function photoImg(src, props) {
+    return h('img', { src, loading: 'lazy', referrerpolicy: 'no-referrer', onError: (event) => event.target.closest('button').remove(), ...props });
+  }
+
+  // Ảnh của bài lấy lúc quét: ảnh đầu to, dải ảnh nhỏ bên dưới khi bài có nhiều ảnh; bấm ảnh để xem lớn.
+  function gallery(record) {
+    const photos = postImagesOf(record);
+    if (photos.length === 0) return null;
+    const moreCount = record.moreImageCount || 0;
+    const view = (index) => root.AppPhotoViewer.open(photos, index, { moreCount, url: record.url });
+    const thumbs = photos.length > 1 || moreCount > 0
+      ? h(
+          'div',
+          { class: 'detail-thumbs' },
+          photos.map((src, index) => h('button', { type: 'button', class: 'detail-thumb', 'aria-label': `Xem ảnh ${index + 1}`, onClick: () => view(index) }, photoImg(src, { alt: '' }))),
+          moreCount > 0 ? h('button', { type: 'button', class: 'detail-thumb more', title: 'Xem các ảnh còn lại trên Facebook', onClick: () => root.desktopApp.openExternal(record.url) }, `+${moreCount}`) : null
+        )
+      : null;
+    return h(
+      'div',
+      { class: 'detail-gallery' },
+      h('button', { type: 'button', class: 'detail-photo-btn', 'aria-label': 'Xem ảnh lớn', onClick: () => view(0) }, photoImg(photos[0], { class: 'detail-photo', alt: titleOf(record) })),
+      thumbs
+    );
   }
 
   function priceCard(record) {
@@ -182,7 +196,7 @@
         'div',
         { class: 'detail-scroll' },
         h('button', { type: 'button', class: 'detail-close', 'aria-label': 'Đóng chi tiết (Esc)', title: 'Đóng (Esc)', ...activate(() => ctx.select(null)) }, icon('close', 13)),
-        photo(record),
+        gallery(record),
         h('div', { class: `chip ${status.kind}`, text: STATUS_TEXT[status.kind] }),
         h('h2', { class: 'detail-title', text: titleOf(record) }),
         h('p', { class: 'secondary', text: [record.authorName, record.groupName || record.groupKey].filter(Boolean).join(' · ') }),

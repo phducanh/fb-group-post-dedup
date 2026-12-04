@@ -310,6 +310,16 @@ test('dedupeRecords merges pfbid and numeric records of the same post', () => {
   assert.equal(merged['g:123'].boughtOut, true);
 });
 
+test('dedupeRecords keeps the fuller photo set of the two copies', () => {
+  const photos = ['https://a/1.jpg', 'https://a/2.jpg', 'https://a/3.jpg'];
+  const merged = dedupeRecords({
+    'g:tabc': rec('g:tabc', { textKey: undefined, imageUrls: photos, moreImageCount: 4 }),
+    'g:123': rec('g:123', { postId: '123', imageUrls: ['https://a/1.jpg'] }),
+  });
+  assert.deepEqual(merged['g:123'].imageUrls, photos);
+  assert.equal(merged['g:123'].moreImageCount, 4);
+});
+
 test('dedupeRecords keeps different numeric posts that share a template', () => {
   const merged = dedupeRecords({
     'g:1': rec('g:1', { postId: '1' }),
@@ -767,6 +777,59 @@ test('pickPostImage returns an empty string when the post has no usable photo', 
   assert.equal(pickPostImage([]), '');
   assert.equal(pickPostImage([{ src: 'https://scontent.fbcdn.net/a.jpg', width: 50, height: 50 }]), '');
   assert.equal(pickPostImage(undefined), '');
+});
+
+test('pickPostImages keeps every photo of the post in order, without duplicates, avatars or emoji', () => {
+  const { pickPostImages } = require('../auction-records.js');
+  const photo = (src, width, height) => ({ src, width, height });
+  const images = [
+    photo('https://scontent.fbcdn.net/1.jpg', 500, 400),
+    photo('https://scontent.fbcdn.net/avatar.jpg', 40, 40),
+    photo('https://static.xx.fbcdn.net/images/emoji.php/v9/x.png', 90, 90),
+    photo('https://scontent.fbcdn.net/2.jpg', 100, 100),
+    photo('https://scontent.fbcdn.net/1.jpg', 500, 400),
+    photo('data:image/gif;base64,AAAA', 600, 600),
+    photo('https://scontent.fbcdn.net/3.jpg', 160, 120),
+  ];
+
+  assert.deepEqual(pickPostImages(images), [
+    'https://scontent.fbcdn.net/1.jpg',
+    'https://scontent.fbcdn.net/2.jpg',
+    'https://scontent.fbcdn.net/3.jpg',
+  ]);
+  assert.deepEqual(pickPostImages(undefined), []);
+});
+
+test('parseMoreImages reads the "+N" badge on the last tile of a photo grid', () => {
+  const { parseMoreImages } = require('../auction-records.js');
+
+  assert.equal(parseMoreImages('+7'), 7);
+  assert.equal(parseMoreImages(' + 12 '), 12);
+  assert.equal(parseMoreImages('+7 bình luận'), 0);
+  assert.equal(parseMoreImages('7'), 0);
+  assert.equal(parseMoreImages(''), 0);
+});
+
+test('mergeImages prefers the newest photo list unless it shows fewer photos than before', () => {
+  const { mergeImages } = require('../auction-records.js');
+  const old = { imageUrls: ['https://a/1-old.jpg', 'https://a/2-old.jpg'], moreImageCount: 3 };
+
+  assert.deepEqual(mergeImages(old, { imageUrls: ['https://a/1.jpg', 'https://a/2.jpg'], moreImageCount: 3 }), {
+    imageUrls: ['https://a/1.jpg', 'https://a/2.jpg'],
+    moreImageCount: 3,
+  });
+  assert.deepEqual(mergeImages(old, { imageUrls: ['https://a/1.jpg'], moreImageCount: 0 }), old);
+  assert.deepEqual(mergeImages(old, {}), old);
+  assert.deepEqual(mergeImages(undefined, { imageUrls: ['https://a/1.jpg'] }), { imageUrls: ['https://a/1.jpg'], moreImageCount: 0 });
+  assert.deepEqual(mergeImages(undefined, undefined), { imageUrls: [], moreImageCount: 0 });
+});
+
+test('postImagesOf falls back to the single lead photo of records saved before galleries existed', () => {
+  const { postImagesOf } = require('../auction-records.js');
+
+  assert.deepEqual(postImagesOf({ imageUrls: ['https://a/1.jpg', 'https://a/2.jpg'], imageUrl: 'https://a/2.jpg' }), ['https://a/1.jpg', 'https://a/2.jpg']);
+  assert.deepEqual(postImagesOf({ imageUrl: 'https://a/1.jpg' }), ['https://a/1.jpg']);
+  assert.deepEqual(postImagesOf({}), []);
 });
 
 test('parseAuctionPost reads the bid step written in the usual ways', () => {

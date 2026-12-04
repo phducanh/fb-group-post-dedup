@@ -187,6 +187,7 @@
       deepScannedAt: maxOrNull(keep.deepScannedAt, drop.deepScannedAt),
       postedAt: keep.postedAt || drop.postedAt || null,
       imageUrl: keep.imageUrl || drop.imageUrl || '',
+      ...core.mergeImages(drop, keep),
       boughtOut: Boolean(keep.boughtOut || drop.boughtOut),
       highestBidder: pickBidder(drop.highestBidder, keep.highestBidder),
       lots: mergeLots(drop.lots, keep.lots),
