@@ -23,6 +23,12 @@ val stageWebAssets by tasks.registering(Sync::class) {
     into(webAssetsDir)
     from(File(repoRoot, "desktop/ext")) { into("web/ext") }
     from(File(repoRoot, "desktop/ui")) { into("web/ui") }
+    // Săn robo: danh mục/định giá (giao diện nạp ../yahoo/) và bộ quét chạy trong engine (engine-services.js).
+    from(File(repoRoot, "desktop/yahoo")) { into("web/yahoo") }
+    from(File(repoRoot, "desktop/lib")) {
+        include("yahoo-scanner.js", "yahoo-parse.js", "shop-sources.js", "shop-parse.js")
+        into("web/lib")
+    }
     from(File(repoRoot, "desktop/lib/renderer-chrome.js")) { into("web/android") }
     from(File(repoRoot, "desktop/lib/chrome-shim.js")) { into("web/android") }
     from("src/main/web") { into("web") }

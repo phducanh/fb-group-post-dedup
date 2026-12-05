@@ -57,6 +57,26 @@ test('profileBlockDone success reports to the origin tab and closes the block ta
   assert.equal((await send({ type: 'profileBlockHello' }, blockTab)).run, false);
 });
 
+test('profileBlockDone reports to the extension dashboard through runtime.sendMessage', async () => {
+  // Bảng điều khiển là trang của extension: tabs.sendMessage không tới được, kết quả đi qua runtime.sendMessage.
+  const runtimeMessages = [];
+  const { state, send } = loadBackground({ unreachableTabs: [ORIGIN_TAB], runtimeMessages });
+  await send({ type: 'startProfileBlock', url: PROFILE, requestId: 'req-1' }, ORIGIN_TAB);
+  await send({ type: 'profileBlockDone', ok: true, message: 'Đã chặn' }, 101);
+
+  assert.deepEqual(plain(runtimeMessages), [{ type: 'blockResult', requestId: 'req-1', ok: true, message: 'Đã chặn' }]);
+  assert.deepEqual(plain(state.removed), [101]);
+});
+
+test('profileBlockDone with an unreachable origin and no runtime.sendMessage (desktop host) still closes the tab', async () => {
+  const { state, send } = loadBackground({ unreachableTabs: [ORIGIN_TAB] });
+  await send({ type: 'startProfileBlock', url: PROFILE, requestId: 'req-1' }, ORIGIN_TAB);
+  const reply = await send({ type: 'profileBlockDone', ok: true, message: 'Đã chặn' }, 101);
+
+  assert.equal(reply.ok, true);
+  assert.deepEqual(plain(state.removed), [101]);
+});
+
 test('profileBlockDone failure keeps the tab and brings it to the front', async () => {
   const { state, send, blockTab } = await startedBlock();
   await send({ type: 'profileBlockDone', ok: false, message: 'Không thấy menu' }, blockTab);
@@ -129,13 +149,13 @@ test('a recent finished sweep is reused unless forced', async () => {
   assert.equal(env.state.windows.length, 1);
 });
 
-test('without a saved list, the sweep visits all five default groups', async () => {
+test('without a saved list, the sweep visits all six default groups, the anime figure group last', async () => {
   const env = loadBackground();
   delete env.state.sync.auctionGroups;
   await env.send({ type: 'startAuctionSweep' });
 
   const visited = [];
-  for (let step = 0; step < 5; step += 1) {
+  for (let step = 0; step < 6; step += 1) {
     const url = step === 0 ? env.state.windows[0].url : env.state.updated.at(-1)[1].url;
     visited.push(url.match(/\/groups\/(\d+)\//)[1]);
     await pageLoaded(env);
@@ -148,7 +168,21 @@ test('without a saved list, the sweep visits all five default groups', async () 
     '345439196133641',
     '1707439593022578',
     '640737300538643',
+    '260430875710824',
   ]);
+});
+
+test('on startup the anime figure group is added once to a saved group list, and stays removed if the user removes it', async () => {
+  const env = loadBackground();
+  env.state.sync.auctionGroups = ['316605308060947'];
+  delete env.state.sync.auctionGroupsOffered;
+  await env.context.AuctionSweep.offerNewGroups();
+  assert.deepEqual([...env.state.sync.auctionGroups], ['316605308060947', '260430875710824']);
+  assert.deepEqual([...env.state.sync.auctionGroupsOffered], ['260430875710824']);
+
+  env.state.sync.auctionGroups = ['316605308060947'];
+  await env.context.AuctionSweep.offerNewGroups();
+  assert.deepEqual([...env.state.sync.auctionGroups], ['316605308060947']);
 });
 
 function byKey(...records) {

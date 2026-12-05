@@ -17,6 +17,10 @@ class AppCore(val context: Context) {
     val notifier = Notifier(context)
     val engine = EngineHost(context, this)
     val scanner = ScannerHost(this)
+    val blocker = BlockHost(this)
+    val uiMessages = UiMessages(this)
+    val backups = Backups(File(context.filesDir, "backups"), File(context.filesDir, DATA_FILE_NAME))
+    val shopFetcher = ShopFetcher(WebViewUserAgent.desktop())
     val session = SessionTracker(this)
     val wake = AlarmWake(context)
 
@@ -41,6 +45,7 @@ class AppCore(val context: Context) {
         router.registerEngine(this)
         router.registerScanner(this)
         router.registerUi(this)
+        router.registerServices(this)
     }
 
     private fun broadcastStorageChange(changes: JSONObject, area: String) {

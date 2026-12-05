@@ -1,12 +1,6 @@
 package vn.daugia.tracker
 
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
 private const val MAX_MENU_ITEMS = 16
-private const val KEEP_SAFETY_BACKUPS = 3
 
 /** Kênh dành riêng cho giao diện: menu chọn, lưu file, bản sao trước khi khôi phục, và các tính năng chưa có trên Android. */
 fun BridgeRouter.registerUi(core: AppCore) {
@@ -28,13 +22,7 @@ fun BridgeRouter.registerUi(core: AppCore) {
     // Giữ lại bản dữ liệu hiện tại trước khi khôi phục từ file (cùng ý với backups.writeSafety của app macOS).
     on("app:backup-before-restore", Source.UI) { _, call ->
         core.storage.flush()
-        val source = File(core.context.filesDir, AppCore.DATA_FILE_NAME)
-        val dir = File(core.context.filesDir, "backups").apply { mkdirs() }
-        if (source.exists()) {
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            source.copyTo(File(dir, "dau-gia-truoc-khoi-phuc-$stamp.json"), overwrite = true)
-            dir.listFiles().orEmpty().sortedByDescending { it.name }.drop(KEEP_SAFETY_BACKUPS).forEach { it.delete() }
-        }
+        core.backups.writeSafety()
         call.resolve()
     }
 

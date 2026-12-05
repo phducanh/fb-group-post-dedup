@@ -175,9 +175,9 @@
   }
 
   // Trả về false nếu người dùng huỷ (Android hỏi nơi lưu file).
-  async function download(text, filename) {
+  async function download(text, filename, type = 'application/json') {
     if (root.desktopApp.saveFile) return root.desktopApp.saveFile(filename, text);
-    const link = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: filename });
+    const link = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: filename });
     link.click();
     URL.revokeObjectURL(link.href);
     return true;
@@ -192,6 +192,32 @@
     if (!ok) return;
     await ctx.store.importBackupText(text);
     ctx.sheets.toast(preview.problems.length ? `Đã khôi phục (bỏ qua ${preview.problems.length} mục không hợp lệ)` : 'Đã khôi phục dữ liệu');
+  }
+
+  function notificationHint(app, store) {
+    if (store.can('systemSettingsMac')) return 'Không thấy thông báo thử thì bật quyền cho app trong Cài đặt hệ thống > Thông báo.';
+    if (app.platform === 'extension') return 'Không thấy thông báo thử thì cho phép Chrome gửi thông báo trong cài đặt của Chrome và của hệ điều hành.';
+    return 'Không thấy thông báo thử thì bật quyền thông báo cho app trong cài đặt của điện thoại.';
+  }
+
+  // Bài chưa đọc được hết thông tin: copy báo cáo (toàn văn bài + comment chưa hiểu) để gửi bổ sung kiểu viết cho bộ đọc.
+  function samplesRow(ctx) {
+    const { state, store, sheets } = ctx;
+    const count = state.samples.length;
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(root.AppExports.sampleReport(state.samples, state.recordsByKey));
+        sheets.toast(`Đã copy ${count} bài`);
+      } catch (_error) {
+        sheets.toast('Không copy được, hãy mở từng bài và copy tay.');
+      }
+    };
+    const clear = async () => {
+      const ok = await sheets.confirmSheet({ title: 'Xoá mẫu nội dung?', message: 'Xoá nội dung đã lưu của các bài chưa đọc được. Lượt quét sau sẽ lưu lại nếu bài vẫn thiếu thông tin.', confirmLabel: 'Xoá', danger: true });
+      if (ok) await store.clearSamples();
+    };
+    const control = count ? h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: copy }, 'Copy báo cáo'), h('button', { type: 'button', class: 'btn danger-text', onClick: clear }, 'Xoá')) : null;
+    return row(`Bài chưa đọc được: ${count}`, control, count ? 'Gồm toàn văn bài và các comment có số chưa hiểu, để gửi bổ sung kiểu viết.' : 'Mọi bài đã quét đều đọc được đủ thông tin.');
   }
 
   function render(container, ctx) {
@@ -212,7 +238,8 @@
       h(
         'div',
         { class: 'page-inner' },
-        group('Tài khoản Facebook', [
+        // Extension dùng phiên Facebook của Chrome nên không có mục đăng nhập riêng.
+        !store.can('facebookLogin') ? null : group('Tài khoản Facebook', [
           state.session ? row(state.session.status === 'checkpoint' ? 'Facebook đang yêu cầu xác minh' : 'Phiên đăng nhập đã hết hạn', h('button', { type: 'button', class: 'btn primary', onClick: () => root.desktopApp.openLogin() }, 'Xử lý'), 'Quét đang tạm dừng. Hoàn tất trong cửa sổ Facebook, app sẽ tự quét lại.') : null,
           row(app.loggedIn ? 'Đã đăng nhập' : 'Chưa đăng nhập', h('button', { type: 'button', class: `btn ${app.loggedIn ? '' : 'primary'}`, onClick: () => root.desktopApp.openLogin() }, app.loggedIn ? 'Mở cửa sổ Facebook' : 'Đăng nhập'), 'App có phiên đăng nhập riêng, không dùng chung với Chrome và không lưu mật khẩu.'),
         ]),
@@ -236,7 +263,7 @@
           [
             row('Nhắc trước giờ kết thúc', select([['watched', 'Bài đang theo dõi'], ['all', 'Mọi bài còn hạn'], ['off', 'Tắt']], alertSettings.reminders, (value) => store.saveSetting('auctionReminders', value), 'Nhắc trước giờ kết thúc'), 'Nhắc khi còn 30, 10 và 2 phút.'),
             ...(app.platform === 'android' ? [row('Báo giờ chính xác', app.exactAlarmsAllowed ? h('span', { class: 'secondary', text: 'Đã bật' }) : h('button', { type: 'button', class: 'btn primary', onClick: () => root.desktopApp.openAlarmSettings() }, 'Cho phép…'), app.exactAlarmsAllowed ? 'Nhắc 30, 10 và 2 phút sẽ đúng giờ kể cả khi màn hình tắt.' : 'Android cần quyền "Báo thức & lời nhắc" thì nhắc giờ mới đúng giây khi màn hình tắt. Chưa cấp thì có thể trễ vài phút.')] : []),
-            row('Kiểm tra thông báo', h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.testNotification() }, 'Gửi thử'), h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openNotificationSettings() }, store.can('systemSettingsMac') ? 'Cài đặt macOS…' : 'Cài đặt thông báo…')), store.can('systemSettingsMac') ? 'Không thấy thông báo thử thì bật quyền cho app trong Cài đặt hệ thống > Thông báo.' : 'Không thấy thông báo thử thì bật quyền thông báo cho app trong cài đặt của điện thoại.'),
+            row('Kiểm tra thông báo', h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.testNotification() }, 'Gửi thử'), h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openNotificationSettings() }, store.can('systemSettingsMac') ? 'Cài đặt macOS…' : 'Cài đặt thông báo…')), notificationHint(app, store)),
             h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Từ khoá theo dõi' }), h('small', { class: 'hint', text: 'Báo khi có bài mới chứa tất cả các từ.' })), chips(alertSettings.keywords, (keyword) => store.saveKeywords(alertSettings.keywords.filter((item) => item !== keyword)), 'Chưa có từ khoá'), addField('Thêm từ khoá, vd: sony a7', 'Thêm', (value) => store.saveKeywords([...alertSettings.keywords, value]))),
             dealsBlock(ctx),
           ]
@@ -252,8 +279,11 @@
           'Dữ liệu',
           [
             row('Sao lưu', h('button', { type: 'button', class: 'btn', onClick: async () => { if (await download(await store.exportBackupJson(), `dau-gia-sao-luu-${new Date().toISOString().slice(0, 10)}.json`)) sheets.toast('Đã tạo file sao lưu'); } }, 'Tải file…'), 'Danh sách bài, lịch sử giá, bài theo dõi, người bán đã ẩn và cài đặt.'),
-            ...(store.can('backupFolder') ? [row('Sao lưu tự động', h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openBackups() }, 'Mở thư mục'), app.lastBackupAt ? `Mỗi ngày một bản, giữ 7 bản. Gần nhất: ${root.AppFormat.formatAgo(Date.now() - app.lastBackupAt)}.` : 'Mỗi ngày một bản, giữ 7 bản. Chưa có bản nào.')] : []),
+            // Android sao lưu tự động nhưng không mở được thư mục: chỉ hiện trạng thái.
+            ...(store.can('autoBackup') ? [row('Sao lưu tự động', store.can('backupFolder') ? h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openBackups() }, 'Mở thư mục') : null, app.lastBackupAt ? `Mỗi ngày một bản, giữ 7 bản. Gần nhất: ${root.AppFormat.formatAgo(Date.now() - app.lastBackupAt)}.` : 'Mỗi ngày một bản, giữ 7 bản. Chưa có bản nào.')] : []),
             row('Khôi phục', h('button', { type: 'button', class: 'btn', onClick: () => fileInput.click() }, 'Chọn file…'), 'Dùng được cho file sao lưu của extension.'),
+            row('Xuất danh sách bài', h('button', { type: 'button', class: 'btn', onClick: async () => { if (await download(root.AppExports.buildCsv(state.records), `dau-gia-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv')) sheets.toast('Đã xuất file CSV'); } }, 'Tải CSV…'), 'Mở được bằng Excel: hạn, giá, lượt trả giá, sản phẩm, người đăng, nhóm, link.'),
+            samplesRow(ctx),
             row('Xoá dữ liệu quét', h('button', { type: 'button', class: 'btn danger-text', onClick: async () => { const ok = await sheets.confirmSheet({ title: 'Xoá dữ liệu quét?', message: 'Xoá danh sách bài, mẫu nội dung và danh sách bài đã xong. Lịch sử giá, bài theo dõi và người bán đã ẩn được giữ lại.', confirmLabel: 'Xoá', danger: true }); if (ok) { await store.clearScanData(); sheets.toast('Đã xoá dữ liệu quét'); } } }, 'Xoá…')),
           ],
           app.dataFile ? `Dữ liệu lưu tại ${app.dataFile}` : ''

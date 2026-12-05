@@ -25,8 +25,10 @@
 
   const host = {
     createWindow: (options) => call('engine:window-create', options),
-    createBlockWindow: () => Promise.reject(new Error('Chặn tự động chưa có trên Android')),
-    showTab: () => undefined,
+    // Trang cá nhân + #dedup-block trong WebView ẩn chạy profile-block.js (BlockHost.kt).
+    createBlockWindow: (url) => call('engine:block-create', url),
+    // Chỉ cửa sổ chặn dùng: chặn thất bại thì native mở trang cá nhân ra ngoài để chặn thủ công.
+    showTab: (id) => call('engine:tab-show', id),
     closeTab: (id) => call('engine:window-remove', id),
     removeWindow: (id) => call('engine:window-remove', id),
     navigateTab: (id, url) => call('engine:tab-navigate', id, url),
@@ -45,8 +47,22 @@
 
   ipc.on('chrome:storage-changed', (_event, changes, area) => dispatch.storageChanged(changes, area));
   ipc.on('engine:alarm', (_event, alarm) => alarmListeners.forEach((listener) => listener(alarm)));
+  // Lệnh của dịch vụ riêng Android (engine-services.js: Săn robo…) không đi qua background.js, vì listener của
+  // background.js trả { ok: false } cho mọi lệnh lạ và có thể trả lời trước.
+  const handlers = {};
+  globalThis.__engineHandlers = handlers;
+  async function handle(message, sender) {
+    const own = message && Object.prototype.hasOwnProperty.call(handlers, message.type) ? handlers[message.type] : null;
+    if (!own) return dispatch.message(message, sender);
+    try {
+      return await own(message, sender);
+    } catch (error) {
+      host.onError(error);
+      return { ok: false, error: error.message };
+    }
+  }
   ipc.on('engine:message', async (_event, requestId, message, sender) => {
-    const response = await dispatch.message(message, sender);
+    const response = await handle(message, sender);
     ipc.send('engine:reply', requestId, response === undefined ? null : response);
   });
   ipc.on('engine:tab-updated', (_event, tabId, info) => dispatch.tabUpdated(tabId, info));

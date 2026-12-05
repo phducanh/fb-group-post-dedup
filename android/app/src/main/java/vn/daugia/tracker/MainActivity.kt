@@ -19,7 +19,6 @@ import android.widget.FrameLayout
 import androidx.webkit.WebViewCompat
 
 private const val UI_URL = "$APP_ORIGIN/assets/web/ui/index.html"
-private const val UI_SENDER_ID = 1
 private const val NOTIFICATION_PERMISSION_REQUEST = 1
 private const val REQUEST_PICK_FILE = 10
 private const val REQUEST_SAVE_FILE = 11
@@ -57,6 +56,7 @@ class MainActivity : Activity(), ActivityUi {
         val root = FrameLayout(this)
         root.addView(uiWebView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         core.scanner.attach(root)
+        core.blocker.attach(root)
         // Đang quét thì giữ màn hình sáng: màn hình tắt là trang quét ngừng vẽ.
         core.scanner.onActiveChanged = { active ->
             runOnUiThread {
@@ -97,6 +97,7 @@ class MainActivity : Activity(), ActivityUi {
         if (core.activityUi === this) core.activityUi = null
         core.scanner.onActiveChanged = null
         core.scanner.detach()
+        core.blocker.detach()
         super.onDestroy()
     }
 
@@ -120,7 +121,7 @@ class MainActivity : Activity(), ActivityUi {
         pendingSave = text to onResult
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/json")
+            .setType(if (filename.endsWith(".csv")) "text/csv" else "application/json")
             .putExtra(Intent.EXTRA_TITLE, filename)
         startActivityForResult(intent, REQUEST_SAVE_FILE)
     }

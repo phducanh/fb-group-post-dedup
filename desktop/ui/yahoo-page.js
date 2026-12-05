@@ -178,7 +178,7 @@
         scanButton.dataset.running = String(running);
         scanButton.classList.toggle('primary', !running);
         scanButton.replaceChildren(icon(running ? 'stop' : 'refresh', 14), running ? 'Dừng' : 'Quét');
-        scanButton.title = running ? 'Dừng quét' : 'Quét Yahoo, Mercari, Off-Mall, Daangn, Ruten, Carousell cùng lúc (⌘R)';
+        scanButton.title = running ? 'Dừng quét' : `Quét ${shopNames(next.store)} cùng lúc (⌘R)`;
       }
     };
     nodes.focusSearch = () => search.focus();
@@ -343,6 +343,12 @@
     );
   }
 
+  // Mercari và Surugaya cần cửa sổ trình duyệt thật (chỉ app máy tính có); Android bỏ qua hai chợ này.
+  function shopNames(store, afterYahoo = false) {
+    const names = [...(store && !store.can('browserShops') ? [] : ['Mercari', ...(afterYahoo ? ['Surugaya'] : [])]), 'Off-Mall', 'Daangn', 'Ruten', 'Carousell'];
+    return (afterYahoo ? names : ['Yahoo', ...names]).join(', ');
+  }
+
   function emptyState(ctx) {
     const { state } = ctx;
     if (state.yahoo.items.length === 0) {
@@ -352,7 +358,7 @@
         { class: 'empty' },
         running ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : icon('search', 34),
         h('h2', { text: running ? 'Đang tìm trên các chợ…' : 'Chưa có kèo nào' }),
-        h('p', { class: 'secondary', text: running ? 'Kết quả hiện dần khi quét. Lần đầu mất khoảng 10 phút (Yahoo, giá đã bán, rồi Mercari, Surugaya, Off-Mall, Daangn, Ruten, Carousell), các lần sau nhanh hơn.' : 'Bấm Quét để tìm robo hợp thể, mảnh lẻ và linh kiện của Gaoranger, Hurricaneger, Abaranger, Dekaranger, Boukenger trên chợ Nhật, Hàn, Đài Loan, Hồng Kông. App chỉ quét khi bạn bấm.' }),
+        h('p', { class: 'secondary', text: running ? `Kết quả hiện dần khi quét. Lần đầu mất khoảng 10 phút (Yahoo, giá đã bán, rồi ${shopNames(ctx.store, true)}), các lần sau nhanh hơn.` : 'Bấm Quét để tìm robo hợp thể, mảnh lẻ và linh kiện của Gaoranger, Hurricaneger, Abaranger, Dekaranger, Boukenger trên chợ Nhật, Hàn, Đài Loan, Hồng Kông. App chỉ quét khi bạn bấm.' }),
         running ? null : h('button', { type: 'button', class: 'btn primary', onClick: () => toggleScan(ctx) }, icon('refresh', 14), 'Quét')
       );
     }

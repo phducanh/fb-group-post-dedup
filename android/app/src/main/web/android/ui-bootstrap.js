@@ -21,5 +21,8 @@ window.desktopApp = {
   testNotification: () => call('app:test-notification'),
   openAlarmSettings: () => call('app:open-alarm-settings'),
   openNotificationSettings: () => call('app:open-notification-settings'),
+  // Săn robo chạy trong engine (engine-services.js); tiến độ và kết quả đi qua storage như app macOS.
+  yahooScan: () => call('chrome:sendMessage', { type: 'yahooScan' }),
+  yahooStop: () => call('chrome:sendMessage', { type: 'yahooStop' }),
   onStateChanged: (listener) => ipc.on('app:state-changed', () => listener()),
 };

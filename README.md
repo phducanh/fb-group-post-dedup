@@ -8,6 +8,10 @@ Chrome extension (Manifest V3), không liên kết với Meta/Facebook. Thu gọ
 2. **Load unpacked** → chọn thư mục này.
 3. Mở/reload trang Facebook. Bài đầu tiên (trên cùng feed) được giữ; các bài sau trùng nội dung sẽ bị thu gọn kèm nút **Hiện bài**.
 
+## Bảng điều khiển đấu giá của extension
+
+Nút *Mở danh sách đấu giá* trong popup mở `dashboard.html`: cùng giao diện với app macOS/Android (`desktop/ui/`), gồm săn kèo rẻ, Gemini, Tôi đang đấu, bước giá, xem ảnh, diễn biến giá, đồng bộ GitHub, tải lại một bài, chặn người trả cao nhất, xuất CSV và báo cáo bài chưa đọc được. `dashboard.html` được sinh từ `desktop/ui/index.html` bằng `node scripts/build-dashboard.js` (đừng sửa tay; test báo lỗi nếu chưa sinh lại). `extension-app.js` dựng `desktopApp` cho Chrome: mở link bằng tab mới, menu chuột phải dựng bằng DOM, và ẩn phần chỉ app có (đăng nhập riêng, gửi bình luận tự động, Săn robo, sao lưu tự động).
+
 ## Tuỳ chọn (click icon extension)
 
 - Bật/tắt lọc.
@@ -200,7 +204,10 @@ App Android độc lập: cài thẳng lên điện thoại, không cần bật 
 **Khác app macOS**
 - **Quét Facebook chỉ chạy khi app đang mở** trước mặt: khi app xuống nền, Android coi trang quét là ẩn và Chromium ngừng vẽ, Facebook không tải thêm bài. Đang quét thì màn hình giữ sáng. Lượt *tự quét nền* bị hoãn (không tính vào giới hạn mỗi giờ) tới lúc bạn mở app. Đã đo: trang quét báo `visibilityState = hidden`, 0 khung hình sau khi bấm Home.
 - **Nhắc giờ, báo giá, từ khoá, kèo rẻ vẫn chạy nền** nhờ dịch vụ nền (một thông báo cố định "Đang theo dõi đấu giá"; tắt ở Cài đặt > *Chạy nền để nhắc giờ*). Máy khởi động lại thì mở app một lần để bật lại.
-- **Trả giá nhanh** không tự gửi bình luận (Android không có cách gõ phím "thật" đủ tin cậy vào WebView): app chép nội dung bình luận (sửa được) rồi mở bài trên Facebook để bạn dán và gửi. **Chặn người trả cao nhất tự động** chưa có. Menu bar/Dock, mở khi đăng nhập, sao lưu tự động theo ngày không có.
+- **Trả giá nhanh** không tự gửi bình luận (Android không có cách gõ phím "thật" đủ tin cậy vào WebView): app chép nội dung bình luận (sửa được) rồi mở bài trên Facebook để bạn dán và gửi. Menu bar/Dock, mở khi đăng nhập, chọn trình duyệt mở link không có.
+- **Chặn người trả cao nhất** chạy như app macOS: trang cá nhân mở trong WebView ẩn (chỉ khi app đang mở) và `profile-block.js` tự chặn. Trang này chỉ gửi được hai lệnh chặn, không đọc được dữ liệu của app. Chặn không được thì app mở trang cá nhân bằng app Facebook để bạn chặn thủ công.
+- **Săn robo** có trên Android: bộ quét của app macOS (`desktop/lib/yahoo-scanner.js`) chạy trong engine, tải trang qua native (chỉ các máy chủ Yahoo, Off-Mall, Daangn, Ruten, Carousell). Mercari và Surugaya cần cửa sổ trình duyệt thật nên được bỏ qua.
+- **Sao lưu tự động** mỗi ngày một file trong thư mục riêng của app (giữ 7 bản), trạng thái hiện ở Cài đặt > Dữ liệu.
 - Menu chuột phải của dòng bài là **chạm giữ**. Nút Back đóng lần lượt hộp thoại, ngăn kéo, chi tiết, rồi về danh sách.
 - Cửa sổ quét dùng UA Chrome máy tính (Facebook trả bản mobile cho UA WebView, DOM khác hẳn) và chỉ được ở trong `facebook.com`. Trang đó (và JS của Facebook) chỉ gọi được một cầu nối hẹp: đọc/ghi đúng các khoá `auctions`, `auctionSamples`, cài đặt quét và danh sách nhóm; không đọc được khoá Gemini hay phần dữ liệu còn lại (có test).
 - Chưa kiểm chứng trên Facebook thật bằng tài khoản của bạn: bộ đọc đã chạy đúng trên trang nhóm giả (smoke test), nhưng DOM thật của Facebook có thể khác. Nếu quét ra ít bài, mở nhóm bằng app Facebook xem bài có hiện không, rồi báo lại.

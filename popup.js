@@ -186,7 +186,7 @@
 
   document.getElementById('diagnose').addEventListener('click', runDiagnose);
   document.getElementById('openAuctions').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('auctions.html') });
+    chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
   });
   document.getElementById('clearSeen').addEventListener('click', clearSeen);
   document.getElementById('clearBlocked').addEventListener('click', () => {

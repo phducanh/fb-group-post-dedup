@@ -70,15 +70,18 @@ async function profileBlockDone(message, sender) {
 
   await removeEntry(tabId);
   const ok = Boolean(message.ok);
+  const result = {
+    type: 'blockResult',
+    requestId: entry.requestId,
+    ok,
+    message: String(message.message || '').slice(0, MAX_MESSAGE_LENGTH),
+  };
   try {
-    await chrome.tabs.sendMessage(entry.originTabId, {
-      type: 'blockResult',
-      requestId: entry.requestId,
-      ok,
-      message: String(message.message || '').slice(0, MAX_MESSAGE_LENGTH),
-    });
+    await chrome.tabs.sendMessage(entry.originTabId, result);
   } catch (_error) {
-    // Tab gốc đã đóng: không còn nơi để báo kết quả.
+    // tabs.sendMessage chỉ tới content script: tab gốc là bảng điều khiển của extension (dashboard.html) thì báo
+    // qua runtime.sendMessage. Không có (app macOS/Android) hoặc tab gốc đã đóng thì không còn nơi để báo.
+    if (chrome.runtime.sendMessage) await Promise.resolve(chrome.runtime.sendMessage(result)).catch(() => {});
   }
 
   if (ok) await chrome.tabs.remove(tabId);
@@ -87,7 +90,7 @@ async function profileBlockDone(message, sender) {
 }
 
 async function openAuctions() {
-  await chrome.tabs.create({ url: chrome.runtime.getURL('auctions.html') });
+  await chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
   return { ok: true };
 }
 
@@ -134,6 +137,7 @@ chrome.alarms.onAlarm.addListener((alarm) =>
 chrome.storage.onChanged.addListener((changes, area) => AuctionMonitor.onStorageChanged(changes, area));
 chrome.notifications.onClicked.addListener((id) => AuctionMonitor.onNotificationClicked(id));
 AuctionSweep.recoverInterrupted().catch(() => {});
+AuctionSweep.offerNewGroups().catch(() => {});
 AuctionMonitor.ensureAlarm();
 AuctionGhSync.ensureAlarm();
 // Đồng bộ ngay khi khởi động; lỗi đã được ghi vào trạng thái, nên chỉ bỏ qua phần còn lại.

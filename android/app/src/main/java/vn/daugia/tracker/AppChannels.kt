@@ -10,16 +10,30 @@ import org.json.JSONObject
 
 private val FACEBOOK_URL = Regex("^https://(?:www|web|m)\\.facebook\\.com/.*")
 
+/** Trang món / người bán của các chợ Săn robo được mở ra ngoài (cùng danh sách với desktop/lib/external-links.js). */
+private val SHOP_URLS = listOf(
+    Regex("^https://(?:page\\.)?auctions\\.yahoo\\.co\\.jp/(?:jp/auction|seller)/.*"),
+    Regex("^https://jp\\.mercari\\.com/(?:item|shops/product|user/profile)/.*"),
+    Regex("^https://buyee\\.jp/mercari/item/.*"),
+    Regex("^https://netmall\\.hardoff\\.co\\.jp/product/.*"),
+    Regex("^https://www\\.suruga-ya\\.jp/product/detail/.*"),
+    Regex("^https://www\\.daangn\\.com/kr/buy-sell/.*"),
+    Regex("^https://www\\.ruten\\.com\\.tw/item/show\\?.*"),
+    Regex("^https://www\\.carousell\\.com\\.hk/p/.*"),
+)
+
+fun isOpenableUrl(url: String): Boolean = FACEBOOK_URL.matches(url) || SHOP_URLS.any { it.matches(url) }
+
 /** Các kênh `app:*` và `chrome:openUrl` của giao diện (tương đương ipcMain.handle trong desktop/main.js). */
 fun BridgeRouter.registerApp(core: AppCore) {
     val context = core.context
-    on("bridge:hello", Source.UI, Source.ENGINE, Source.SCANNER) { _, call -> call.resolve() }
+    on("bridge:hello", Source.UI, Source.ENGINE, Source.SCANNER, Source.BLOCKER) { _, call -> call.resolve() }
 
     on("chrome:openUrl", Source.UI, Source.ENGINE) { args, call ->
         val url = args.getString(0)
         when {
             url.startsWith("app://") -> openApp(core)
-            FACEBOOK_URL.matches(url) -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            isOpenableUrl(url) -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             else -> throw IllegalArgumentException("Bỏ qua link không hợp lệ")
         }
         call.resolve()
@@ -31,7 +45,7 @@ fun BridgeRouter.registerApp(core: AppCore) {
                 .put("platform", "android")
                 .put("loggedIn", isFacebookLoggedIn())
                 .put("accent", "")
-                .put("lastBackupAt", JSONObject.NULL)
+                .put("lastBackupAt", core.backups.latestAt() ?: JSONObject.NULL)
                 .put("backupDir", "")
                 .put("openAtLogin", false)
                 .put("showSweepWindow", core.prefs.showSweepWindow())
@@ -43,11 +57,12 @@ fun BridgeRouter.registerApp(core: AppCore) {
                     "capabilities",
                     JSONObject()
                         .put("comment", false)
-                        .put("block", false)
                         .put("sweepWindow", false)
                         .put("openAtLogin", false)
                         .put("backupFolder", false)
-                        .put("systemSettingsMac", false),
+                        .put("systemSettingsMac", false)
+                        // Săn robo không có cửa sổ trình duyệt thật cho Mercari / Surugaya.
+                        .put("browserShops", false),
                 )
                 .put("dataFile", File(context.filesDir, AppCore.DATA_FILE_NAME).path),
         )

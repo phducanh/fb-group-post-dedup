@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- Tạo tự động từ desktop/ui/index.html bởi scripts/build-dashboard.js: sửa ở desktop/ui rồi chạy lại script, đừng sửa tay. -->
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://*.fbcdn.net https://*.yimg.jp; script-src 'self'" />
+    <title>BidWatch</title>
+    <link rel="stylesheet" href="desktop/ui/app.css" />
+    <link rel="stylesheet" href="desktop/ui/yahoo.css" />
+    <link rel="stylesheet" href="desktop/ui/mobile.css" />
+    <link rel="stylesheet" href="extension-app.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside id="sidebar" class="sidebar" aria-label="Điều hướng"></aside>
+      <main id="content" class="content"></main>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="sheet" class="sheet"></dialog>
+    <dialog id="photoViewer" class="photo-viewer" aria-label="Xem ảnh"></dialog>
+
+    <script src="desktop/lib/external-links.js"></script>
+    <script src="extension-app.js"></script>
+    <script src="auction-core.js"></script>
+    <script src="auction-records.js"></script>
+    <script src="auction-alerts.js"></script>
+    <script src="auction-ai-match.js"></script>
+    <script src="auction-history.js"></script>
+    <script src="auction-filter.js"></script>
+    <script src="auction-backup.js"></script>
+    <script src="desktop/yahoo/yahoo-catalog.js"></script>
+    <script src="desktop/yahoo/yahoo-assess.js"></script>
+    <script src="desktop/yahoo/yahoo-fees.js"></script>
+    <script src="desktop/yahoo/yahoo-market.js"></script>
+    <script src="desktop/ui/format.js"></script>
+    <script src="desktop/ui/views.js"></script>
+    <script src="desktop/ui/actions.js"></script>
+    <script src="desktop/ui/exports.js"></script>
+    <script src="desktop/ui/dom.js"></script>
+    <script src="desktop/ui/store.js"></script>
+    <script src="desktop/ui/sheets.js"></script>
+    <script src="desktop/ui/photo-viewer.js"></script>
+    <script src="desktop/ui/sweep-detail.js"></script>
+    <script src="desktop/ui/sidebar.js"></script>
+    <script src="desktop/ui/toolbar.js"></script>
+    <script src="desktop/ui/list.js"></script>
+    <script src="desktop/ui/edit-sheet.js"></script>
+    <script src="desktop/ui/bid-sheet.js"></script>
+    <script src="desktop/ui/social.js"></script>
+    <script src="desktop/ui/detail.js"></script>
+    <script src="desktop/ui/history-page.js"></script>
+    <script src="desktop/ui/notifications-page.js"></script>
+    <script src="desktop/ui/settings-page.js"></script>
+    <script src="desktop/ui/yahoo-page.js"></script>
+    <script src="desktop/ui/yahoo-detail.js"></script>
+    <script src="desktop/ui/app.js"></script>
+    <script src="desktop/ui/mobile.js"></script>
+  </body>
+</html>

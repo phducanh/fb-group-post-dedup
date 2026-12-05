@@ -11,13 +11,15 @@
 
   const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
-  const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643'];
+  const { DEFAULT_GROUPS } = root.AuctionCore;
   const NOTIFY_DELAY_MS = 40;
 
   const state = {
     ready: false,
     records: [],
     recordsByKey: {},
+    // Mẫu nội dung của bài chưa đọc được hết (auctionSamples), mới nhất trước.
+    samples: [],
     watch: {},
     myBids: {},
     priceLog: {},
@@ -52,6 +54,7 @@
     // Sửa tên nhóm đã lưu sai (vd. "Trang chủ") bằng tên đúng của cùng nhóm ở các bài khác.
     state.records = repairGroupNames(Object.values(byKey));
     state.recordsByKey = Object.fromEntries(state.records.map((record) => [record.key, record]));
+    state.samples = root.AppExports ? root.AppExports.sortSamples(samples) : [];
     state.watch = raw.local.auctionWatch || {};
     state.myBids = raw.local.auctionMyBids || {};
     state.priceLog = raw.local.auctionPriceLog || {};
@@ -183,6 +186,7 @@
     yahooScan: () => (root.desktopApp.yahooScan ? root.desktopApp.yahooScan() : Promise.resolve({ ok: false, reason: 'unsupported' })),
     yahooStop: () => (root.desktopApp.yahooStop ? root.desktopApp.yahooStop() : Promise.resolve({ ok: false })),
     clearNotifications: () => setLocal({ auctionNotifications: [] }),
+    clearSamples: () => setLocal({ auctionSamples: {} }),
     clearScanData: () => chrome.storage.local.remove(['auctions', 'auctionSamples', 'auctionFinished', 'auctionSweepStatus']),
     exportBackupJson,
     importBackupText,

@@ -20,7 +20,8 @@ FILES=(
   auction-filter.js
   auction-backup.js
   auction-monitor.js
-  auctions-extras.js
+  auction-sync-merge.js
+  auction-gh-sync.js
   content.js
   comment-block.js
   profile-block.js
@@ -31,13 +32,18 @@ FILES=(
   popup.html
   popup.css
   popup.js
-  auctions.html
-  auctions.css
-  auctions.js
+  dashboard.html
   icons/icon16.png
   icons/icon48.png
   icons/icon128.png
 )
+
+# Bảng điều khiển dùng chung giao diện desktop/ui: dashboard.html phải khớp desktop/ui/index.html, và mọi file nó nạp
+# (desktop/ui/*, desktop/yahoo/*, extension-app.*) được đóng gói theo.
+node scripts/build-dashboard.js --check
+while IFS= read -r asset; do
+  case " ${FILES[*]} " in *" $asset "*) ;; *) FILES+=("$asset") ;; esac
+done < <(node scripts/build-dashboard.js --list)
 
 for file in "${FILES[@]}"; do
   [ -f "$file" ] || { echo "Thiếu file: $file" >&2; exit 1; }

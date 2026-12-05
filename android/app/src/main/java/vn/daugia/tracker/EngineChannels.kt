@@ -15,9 +15,11 @@ fun BridgeRouter.registerEngine(core: AppCore) {
         call.resolve()
     }
 
-    on("chrome:sendMessage", Source.UI, Source.SCANNER) { args, call ->
+    on("chrome:sendMessage", Source.UI, Source.SCANNER, Source.BLOCKER) { args, call ->
         val message = args.getJSONObject(0)
-        require(call.source != Source.SCANNER || message.optString("type") in SCANNER_MESSAGE_TYPES) { "Trang quét không được gửi lệnh này" }
+        val type = message.optString("type")
+        require(call.source != Source.SCANNER || type in SCANNER_MESSAGE_TYPES) { "Trang quét không được gửi lệnh này" }
+        require(call.source != Source.BLOCKER || type in BLOCKER_MESSAGE_TYPES) { "Trang chặn không được gửi lệnh này" }
         core.engine.sendMessage(message, call.senderId, call)
     }
 
@@ -44,5 +46,8 @@ fun BridgeRouter.registerEngine(core: AppCore) {
 
 /** Lệnh mà content script (trang Facebook) được phép gửi tới background.js. */
 private val SCANNER_MESSAGE_TYPES = setOf("auctionSweepStepDone", "openAuctions")
+
+/** Lệnh mà profile-block.js (trang cá nhân đang chặn) được phép gửi. */
+private val BLOCKER_MESSAGE_TYPES = setOf("profileBlockHello", "profileBlockDone")
 
 private fun JSONObject.optDoubleOrNull(name: String): Double? = if (has(name) && !isNull(name)) getDouble(name) else null

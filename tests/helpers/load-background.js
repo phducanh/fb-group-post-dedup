@@ -11,7 +11,9 @@ const ROOT = path.join(__dirname, '..', '..');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 // fetch: giả lập mạng cho phần kiểm tra mất mạng của lượt quét (không truyền = không có fetch, coi như có mạng).
-function loadBackground({ local = {}, fetch } = {}) {
+// unreachableTabs: tab mà tabs.sendMessage báo lỗi (vd. trang của extension); runtimeMessages: có thì giả lập
+// chrome.runtime.sendMessage (extension thật có, app macOS/Android không có) và ghi lại tin đã gửi.
+function loadBackground({ local = {}, fetch, unreachableTabs = [], runtimeMessages } = {}) {
   const state = {
     store: {},
     created: [],
@@ -28,7 +30,8 @@ function loadBackground({ local = {}, fetch } = {}) {
     notifications: [],
     clearedNotifications: [],
     local: { ...local },
-    sync: { auctionGroups: ['316605308060947', '426208205081'] },
+    // auctionGroupsOffered: nhóm mặc định mới đã được bổ sung rồi, để lúc khởi động không thêm nhóm vào danh sách.
+    sync: { auctionGroups: ['316605308060947', '426208205081'], auctionGroupsOffered: ['260430875710824'] },
     windows: [],
     removedWindows: [],
     alarms: [],
@@ -74,13 +77,17 @@ function loadBackground({ local = {}, fetch } = {}) {
       },
       remove: async (id) => state.removed.push(id),
       update: async (id, props) => state.updated.push([id, props]),
-      sendMessage: async (id, message) => state.sent.push([id, message]),
+      sendMessage: async (id, message) => {
+        if (unreachableTabs.includes(id)) throw new Error('Could not establish connection. Receiving end does not exist.');
+        state.sent.push([id, message]);
+      },
       onRemoved: { addListener: (fn) => { state.onRemoved = fn; } },
       onUpdated: { addListener: (fn) => { state.onUpdated = fn; } },
     },
     runtime: {
       onMessage: { addListener: (fn) => { state.onMessage = fn; } },
       getURL: (file) => `chrome-extension://id/${file}`,
+      ...(runtimeMessages ? { sendMessage: async (message) => runtimeMessages.push(message) } : {}),
     },
   };
   const context = vm.createContext({ chrome, console, URL, setTimeout, ...(fetch ? { fetch } : {}) });

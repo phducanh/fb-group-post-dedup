@@ -24,19 +24,25 @@ object PageScripts {
     }
 
     private val contentScripts = listOf("core.js", "auction-core.js", "auction-records.js", "auction.js")
+    private val blockScripts = listOf("core.js", "profile-block.js")
 
     /**
      * Trang Facebook: `chrome` (cầu nối hẹp, chỉ cục bộ trong hàm) rồi bộ đọc bài đấu giá y như content script
      * của extension. Chỉ chạy ở khung chính, sau khi body đã có.
      */
-    fun scanner(context: Context): String = buildString {
+    fun scanner(context: Context): String = facebookPage(context, contentScripts)
+
+    /** Cửa sổ chặn qua trang cá nhân: chỉ core.js + profile-block.js (như mode 'block' của preload-facebook.js). */
+    fun blocker(context: Context): String = facebookPage(context, blockScripts)
+
+    private fun facebookPage(context: Context, scripts: List<String>): String = buildString {
         append("(function(){if(window.top!==window)return;")
         append(module("bridge", asset(context, "chrome-bridge.js")))
         append(module("renderer", asset(context, "renderer-chrome.js")))
         append("var ipc=bridge.exports.createIpc(window.nativeBridge);")
         append("var chrome=renderer.exports.createRendererChrome(ipc);")
         append("function run(){")
-        contentScripts.forEach { append(context.assets.open("web/ext/$it").bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }).append("\n;") }
+        scripts.forEach { append(context.assets.open("web/ext/$it").bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }).append("\n;") }
         append("}")
         append("if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run,{once:true});else run();")
         append("})();")
