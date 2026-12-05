@@ -24,7 +24,9 @@
   const AI_STATUS_KEY = 'auctionAiStatus';
   // Nhật ký thông báo đã gửi, để xem lại trong app (trang "Thông báo").
   const NOTIFICATION_LOG_KEY = 'auctionNotifications';
-  const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey'];
+  const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi'];
+  // Khoá API Gemini chỉ ở storage.local: storage.sync của extension Chrome được đẩy lên tài khoản Google.
+  const AI_KEY = 'auctionAiKey';
   const NOTIFICATION_PREFIX = 'auction:';
   const ICON = 'icons/icon128.png';
   const FACEBOOK_ORIGIN = 'https://www.facebook.com/';
@@ -56,8 +58,19 @@
     });
   }
 
+  // Bản cũ lưu khoá Gemini ở storage.sync: chuyển sang storage.local (khoá đã có ở local được giữ).
+  async function moveAiKeyToLocal() {
+    const legacy = String((await chrome.storage.sync.get(AI_KEY))[AI_KEY] || '').trim();
+    if (!legacy) return;
+    const current = String((await chrome.storage.local.get(AI_KEY))[AI_KEY] || '').trim();
+    if (!current) await chrome.storage.local.set({ [AI_KEY]: legacy });
+    await chrome.storage.sync.remove(AI_KEY);
+  }
+
   async function readAll() {
+    await moveAiKeyToLocal();
     const local = await chrome.storage.local.get([
+      AI_KEY,
       AUCTIONS_KEY,
       WATCH_KEY,
       MYBIDS_KEY,
@@ -87,7 +100,7 @@
       aiCache: local[AI_CACHE_KEY] || {},
       aiUsage: local[AI_USAGE_KEY] || {},
       aiStatus: local[AI_STATUS_KEY] || null,
-      settings: root.AuctionAlerts.readAlertSettings(sync),
+      settings: root.AuctionAlerts.readAlertSettings({ ...sync, [AI_KEY]: local[AI_KEY] }),
     };
   }
 

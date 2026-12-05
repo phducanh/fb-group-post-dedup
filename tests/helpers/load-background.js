@@ -13,13 +13,15 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 // fetch: giả lập mạng cho phần kiểm tra mất mạng của lượt quét (không truyền = không có fetch, coi như có mạng).
 // unreachableTabs: tab mà tabs.sendMessage báo lỗi (vd. trang của extension); runtimeMessages: có thì giả lập
 // chrome.runtime.sendMessage (extension thật có, app macOS/Android không có) và ghi lại tin đã gửi.
-function loadBackground({ local = {}, fetch, unreachableTabs = [], runtimeMessages } = {}) {
+// zoom: có thì giả lập chrome.tabs.setZoom/setZoomSettings (chỉ Chrome thật có) và ghi vào state.zooms.
+function loadBackground({ local = {}, fetch, unreachableTabs = [], runtimeMessages, zoom = false } = {}) {
   const state = {
     store: {},
     created: [],
     removed: [],
     updated: [],
     sent: [],
+    zooms: [],
     onMessage: null,
     onRemoved: null,
     onUpdated: null,
@@ -83,6 +85,12 @@ function loadBackground({ local = {}, fetch, unreachableTabs = [], runtimeMessag
       },
       onRemoved: { addListener: (fn) => { state.onRemoved = fn; } },
       onUpdated: { addListener: (fn) => { state.onUpdated = fn; } },
+      ...(zoom
+        ? {
+            setZoomSettings: async (id, settings) => state.zooms.push([id, 'settings', settings.scope]),
+            setZoom: async (id, factor) => state.zooms.push([id, 'zoom', factor]),
+          }
+        : {}),
     },
     runtime: {
       onMessage: { addListener: (fn) => { state.onMessage = fn; } },

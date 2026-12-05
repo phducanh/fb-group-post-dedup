@@ -164,6 +164,8 @@ test('the real background.js can sync with GitHub: the globals it needs exist an
 
 test('the real background.js runs: a sweep message opens a window and the page load triggers the first step', async () => {
   const { dispatch, calls, storage } = bootBackground();
+  // Đợi bước khởi động (bổ sung nhóm mặc định mới) chạy xong rồi mới lưu danh sách một nhóm.
+  await new Promise((resolve) => setImmediate(resolve));
   storage.area('sync').set({ auctionGroups: ['316605308060947'] });
 
   const reply = await dispatch.message({ type: 'startAuctionSweep', force: true }, {});

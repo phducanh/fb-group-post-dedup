@@ -33,7 +33,7 @@
   const PRODUCT_MAX_LENGTH = 100;
   const PRODUCT_SEARCH_LINES = 6;
   const PRODUCT_LABEL_PATTERN =
-    /^[^a-z0-9]*(ten (san pham|sp|mon|hang)|san pham|mat hang|mon hang|item|product|sp)\s*[:\-=]\s*/;
+    /^[^a-z0-9]*(ten (san pham|sp|mon|hang)|mo ta (?:san pham|sp)|san pham|mat hang|mon hang|item|product|sp)\s*[:\-=]\s*/;
   // Nhãn đấu giá đầu dòng (bỏ lặp lại cho tới hết): "[ĐẤU GIÁ] Phiên 3 - ...", "Bid #12 ...".
   const PRODUCT_PREFIX_PATTERN =
     /^(?:[^a-z0-9#]+|(?:phien\s+)?(?:dau\s*gia|auction|auc|bidding|bid|dg|thanh ly|pass|sale)(?![a-z])|(?:phien|so|lan|#)\s*\d+(?![\d.,]*\s*(?:k|tr|trieu|cu|m)(?![a-z]))|#[a-z_]+|mo phien(?![a-z])|(?:ne|nhe)(?![a-z]))/;
@@ -70,7 +70,18 @@
   const DEADLINE_KEYWORDS = [
     /(ket thuc|ket phien|dong phien|het phien|het han|het gio|chot phien|chot gia|chot|deadline|ends?|ending|close[sd]?|closing|finish(es)?|thoi gian dau|thoi han)\b/g,
     /\b(kt|time)\b/g,
+    // "Thời gian: 21h ngày 5/12" (không ghi "kết thúc"): chỉ dùng khi không có nhãn nào ở trên.
+    /\b(thoi gian)\b/g,
   ];
+  // Bài ghi các nhãn trên một dòng, giá trị ở dòng dưới theo cùng thứ tự, cách nhau bằng "-":
+  // "Khởi điểm - Bước nhảy - Thời gian\n190k - từ 10k - 21h 5/12", "Khởi điểm bước nhảy bid win\n100 - 10 - 400".
+  const COLUMN_LABELS = [
+    ['start', /(gia khoi diem|khoi diem|gkd)/],
+    ['step', /(buoc nhay|buoc gia|nhay gia)/],
+    ['buyNow', /(bid win|gia win|mua ngay|mua dut|\bbin\b)/],
+    ['deadline', /(thoi gian ket thuc|thoi gian|ket thuc|\bend\b)/],
+  ];
+  const MIN_COLUMNS = 2;
   const START_PRICE_PATTERN =
     /(gia khoi diem|khoi diem|gia khoi dau|gkd|gia start|starting bid|starting price|start price|start|gia mo|mo gia|gia goc)\s*[:\-=]?\s*/g;
   // Bước giá: cách viết rõ ràng trước ("bước giá", "bước nhảy", "step"...); "bước 200k" ngắn gọn chỉ nhận khi
@@ -470,6 +481,32 @@
     return null;
   }
 
+  /** Giá trị đọc từ hàng nhãn + hàng giá trị (xem COLUMN_LABELS): { start, step, buyNow, deadline }. */
+  function columnValues(text, reference) {
+    const lines = String(text || '').normalize('NFC').split('\n').map((line) => line.trim()).filter(Boolean);
+    for (let index = 0; index < lines.length - 1; index += 1) {
+      const header = normalize(lines[index]);
+      const labels = COLUMN_LABELS.map(([name, pattern]) => ({ name, at: header.search(pattern) }))
+        .filter((label) => label.at >= 0)
+        .sort((a, b) => a.at - b.at);
+      if (labels.length < MIN_COLUMNS) continue;
+      const row = lines[index + 1].replace(/^[([]+|[)\]]+$/g, '');
+      let parts = row.split(/\s+[-–]\s+/);
+      if (parts.length !== labels.length) parts = row.split(/\s*[-–]\s*/);
+      if (parts.length < labels.length) continue;
+      // Thừa phần ("130k-10k-20k trở lên - 300k"): nhãn cuối lấy phần cuối, các nhãn khác lấy theo thứ tự.
+      const pick = (position) => (position === labels.length - 1 ? parts[parts.length - 1] : parts[position]);
+      const values = {};
+      labels.forEach((label, position) => {
+        const part = pick(position);
+        if (label.name === 'deadline') values.deadline = parseDeadline(`kết thúc ${part}`, reference);
+        else values[label.name] = parseAmount(part);
+      });
+      return values;
+    }
+    return {};
+  }
+
   function titleOf(text) {
     const line = String(text || '')
       .split('\n')
@@ -701,15 +738,16 @@
 
   function parseAuctionPost(text, reference) {
     const normalized = normalize(text);
+    const columns = columnValues(text, reference);
     return {
       title: titleOf(text),
       product: productName(text),
       condition: conditionOf(text),
-      deadline: parseDeadline(text, reference),
-      startPrice: priceAfter(normalized, START_PRICE_PATTERN, { allowZero: true }),
-      stepPrice: stepPriceOf(normalized),
+      deadline: columns.deadline || parseDeadline(text, reference),
+      startPrice: priceAfter(normalized, START_PRICE_PATTERN, { allowZero: true }) ?? columns.start ?? null,
+      stepPrice: stepPriceOf(normalized) || columns.step || null,
       currentPrice: priceAfter(normalized, CURRENT_PRICE_PATTERN),
-      buyNowPrice: priceAfter(normalized, BUY_NOW_PATTERN),
+      buyNowPrice: priceAfter(normalized, BUY_NOW_PATTERN) || columns.buyNow || null,
       soldOut: POST_SOLD_PATTERN.test(normalized),
       lots: parseLots(text),
     };
@@ -796,7 +834,37 @@
     return null;
   }
 
+  // Nhóm quét mặc định. Nhóm mô hình anime tách sang tab riêng trong app (không lẫn vào các màn hình chính).
+  const ANIME_GROUPS = ['260430875710824'];
+  const DEFAULT_GROUPS = ['316605308060947', '426208205081', '345439196133641', '1707439593022578', '640737300538643', ...ANIME_GROUPS];
+  // Nhóm mặc định thêm sau bản đầu: bổ sung một lần vào danh sách nhóm người dùng đã tự lưu.
+  const ADDED_DEFAULT_GROUPS = [...ANIME_GROUPS];
+
+  function isAnimeGroup(groupKey) {
+    return ANIME_GROUPS.includes(String(groupKey || ''));
+  }
+
+  /**
+   * Bổ sung nhóm mặc định mới (ADDED_DEFAULT_GROUPS) vào danh sách nhóm người dùng đã lưu, mỗi nhóm chỉ một lần (offered ghi lại
+   * nhóm đã bổ sung, nên người dùng xoá đi thì không bị thêm lại). Danh sách trống = dùng mặc định, không cần sửa.
+   * Trả về null nếu không có gì đổi.
+   */
+  function offerDefaultGroups(stored, offered) {
+    const done = Array.isArray(offered) ? offered.map(String) : [];
+    const fresh = ADDED_DEFAULT_GROUPS.filter((group) => !done.includes(group));
+    if (fresh.length === 0) return null;
+    const groups = Array.isArray(stored) && stored.length > 0 ? stored.map(String) : null;
+    return {
+      groups: groups ? [...groups, ...fresh.filter((group) => !groups.includes(group))] : null,
+      offered: [...done, ...fresh],
+    };
+  }
+
   const api = {
+    ANIME_GROUPS,
+    DEFAULT_GROUPS,
+    isAnimeGroup,
+    offerDefaultGroups,
     normalize,
     isAuctionPost,
     parseAmount,

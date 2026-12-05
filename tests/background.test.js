@@ -149,6 +149,26 @@ test('a recent finished sweep is reused unless forced', async () => {
   assert.equal(env.state.windows.length, 1);
 });
 
+test('in Chrome the sweep window is small and its tab alone is zoomed out, again after every navigation', async () => {
+  const env = loadBackground({ zoom: true });
+  await env.send({ type: 'startAuctionSweep', force: true });
+  assert.equal(env.state.windows[0].width, 380);
+  assert.equal(env.state.windows[0].height, 560);
+  assert.deepEqual(env.state.zooms.map((entry) => [...entry]), [[SWEEP_TAB, 'settings', 'per-tab'], [SWEEP_TAB, 'zoom', 0.67]]);
+
+  await env.state.onUpdated(SWEEP_TAB, { status: 'loading' });
+  await env.state.onUpdated(999, { status: 'loading' });
+  assert.equal(env.state.zooms.length, 4);
+  assert.deepEqual([...env.state.zooms[3]], [SWEEP_TAB, 'zoom', 0.67]);
+});
+
+test('without tab zoom (desktop / Android app) the sweep window keeps its normal size', async () => {
+  const env = loadBackground();
+  await env.send({ type: 'startAuctionSweep', force: true });
+  assert.equal(env.state.windows[0].width, 520);
+  assert.equal(env.state.zooms.length, 0);
+});
+
 test('without a saved list, the sweep visits all six default groups, the anime figure group last', async () => {
   const env = loadBackground();
   delete env.state.sync.auctionGroups;

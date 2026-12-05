@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const { DEFAULT_GROUPS } = root.AuctionCore;
   const NOTIFY_DELAY_MS = 40;
@@ -68,12 +68,13 @@
     state.aiUsage = raw.local.auctionAiUsage || {};
     state.aiStatus = raw.local.auctionAiStatus || null;
     const gh = raw.sync.auctionGhSync || {};
-    state.ghSync = { enabled: gh.enabled === true, repo: String(gh.repo || ''), hasToken: String(raw.sync.auctionGhToken || '').trim() !== '' };
+    state.ghSync = { enabled: gh.enabled === true, repo: String(gh.repo || ''), hasToken: String(raw.local.auctionGhToken || raw.sync.auctionGhToken || '').trim() !== '' };
     state.ghSyncStatus = raw.local.auctionGhSyncStatus || {};
     const groups = raw.sync.auctionGroups;
     state.groups = Array.isArray(groups) && groups.length > 0 ? groups.map(String) : DEFAULT_GROUPS;
     state.scanSettings = readSettings(raw.sync);
-    state.alertSettings = readAlertSettings(raw.sync);
+    // Khoá Gemini ở vùng local (bản cũ ở vùng sync, background tự chuyển sang local).
+    state.alertSettings = readAlertSettings({ ...raw.sync, auctionAiKey: raw.local.auctionAiKey || raw.sync.auctionAiKey });
     state.yahoo = {
       items: Object.values(raw.local.yahooAuctions || {}),
       status: raw.local.yahooScanStatus || {},
@@ -170,10 +171,18 @@
     saveSetting: (key, value) => setSync({ [key]: value }),
     saveKeywords: (keywords) => setSync({ auctionKeywords: root.AuctionAlerts.cleanKeywords(keywords) }),
     saveAi: (patch) => setSync({ auctionAi: { enabled: state.alertSettings.ai.enabled, model: state.alertSettings.ai.model, ...patch } }),
-    saveAiKey: (key) => setSync({ auctionAiKey: String(key || '').trim() }),
-    // Đồng bộ GitHub: token chỉ ở vùng sync của máy này, không vào file sao lưu.
+    // Khoá Gemini chỉ ở vùng local của máy này (vùng sync của extension Chrome được đẩy lên tài khoản Google).
+    saveAiKey: async (key) => {
+      await setLocal({ auctionAiKey: String(key || '').trim() });
+      await chrome.storage.sync.remove(['auctionAiKey']);
+    },
+    // Đồng bộ GitHub: token chỉ ở vùng local của máy này (vùng sync của extension Chrome được đẩy lên tài khoản
+    // Google), không vào file sao lưu. Xoá luôn token cũ ở vùng sync.
     saveGhSync: (patch) => setSync({ auctionGhSync: { ...(raw.sync.auctionGhSync || {}), ...patch } }),
-    saveGhToken: (token) => setSync({ auctionGhToken: String(token || '').trim() }),
+    saveGhToken: async (token) => {
+      await setLocal({ auctionGhToken: String(token || '').trim() });
+      await chrome.storage.sync.remove(['auctionGhToken']);
+    },
     syncNow: () => send({ type: 'ghSyncNow' }),
     saveDeals: (deals) => setSync({ auctionDeals: root.AuctionAlerts.cleanDeals(deals) }),
     startSweep: (options) => send({ type: 'startAuctionSweep', ...options }),

@@ -981,3 +981,27 @@ test('combining duplicate records keeps the highest bidder', () => {
 
   assert.equal(merged.highestBidder.name, 'Bình');
 });
+
+test('labels on one line with values below ("Khởi điểm - Bước nhảy - Thời gian") are read by column', () => {
+  const zeno = parseAuctionPost(
+    'ĐẤU GIÁ\n Mô tả sản phẩm : Zeno + Trunk nhồi bông\n Khởi điểm - Bước Nhảy - Thời Gian\n190k - từ 10k - 21h 5/11/2024\n+ BANK FULL',
+    REFERENCE
+  );
+  assert.equal(zeno.product, 'Zeno + Trunk nhồi bông');
+  assert.equal(zeno.startPrice, 190000);
+  assert.equal(zeno.stepPrice, 10000);
+  assert.equal(zeno.deadline.at, at(2024, 11, 5, 21));
+
+  const bare = parseAuctionPost('ĐẤU GIÁ\nSản phẩm: Broly\nKhởi điểm bước nhảy bid win\n100 - 10 - 400\nKết thúc: 23h ngày 5/11/2024', REFERENCE);
+  assert.deepEqual([bare.startPrice, bare.stepPrice, bare.buyNowPrice], [100000, 10000, 400000]);
+  assert.equal(bare.deadline.at, at(2024, 11, 5, 23));
+
+  const extra = parseAuctionPost(' Giá khởi điểm - bước nhảy - bid win:\n130k-10k-20k trở lên - 300k bank full freeship\n Thời gian: 21h ngày 5/11/2024 tỉa 5p', REFERENCE);
+  assert.deepEqual([extra.startPrice, extra.stepPrice, extra.buyNowPrice], [130000, 10000, 300000]);
+  assert.equal(extra.deadline.at, at(2024, 11, 5, 21));
+});
+
+test('"Thời gian: 21h ngày 5/11" is a deadline when no end keyword is present', () => {
+  assert.equal(parseDeadline('Thời gian: 21h ngày 5/11/2024 tỉa 5p vô hạn', REFERENCE).at, at(2024, 11, 5, 21));
+  assert.equal(parseDeadline('Thời gian bảo hành 3 tháng\nKết thúc 22h 6/11/2024', REFERENCE).at, at(2024, 11, 6, 22));
+});

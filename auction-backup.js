@@ -37,6 +37,7 @@
   // Khoá trong chrome.storage.sync.
   const SYNC_VALIDATORS = {
     auctionGroups: isStringList,
+    auctionGroupsOffered: isStringList,
     auctionKeywords: isStringList,
     auctionDeals: isDealList,
     auctionMaxAgeDays: (value) => Number.isFinite(value) && value > 0,

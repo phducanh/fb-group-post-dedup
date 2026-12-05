@@ -33,6 +33,7 @@ function setup({ ai, replies }) {
   const area = (bucket) => ({
     get: async (keys) => Object.fromEntries([].concat(keys).filter((key) => key in bucket).map((key) => [key, structuredClone(bucket[key])])),
     set: async (values) => Object.assign(bucket, structuredClone(values)),
+    remove: async (keys) => [].concat(keys).forEach((key) => delete bucket[key]),
   });
   const chrome = {
     storage: { local: area(local), sync: area(sync) },
@@ -44,7 +45,7 @@ function setup({ ai, replies }) {
   };
   const context = vm.createContext({ chrome, console, URL, setTimeout, clearTimeout, fetch: fetchImpl, AbortSignal });
   SCRIPTS.forEach((file) => vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file }));
-  return { context, local, notifications, requests };
+  return { context, local, sync, notifications, requests };
 }
 
 const answer = (text) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
@@ -92,4 +93,14 @@ test('a rejected key is reported in the status and pauses further calls', async 
   assert.equal(env.requests.length, 1);
   assert.equal(env.local.auctionAiStatus.ok, false);
   assert.match(env.local.auctionAiStatus.error, /403/);
+});
+
+test('a Gemini key left in storage.sync by an older version is moved to storage.local and still used', async () => {
+  const env = setup({ ai: { enabled: true }, replies: [answer('[{"id":0,"matches":[0]},{"id":1,"matches":[]}]')] });
+
+  await env.context.AuctionMonitor.check(NOW);
+
+  assert.equal(env.local.auctionAiKey, 'KEY');
+  assert.equal('auctionAiKey' in env.sync, false);
+  assert.equal(env.requests.length, 1);
 });

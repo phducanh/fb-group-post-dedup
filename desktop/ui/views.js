@@ -6,7 +6,7 @@
   const isNode = typeof module !== 'undefined' && module.exports;
   const core = isNode ? require('../../auction-records.js') : root.AuctionCore;
   const filter = isNode ? require('../../auction-filter.js') : root.AuctionFilter;
-  const { highestPrice, isEnded, isInGracePeriod, isExcluded, compareByDeadline, compareNewest } = core;
+  const { highestPrice, isEnded, isInGracePeriod, isExcluded, compareByDeadline, compareNewest, isAnimeGroup } = core;
 
   const MINUTE_MS = 60 * 1000;
   const SOON_MS = 3 * 60 * MINUTE_MS;
@@ -23,6 +23,14 @@
     { id: 'all', label: 'Tất cả' },
   ];
   const SORTS = ['deadline', 'newest', 'price'];
+  // Tab riêng: '' = các nhóm thường, 'anime' = nhóm đấu giá mô hình anime. Bài mỗi tab không lẫn sang tab kia.
+  const CATEGORIES = ['', 'anime'];
+  // Màn hình hiện ở thanh bên của tab mô hình anime.
+  const ANIME_VIEWS = ['running', 'soon', 'watched', 'ended', 'all'];
+
+  function inCategory(record, category) {
+    return category === 'anime' ? isAnimeGroup(record.groupKey) : !isAnimeGroup(record.groupKey);
+  }
 
   /**
    * Tình trạng một bài: kind = 'critical' (<30 phút) | 'soon' (<3 giờ) | 'live' | 'grace' (vừa quá
@@ -67,13 +75,13 @@
   }
 
   // Bài bị bỏ qua theo cài đặt (khoá bình luận, quá số ngày) và bài của người bán đã ẩn không hiện ở đâu cả.
-  function eligible(records, ctx) {
-    const visible = records.filter((record) => !isExcluded(record, ctx.settings, ctx.now, records));
+  function eligible(records, ctx, category = '') {
+    const visible = records.filter((record) => inCategory(record, category) && !isExcluded(record, ctx.settings, ctx.now, records));
     return filter.filterRecords(visible, {}, { hiddenAuthors: ctx.hiddenAuthors });
   }
 
-  function viewCounts(records, ctx) {
-    const pool = eligible(records, ctx);
+  function viewCounts(records, ctx, category = '') {
+    const pool = eligible(records, ctx, category);
     return Object.fromEntries(VIEWS.map((view) => [view.id, pool.filter((record) => inView(record, view.id, ctx.now, ctx.watch, ctx.myBids)).length]));
   }
 
@@ -88,11 +96,11 @@
   }
 
   /**
-   * options: { view, group, query, minPrice, maxPrice, sort }. Trả về danh sách đã lọc và sắp xếp
+   * options: { view, category, group, query, minPrice, maxPrice, sort }. Trả về danh sách đã lọc và sắp xếp
    * (không sửa mảng đầu vào).
    */
   function selectRecords(records, ctx, options) {
-    const inScope = eligible(records, ctx).filter((record) => inView(record, options.view, ctx.now, ctx.watch, ctx.myBids));
+    const inScope = eligible(records, ctx, options.category || '').filter((record) => inView(record, options.view, ctx.now, ctx.watch, ctx.myBids));
     const filtered = filter.filterRecords(inScope, {
       query: options.query,
       group: options.group,
@@ -102,9 +110,9 @@
     return [...filtered].sort(comparator(options.sort, ctx.now));
   }
 
-  function groupCounts(records, ctx) {
-    const pool = eligible(records, ctx).filter((record) => inView(record, 'running', ctx.now, ctx.watch, ctx.myBids));
-    return filter.groupOptions(eligible(records, ctx)).map((group) => ({
+  function groupCounts(records, ctx, category = '') {
+    const pool = eligible(records, ctx, category).filter((record) => inView(record, 'running', ctx.now, ctx.watch, ctx.myBids));
+    return filter.groupOptions(eligible(records, ctx, category)).map((group) => ({
       ...group,
       count: pool.filter((record) => record.groupKey === group.key).length,
     }));
@@ -129,7 +137,7 @@
     return { points, min: Math.min(...prices), max: Math.max(...prices), count: points.length };
   }
 
-  const api = { VIEWS, SORTS, statusOf, inView, viewCounts, selectRecords, groupCounts, priceOf, myBidStatus, pricePoints };
+  const api = { VIEWS, SORTS, CATEGORIES, ANIME_VIEWS, inCategory, statusOf, inView, viewCounts, selectRecords, groupCounts, priceOf, myBidStatus, pricePoints };
 
   if (isNode) module.exports = api;
   else root.AppViews = api;

@@ -10,14 +10,9 @@
   const STATUS_KEY = 'auctionSweepStatus';
   const AUCTIONS_KEY = 'auctions';
   const GROUPS_KEY = 'auctionGroups';
+  const GROUPS_OFFERED_KEY = 'auctionGroupsOffered';
   const SETTINGS_KEYS = ['auctionMaxAgeDays', 'auctionSkipLocked'];
-  const DEFAULT_GROUPS = [
-    '316605308060947',
-    '426208205081',
-    '345439196133641',
-    '1707439593022578',
-    '640737300538643',
-  ];
+  const { DEFAULT_GROUPS } = globalThis.AuctionCore;
   const WATCHDOG_ALARM = 'auctionSweepWatchdog';
   const STEP_TIMEOUT_MIN = { group: 8, post: 4, search: 3 };
   const SAMPLES_KEY = 'auctionSamples';
@@ -43,6 +38,10 @@
   const SEND_RETRIES = 5;
   const SEND_RETRY_MS = 2000;
   const WINDOW_SIZE = { width: 520, height: 820 };
+  // Extension Chrome: cửa sổ quét nhỏ, trang thu nhỏ (zoom riêng tab quét) để Facebook vẫn đủ chỗ hiện như
+  // cửa sổ 570x840. App desktop/Android không có chrome.tabs.setZoom nên giữ WINDOW_SIZE.
+  const COMPACT_WINDOW_SIZE = { width: 380, height: 560 };
+  const COMPACT_ZOOM = 0.67;
   // Nhật ký từng bước (nhóm nào, thấy bao nhiêu bài, dừng vì sao) để biết vì sao lượt quét ít bài.
   const MAX_LOG_ENTRIES = 100;
   const NO_REPLY_REASON = 'hết giờ chờ, không có phản hồi';
@@ -97,6 +96,15 @@
     const log = [...(state.log || []), logEntry(step, report)].slice(-MAX_LOG_ENTRIES);
     await writeState({ ...state, log });
     await setStatus({ running: true, phase: describe(state), progress: progressOf(state), startedAt: state.startedAt, log });
+  }
+
+  // Nhóm mặc định mới (vd. nhóm mô hình anime) được thêm một lần vào danh sách nhóm người dùng đã lưu
+  // (chạy khi background khởi động).
+  async function offerNewGroups() {
+    const stored = await chrome.storage.sync.get([GROUPS_KEY, GROUPS_OFFERED_KEY]);
+    const offer = root.AuctionCore.offerDefaultGroups(stored[GROUPS_KEY], stored[GROUPS_OFFERED_KEY]);
+    if (!offer) return;
+    await chrome.storage.sync.set({ [GROUPS_OFFERED_KEY]: offer.offered, ...(offer.groups ? { [GROUPS_KEY]: offer.groups } : {}) });
   }
 
   async function readGroups() {
@@ -304,13 +312,28 @@
 
   // Mở cửa sổ quét và bắt đầu chạy các bước. watchedOnly: lượt quét riêng vài bài, không có bước
   // tìm bài mới sau đó. single: người dùng tải lại đúng một bài (không tính là một lượt quét đủ).
+  const canZoom = () => Boolean(chrome.tabs && chrome.tabs.setZoom && chrome.tabs.setZoomSettings);
+
+  // Zoom theo tab (không đổi zoom facebook.com ở các tab khác của người dùng). Zoom theo tab bị Chrome đặt
+  // lại mỗi lần tab chuyển trang nên gọi lại ở mỗi lần tải trang.
+  async function zoomSweepTab(tabId) {
+    if (!canZoom()) return;
+    try {
+      await chrome.tabs.setZoomSettings(tabId, { mode: 'automatic', scope: 'per-tab' });
+      await chrome.tabs.setZoom(tabId, COMPACT_ZOOM);
+    } catch (_error) {
+      // Tab đã đóng hoặc đang ở trang lỗi: bỏ qua, quét vẫn chạy với cỡ chữ thường.
+    }
+  }
+
   async function launch(steps, { auto = false, watchedOnly = false, single = false } = {}) {
     const win = await chrome.windows.create({
       url: steps[0].url,
       type: 'popup',
       focused: !auto,
-      ...WINDOW_SIZE,
+      ...(canZoom() ? COMPACT_WINDOW_SIZE : WINDOW_SIZE),
     });
+    await zoomSweepTab(win.tabs[0].id);
     const state = {
       running: true,
       windowId: win.id,
@@ -550,6 +573,11 @@
   }
 
   async function onTabUpdated(tabId, info) {
+    if (info.status === 'loading' && canZoom()) {
+      const loading = await readState();
+      if (loading && loading.running && loading.tabId === tabId) await zoomSweepTab(tabId);
+      return;
+    }
     if (info.status !== 'complete') return;
     const state = await readState();
     if (!state || !state.running || state.tabId !== tabId || state.stepStarted) return;
@@ -637,5 +665,5 @@
     return { ok: true };
   }
 
-  root.AuctionSweep = { start, reloadPost, stop, recoverInterrupted, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
+  root.AuctionSweep = { offerNewGroups, start, reloadPost, stop, recoverInterrupted, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
 })(globalThis);

@@ -272,3 +272,25 @@ test('the periodic alarm is registered once', async () => {
   assert.equal(device.alarms.length, 1);
   assert.equal(device.alarms[0][0], device.api.ALARM);
 });
+
+test('a token saved by an older version in storage.sync (uploaded by Chrome Sync) is moved to storage.local', async () => {
+  const github = createGitHub();
+  const device = createDevice(github, { local: { auctions: { 1: post('1') } } });
+
+  const result = await device.sync();
+
+  assert.equal(result.ok, true);
+  assert.equal(device.buckets.local.auctionGhToken, TOKEN);
+  assert.equal('auctionGhToken' in device.buckets.sync, false);
+  assert.ok(github.state.requests.every((request) => String(request.headers && request.headers.Authorization).includes(TOKEN)));
+});
+
+test('a token in storage.local alone is enough, and is kept when an old sync token is cleaned up', async () => {
+  const github = createGitHub();
+  const device = createDevice(github, { local: { auctionGhToken: 'NEW_TOKEN' }, token: 'OLD_TOKEN' });
+
+  await device.sync();
+
+  assert.equal(device.buckets.local.auctionGhToken, 'NEW_TOKEN');
+  assert.equal('auctionGhToken' in device.buckets.sync, false);
+});

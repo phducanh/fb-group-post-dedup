@@ -95,6 +95,23 @@ test('selectRecords sorts by deadline, newest or price and applies group, query 
   assert.deepEqual(keys({ minPrice: 10000000, maxPrice: 25000000 }), ['1']);
 });
 
+test('anime figure group posts live only in their own tab, not in the main screens or group list', () => {
+  const ANIME = '260430875710824';
+  const records = [
+    record(1, { product: 'Sony A7', deadlineAt: NOW + 5 * HOUR }),
+    record(2, { product: 'Figure Miku', deadlineAt: NOW + 1 * HOUR, groupKey: ANIME, groupName: 'Đấu giá mô hình' }),
+    record(3, { product: 'Figure Rem', deadlineAt: NOW - 3 * HOUR, groupKey: ANIME, groupName: 'Đấu giá mô hình' }),
+  ];
+  const keys = (options) => views.selectRecords(records, ctx(), { view: 'all', sort: 'deadline', ...options }).map((item) => item.postId);
+
+  assert.deepEqual(keys({}), ['1']);
+  assert.deepEqual(keys({ category: 'anime' }).sort(), ['2', '3']);
+  assert.deepEqual(keys({ category: 'anime', view: 'running' }), ['2']);
+  assert.equal(views.viewCounts(records, ctx()).all, 1);
+  assert.deepEqual({ running: views.viewCounts(records, ctx(), 'anime').running, ended: views.viewCounts(records, ctx(), 'anime').ended }, { running: 1, ended: 1 });
+  assert.equal(views.groupCounts(records, ctx()).some((group) => group.key === ANIME), false);
+});
+
 test('recent view lists only posts whose deadline passed under 30 minutes ago (may still get extra time)', () => {
   const records = [
     record(1, { deadlineAt: NOW + 10 * MIN }),

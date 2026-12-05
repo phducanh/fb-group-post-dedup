@@ -78,11 +78,12 @@
   function build(container) {
     const views = h('div', { class: 'side-items' });
     const groups = h('div', { class: 'side-items' });
+    const anime = h('div', { class: 'side-items' });
     const other = h('div', { class: 'side-items' });
     const groupSection = section('Nhóm', groups);
     const status = h('div', { class: 'side-status-slot' });
-    container.replaceChildren(h('div', { class: 'side-scroll' }, section('Phiên đấu giá', views), groupSection, section('Khác', other)), status);
-    frame = { views, groups, groupSection, other, status };
+    container.replaceChildren(h('div', { class: 'side-scroll' }, section('Phiên đấu giá', views), groupSection, section('Mô hình anime', anime), section('Khác', other)), status);
+    frame = { views, groups, groupSection, anime, other, status };
   }
 
   function render(container, ctx) {
@@ -90,7 +91,9 @@
     if (!frame || !container.contains(frame.views)) build(container);
     const counts = root.AppViews.viewCounts(state.records, ctx.scope);
     const groups = root.AppViews.groupCounts(state.records, ctx.scope);
+    const animeCounts = root.AppViews.viewCounts(state.records, ctx.scope, 'anime');
     const onList = ui.page === 'list';
+    const onAnime = onList && ui.category === 'anime';
     const active = document.activeElement;
     const focusId = active && active.dataset ? active.dataset.focusId : '';
 
@@ -102,8 +105,8 @@
           iconName: VIEW_ICONS[view.id],
           label: view.label,
           count: counts[view.id],
-          active: onList && !ui.group && ui.view === view.id,
-          onClick: () => go({ page: 'list', view: view.id, group: '' }),
+          active: onList && !onAnime && !ui.group && ui.view === view.id,
+          onClick: () => go({ page: 'list', view: view.id, category: '', group: '' }),
         })
       )
     );
@@ -116,8 +119,22 @@
           iconName: 'group',
           label: group.name,
           count: group.count,
-          active: onList && ui.group === group.key,
-          onClick: () => go({ page: 'list', view: 'all', group: group.key }),
+          active: onList && !onAnime && ui.group === group.key,
+          onClick: () => go({ page: 'list', view: 'all', category: '', group: group.key }),
+        })
+      )
+    );
+    // Tab riêng cho nhóm đấu giá mô hình anime: bài các nhóm này không hiện ở các màn hình phía trên.
+    reconcile(
+      frame.anime,
+      root.AppViews.VIEWS.filter((view) => root.AppViews.ANIME_VIEWS.includes(view.id)).map((view) =>
+        item({
+          focusId: `anime-${view.id}`,
+          iconName: VIEW_ICONS[view.id],
+          label: view.label,
+          count: animeCounts[view.id],
+          active: onAnime && !ui.group && ui.view === view.id,
+          onClick: () => go({ page: 'list', view: view.id, category: 'anime', group: '' }),
         })
       )
     );

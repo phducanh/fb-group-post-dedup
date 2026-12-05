@@ -10,13 +10,13 @@
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
   // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
-  const PERSISTED = ['page', 'view', 'group', 'sort', 'notificationsSeenAt', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource'];
-  const DEFAULT_UI = { page: 'list', view: 'running', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '' };
+  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource'];
+  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '' };
 
   function loadUi() {
     try {
       const saved = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
-      const valid = views.VIEWS.some((view) => view.id === saved.view) && views.SORTS.includes(saved.sort);
+      const valid = views.VIEWS.some((view) => view.id === saved.view) && views.SORTS.includes(saved.sort) && views.CATEGORIES.includes(saved.category || '');
       return { ...DEFAULT_UI, ...(valid ? Object.fromEntries(PERSISTED.map((key) => [key, saved[key]]).filter(([, value]) => value !== undefined)) : {}) };
     } catch (_error) {
       return { ...DEFAULT_UI };
@@ -58,10 +58,11 @@
     if (ui.page === 'settings') return 'Cài đặt';
     if (ui.page === 'yahoo') return 'Săn robo';
     if (ui.group) {
-      const group = views.groupCounts(store.state.records, scope).find((item) => item.key === ui.group);
+      const group = views.groupCounts(store.state.records, scope, ui.category).find((item) => item.key === ui.group);
       return group ? group.name : ui.group;
     }
-    return views.VIEWS.find((view) => view.id === ui.view).label;
+    const label = views.VIEWS.find((view) => view.id === ui.view).label;
+    return ui.category === 'anime' ? `Mô hình anime · ${label}` : label;
   }
 
   function subtitleFor(items, scope) {
@@ -238,7 +239,8 @@
   // Mở một bài trong danh sách (từ trang Thông báo): bỏ mọi bộ lọc rồi chọn bài. Trả về false nếu
   // bài vẫn không hiện trong danh sách (vd. người bán đã bị ẩn) để bên gọi mở trên Facebook.
   function showPost(key) {
-    go({ view: 'all', group: '', query: '', minPrice: null, maxPrice: null });
+    const record = store.state.recordsByKey[key];
+    go({ view: 'all', category: record && views.inCategory(record, 'anime') ? 'anime' : '', group: '', query: '', minPrice: null, maxPrice: null });
     select(key);
     return ui.selectedKey === key;
   }
@@ -291,7 +293,7 @@
       go({ page: 'settings' });
     } else if (meta && /^[1-8]$/.test(event.key)) {
       event.preventDefault();
-      go({ page: 'list', view: views.VIEWS[Number(event.key) - 1].id, group: '' });
+      go({ page: 'list', view: views.VIEWS[Number(event.key) - 1].id, category: '', group: '' });
     } else if (event.key === 'Escape' && isYahooPage()) {
       if (ui.yahooQuery && document.activeElement === document.querySelector('.search-input')) patch({ yahooQuery: '' });
       else if (ui.yahooSelectedId) patch({ yahooSelectedId: null });

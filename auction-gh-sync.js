@@ -3,7 +3,8 @@
 // Đồng bộ dữ liệu đấu giá giữa các máy qua một file JSON trong repo GitHub private. File chính là file sao lưu
 // (auction-backup.js) nên tải về cũng khôi phục được. Mỗi lần chạy: lấy file trên GitHub, gộp 3 chiều với dữ liệu
 // máy này (auction-sync-merge.js, "bản gốc" là blob lần đồng bộ trước), ghi phần mới về storage rồi đẩy bản gộp
-// lên kèm sha để không đè commit của máy kia. Token chỉ nằm trong storage của máy này.
+// lên kèm sha để không đè commit của máy kia. Token chỉ nằm trong storage.local của máy này: storage.sync của
+// extension Chrome được đẩy lên tài khoản Google, nên token cũ còn ở đó được chuyển sang local ở lần chạy sau.
 (function (root) {
   const ALARM = 'auctionGhSyncTick';
   const PERIOD_MIN = 15;
@@ -225,9 +226,19 @@
     return { sha: SHA_PATTERN.test(sha || '') ? sha : '', pushed: true };
   }
 
+  // Bản cũ lưu token ở storage.sync: chuyển sang storage.local (token ở local được giữ nếu đã có).
+  async function moveTokenToLocal() {
+    const legacy = text((await chrome.storage.sync.get(TOKEN_KEY))[TOKEN_KEY]);
+    if (!legacy) return;
+    const current = text((await chrome.storage.local.get(TOKEN_KEY))[TOKEN_KEY]);
+    if (!current) await chrome.storage.local.set({ [TOKEN_KEY]: legacy });
+    await chrome.storage.sync.remove(TOKEN_KEY);
+  }
+
   async function execute({ fetchImpl = (...args) => root.fetch(...args), now = Date.now() } = {}) {
-    const stored = await chrome.storage.sync.get([CONFIG_KEY, TOKEN_KEY]);
-    const config = readConfig(stored);
+    await moveTokenToLocal();
+    const [stored, local] = await Promise.all([chrome.storage.sync.get(CONFIG_KEY), chrome.storage.local.get(TOKEN_KEY)]);
+    const config = readConfig({ ...stored, [TOKEN_KEY]: local[TOKEN_KEY] });
     if (!config.enabled) return { ok: true, skipped: true };
     if (config.problem) {
       await setStatus({ lastError: config.problem, runningSince: 0 });

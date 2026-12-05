@@ -22,13 +22,7 @@
 
   const STORAGE_KEY = 'auctions';
   const GROUPS_KEY = 'auctionGroups';
-  const DEFAULT_GROUPS = [
-    '316605308060947',
-    '426208205081',
-    '345439196133641',
-    '1707439593022578',
-    '640737300538643',
-  ];
+  const { DEFAULT_GROUPS } = globalThis.AuctionCore;
   const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
   const HIDE_ENDED_KEY = 'auctionsHideEnded';
   const SORT_KEY = 'auctionsSort';
