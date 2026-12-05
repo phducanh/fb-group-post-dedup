@@ -11,13 +11,19 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Ảnh giả (SVG nhúng) cho bài demo: ảnh thật của Facebook không tải được khi chụp màn hình.
+function demoPhoto(hue, label) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="hsl(${hue},45%,55%)"/><text x="400" y="320" font-size="64" text-anchor="middle" fill="white" font-family="sans-serif">${label}</text></svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+}
+
 function demoData(now) {
   const make = (id, overrides) => {
     const key = `316605308060947:${id}`;
     return [key, { key, groupKey: '316605308060947', groupName: 'Hội máy ảnh cũ', postId: String(id), url: `https://www.facebook.com/groups/316605308060947/posts/${id}/`, authorName: 'Nguyễn Văn An', firstSeenAt: now - 2 * HOUR, updatedAt: now, deepScannedAt: now - 4 * MIN, ...overrides }];
   };
   const records = Object.fromEntries([
-    make(101, { product: 'Sony A7 III body', condition: '99%, full box', deadlineAt: now + 12 * MIN, highestBid: 21000000, bidCount: 6, startPrice: 15000000, buyNowPrice: 26000000, stepPrice: 200000, highestBidder: { name: 'Lê Hoàng Nam', profileUrl: 'https://www.facebook.com/profile.php?id=111', amount: 21000000 }, postedAt: now - 6 * HOUR, text: 'Bid Sony A7 III body\nTình trạng: 99%, full box\nGiá khởi điểm 15tr, bước 200k\nKết thúc 21h30 tối nay' }),
+    make(101, { imageUrls: [demoPhoto(210, 'Ảnh 1'), demoPhoto(150, 'Ảnh 2'), demoPhoto(20, 'Ảnh 3')], moreImageCount: 4, product: 'Sony A7 III body', condition: '99%, full box', deadlineAt: now + 12 * MIN, highestBid: 21000000, bidCount: 6, startPrice: 15000000, buyNowPrice: 26000000, stepPrice: 200000, highestBidder: { name: 'Lê Hoàng Nam', profileUrl: 'https://www.facebook.com/profile.php?id=111', amount: 21000000 }, postedAt: now - 6 * HOUR, text: 'Bid Sony A7 III body\nTình trạng: 99%, full box\nGiá khởi điểm 15tr, bước 200k\nKết thúc 21h30 tối nay' }),
     make(102, { product: 'Tai nghe Sony WH-1000XM4', deadlineAt: now + 45 * MIN, highestBid: 3100000, bidCount: 8, authorName: 'Trần Bình' }),
     make(103, { product: 'Canon EOS R5', deadlineAt: now + 2 * HOUR + 10 * MIN, startPrice: 5000000, authorName: 'Trần Bình' }),
     make(104, { product: 'Loa JBL Charge 5', deadlineAt: now + 5 * HOUR, highestBid: 1200000, bidCount: 3, authorName: 'Lê Cường' }),
@@ -137,7 +143,19 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('2g-detail-scrolled');
   await page("[...document.querySelectorAll('.detail-actions .btn')].find((button) => button.textContent.includes('Nhập tay')).click()");
   await shot('2b-edit-sheet');
-  await page("document.getElementById('sheet').close()");
+  // Bấm chuột thật ra nền mờ ngoài hộp thoại: hộp thoại phải tự đóng.
+  const clickAt = async (x, y) => {
+    win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+    win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    await delay(SETTLE_MS);
+  };
+  await clickAt(12, 300);
+  log(`hộp thoại sau khi bấm ra ngoài: ${(await page("document.getElementById('sheet').open")) ? 'VẪN MỞ' : 'đã đóng'}`);
+  await page("document.querySelector('.detail-scroll').scrollTop = 0");
+  await click('.detail-thumb:nth-child(2)');
+  await shot('2h-photo-viewer');
+  await clickAt(30, 60);
+  log(`xem ảnh sau khi bấm ra ngoài: ${(await page("document.getElementById('photoViewer').open")) ? 'VẪN MỞ' : 'đã đóng'}`);
   await click('[popovertarget=filterPopover]');
   await shot('2c-filter-popover');
   await page("document.getElementById('filterPopover').hidePopover()");

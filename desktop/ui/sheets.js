@@ -29,6 +29,23 @@
     if (sheet.open) sheet.close();
   }
 
+  function isOutsideSheet(event) {
+    const box = sheet.getBoundingClientRect();
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+  }
+
+  // Bấm ra nền mờ quanh hộp thoại thì đóng (như bấm Huỷ). Phải nhấn và nhả đều ở ngoài,
+  // để kéo bôi chữ trong hộp thoại lỡ thả ra ngoài không đóng nhầm.
+  let isPressOutside = false;
+  sheet.addEventListener('pointerdown', (event) => {
+    isPressOutside = event.target === sheet && isOutsideSheet(event);
+  });
+  sheet.addEventListener('click', (event) => {
+    const shouldClose = isPressOutside && event.target === sheet && isOutsideSheet(event);
+    isPressOutside = false;
+    if (shouldClose) close();
+  });
+
   // Hỏi xác nhận; trả về Promise<boolean>. danger = nút xác nhận màu đỏ.
   function confirmSheet({ title, message, confirmLabel, danger = false }) {
     return new Promise((resolve) => {

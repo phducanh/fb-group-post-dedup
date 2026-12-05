@@ -59,8 +59,10 @@
   const FNV_PRIME = 0x01000193;
   // Ảnh có cạnh ngắn dưới mức này (px) là avatar hoặc biểu tượng, không phải ảnh món đồ.
   const IMAGE_MIN_SIDE = 120;
-  // Bài nhiều ảnh: giữ tối đa chừng này ảnh để bản ghi không phình to.
-  const IMAGE_MAX_COUNT = 20;
+  // Ô ảnh nhỏ trong lưới nhiều ảnh vẫn lớn hơn avatar (40px) nhiều.
+  const GALLERY_MIN_SIDE = 80;
+  const MAX_POST_IMAGES = 30;
+  const MORE_IMAGES_PATTERN = /^\+\s*(\d{1,3})$/;
 
   const AUCTION_PATTERN =
     /\b(dau gia|auction|auc|buoc gia|buoc nhay|buoc|gia khoi (diem|dau)|khoi diem|gkd|bid|dg|phien|start|step|chot phien|ket thuc phien)\b/;
@@ -627,9 +629,8 @@
 
   // Ảnh đại diện của bài: ảnh https lớn nhất trong bài, bỏ avatar, emoji và biểu tượng nhỏ.
   // candidates: [{ src, width, height }] đo theo kích thước hiển thị.
-  function isPostPhoto({ src, width, height }) {
-    const isUsable = /^https:\/\//.test(src || '') && !/emoji\.php|\/rsrc\.php/.test(src);
-    return isUsable && Math.min(width || 0, height || 0) >= IMAGE_MIN_SIDE;
+  function isPhotoSrc(src) {
+    return /^https:\/\//.test(src || '') && !/emoji\.php|\/rsrc\.php/.test(src);
   }
 
   function pickPostImage(candidates) {
@@ -638,20 +639,40 @@
     (candidates || []).forEach((candidate) => {
       const { src, width, height } = candidate;
       const area = (width || 0) * (height || 0);
-      if (!isPostPhoto(candidate) || area <= bestArea) return;
+      if (!isPhotoSrc(src) || Math.min(width || 0, height || 0) < IMAGE_MIN_SIDE || area <= bestArea) return;
       best = src;
       bestArea = area;
     });
     return best || '';
   }
 
-  // Mọi ảnh của bài theo thứ tự hiện trên Facebook (lưới ảnh), bỏ trùng và bỏ avatar/biểu tượng.
+  // Mọi ảnh của bài theo thứ tự hiện trong lưới ảnh, bỏ trùng, avatar, emoji và biểu tượng nhỏ.
   function pickPostImages(candidates) {
-    const urls = [];
-    (candidates || []).forEach((candidate) => {
-      if (urls.length < IMAGE_MAX_COUNT && isPostPhoto(candidate) && !urls.includes(candidate.src)) urls.push(candidate.src);
-    });
-    return urls;
+    const usable = (candidates || [])
+      .filter(({ src, width, height }) => isPhotoSrc(src) && Math.min(width || 0, height || 0) >= GALLERY_MIN_SIDE)
+      .map(({ src }) => src);
+    return [...new Set(usable)].slice(0, MAX_POST_IMAGES);
+  }
+
+  // Ô cuối của lưới ảnh ghi "+N" khi bài còn N ảnh nữa Facebook không hiện ra.
+  function parseMoreImages(text) {
+    const match = String(text || '').trim().match(MORE_IMAGES_PATTERN);
+    return match ? Number(match[1]) : 0;
+  }
+
+  // Link ảnh Facebook có hạn nên lấy bản mới nhất, trừ khi bản mới ít ảnh hơn (bài chưa tải hết ảnh).
+  function mergeImages(old, next) {
+    const oldUrls = (old && old.imageUrls) || [];
+    const nextUrls = (next && next.imageUrls) || [];
+    const source = nextUrls.length > 0 && nextUrls.length >= oldUrls.length ? next : old;
+    return { imageUrls: (source && source.imageUrls) || [], moreImageCount: (source && source.moreImageCount) || 0 };
+  }
+
+  // Bản ghi cũ (trước khi lưu cả bộ ảnh) chỉ có một ảnh đại diện.
+  function postImagesOf(record) {
+    const urls = (record && record.imageUrls) || [];
+    if (urls.length > 0) return urls;
+    return record && record.imageUrl ? [record.imageUrl] : [];
   }
 
   // Khoá tạm cho bài chưa lấy được id (link thời gian của Facebook vẫn là "#").
@@ -795,6 +816,9 @@
     textKey,
     pickPostImage,
     pickPostImages,
+    parseMoreImages,
+    mergeImages,
+    postImagesOf,
     compareNewest,
     parsePostTime,
   };

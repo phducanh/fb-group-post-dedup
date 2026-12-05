@@ -16,6 +16,8 @@
     textKey,
     pickPostImage,
     pickPostImages,
+    parseMoreImages,
+    mergeImages,
     parsePostTime,
     pickGroupName,
     pickBidder,
@@ -208,15 +210,11 @@
       .map((node) => ({ src: node.currentSrc || node.src, width: node.clientWidth, height: node.clientHeight }));
   }
 
-  // Lưới ảnh của Facebook chỉ hiện vài ảnh đầu, ô cuối phủ chữ "+N" cho số ảnh còn lại.
-  function hiddenImageCount(post) {
-    let count = 0;
-    post.querySelectorAll('div, span').forEach((node) => {
-      if (node.childElementCount > 0) return;
-      const match = /^\+\s*(\d{1,3})$/.exec((node.textContent || '').trim());
-      if (match && belongsTo(node, post)) count = Math.max(count, Number(match[1]));
-    });
-    return count;
+  // Số ảnh Facebook giấu sau ô "+N" ở cuối lưới ảnh của bài.
+  function moreImageCount(post) {
+    const labels = [...post.querySelectorAll('a[href*="photo"] span, a[href*="photo"] div')]
+      .filter((node) => node.childElementCount === 0 && belongsTo(node, post));
+    return Math.max(0, ...labels.map((node) => parseMoreImages(node.textContent)));
   }
 
   function authorName(post) {
@@ -472,9 +470,8 @@
     // Ảnh tải chậm: khi ảnh vừa hiện ra thì bài phải được ghi lại dù không có gì khác đổi.
     const candidates = imageCandidates(post);
     const imageUrl = pickPostImage(candidates);
-    const imageUrls = pickPostImages(candidates);
-    const imageMore = imageUrls.length > 0 ? hiddenImageCount(post) : 0;
-    const signature = `${imageUrls.length}|${imageMore}|${text.length}|${bids.length}|${Math.max(0, ...bids)}|${Boolean(postedAt)}|${locked}|${boughtOut}|${truncated}|${JSON.stringify(lots)}`;
+    const images = { imageUrls: pickPostImages(candidates), moreImageCount: moreImageCount(post) };
+    const signature = `${images.imageUrls.length}+${images.moreImageCount}|${text.length}|${bids.length}|${Math.max(0, ...bids)}|${Boolean(postedAt)}|${locked}|${boughtOut}|${truncated}|${JSON.stringify(lots)}`;
     if (lastQueued.get(key) === signature) return true;
     lastQueued.set(key, signature);
 
@@ -489,8 +486,7 @@
       url: postId ? `https://www.facebook.com/groups/${group}/posts/${postId}/` : searchUrl(group, text),
       authorName: authorName(post) || previous.authorName || '',
       imageUrl: imageUrl || previous.imageUrl || '',
-      imageUrls: imageUrls.length >= (previous.imageUrls || []).length ? imageUrls : previous.imageUrls,
-      imageMore: imageUrls.length >= (previous.imageUrls || []).length ? imageMore : previous.imageMore || 0,
+      ...mergeImages(previous, images),
       text: isLongest ? text : previous.text,
       truncated: isLongest ? truncated : Boolean(previous.truncated),
       highestBid: Math.max(previous.highestBid || 0, ...bids, 0) || null,
@@ -503,13 +499,6 @@
     });
     schedulePersist();
     return true;
-  }
-
-  function pickImages(old, next) {
-    const oldUrls = (old && old.imageUrls) || [];
-    const nextUrls = next.imageUrls || [];
-    if (nextUrls.length > 0 && nextUrls.length >= oldUrls.length) return { imageUrls: nextUrls, imageMore: next.imageMore || 0 };
-    return { imageUrls: oldUrls, imageMore: (old && old.imageMore) || 0 };
   }
 
   function mergeRecord(old, next, now) {
@@ -525,8 +514,7 @@
       authorName: next.authorName || (old && old.authorName) || '',
       // Link ảnh của Facebook hết hạn sau một thời gian: lấy bản mới nhất mỗi lần quét thấy ảnh.
       imageUrl: next.imageUrl || (old && old.imageUrl) || '',
-      // Lần quét này thấy đủ ảnh như trước (hoặc hơn) thì lấy link mới; lưới chưa tải hết thì giữ bản cũ.
-      ...pickImages(old, next),
+      ...mergeImages(old, next),
       firstSeenAt,
       updatedAt: now,
       highestBid: Math.max((old && old.highestBid) || 0, next.highestBid || 0) || null,
