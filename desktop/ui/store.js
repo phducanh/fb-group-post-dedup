@@ -196,7 +196,12 @@
     yahooStop: () => (root.desktopApp.yahooStop ? root.desktopApp.yahooStop() : Promise.resolve({ ok: false })),
     clearNotifications: () => setLocal({ auctionNotifications: [] }),
     clearSamples: () => setLocal({ auctionSamples: {} }),
-    clearScanData: () => chrome.storage.local.remove(['auctions', 'auctionSamples', 'auctionFinished', 'auctionSweepStatus']),
+    // Đọc thẳng từ storage (không dùng bản đã gộp trùng) để xoá đúng từng bản ghi đang lưu.
+    dataCategories: async (features) => root.AppDataCleanup.listCategories(await chrome.storage.local.get(root.AppDataCleanup.KEYS), Date.now(), features),
+    clearData: async (ids) => {
+      const writes = root.AppDataCleanup.planCleanup(await chrome.storage.local.get(root.AppDataCleanup.KEYS), ids, Date.now());
+      if (Object.keys(writes).length > 0) await setLocal(writes);
+    },
     exportBackupJson,
     importBackupText,
     // Tính năng chỉ có ở một số nền tảng (vd. Android không có gửi bình luận tự động). Thiếu = có.

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://*.fbcdn.net https://*.yimg.jp; script-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https://*.fbcdn.net https://*.yimg.jp https://*.mercdn.net https://*.mercari-shops-static.com https://*.imageflux.jp https://*.gcp-karroter.net https://*.rimg.com.tw https://*.karousell.com; script-src 'self'" />
     <title>BidWatch</title>
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="yahoo.css" />
@@ -34,6 +34,7 @@
     <script src="actions.js"></script>
     <script src="exports.js"></script>
     <script src="dom.js"></script>
+    <script src="data-cleanup.js"></script>
     <script src="store.js"></script>
     <script src="sheets.js"></script>
     <script src="photo-viewer.js"></script>
@@ -47,6 +48,7 @@
     <script src="detail.js"></script>
     <script src="history-page.js"></script>
     <script src="notifications-page.js"></script>
+    <script src="cleanup-sheet.js"></script>
     <script src="settings-page.js"></script>
     <script src="yahoo-page.js"></script>
     <script src="yahoo-detail.js"></script>

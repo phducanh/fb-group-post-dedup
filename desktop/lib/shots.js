@@ -179,6 +179,11 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('5-settings');
   await page("document.querySelector('.page-scroll').scrollTop = 520");
   await shot('5b-settings-notifications');
+  await page("[...document.querySelectorAll('.btn')].find((button) => button.textContent === 'Chọn để xoá…').click()");
+  await delay(SETTLE_MS);
+  await page("document.querySelector('.cleanup-option:not(.is-empty) input').click()");
+  await shot('5c-settings-cleanup-sheet');
+  await page("document.getElementById('sheet').close()");
   await click('[data-focus-id="page-yahoo"]');
   await shot('10a-yahoo-list');
   await click('.rows .row');

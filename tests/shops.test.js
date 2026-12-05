@@ -213,3 +213,14 @@ test('every stored listing link from the parsers is openable', () => {
     if (item.buyeeUrl) assert.ok(isOpenableUrl(item.buyeeUrl), item.buyeeUrl);
   });
 });
+
+test('index.html CSP allows the image hosts of every shop source', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '../desktop/ui/index.html'), 'utf8');
+  const imgSrc = (html.match(/img-src([^;"]*)/) || [])[1] || '';
+  const allowed = imgSrc.trim().split(/\s+/);
+  const matches = (host) => allowed.some((rule) => rule === `https://${host}` || (rule.startsWith('https://*.') && host.endsWith(rule.slice('https://*'.length))));
+  const shopImageHosts = ['static.mercdn.net', 'assets.mercari-shops-static.com', 'p1-d9ebd2ee.imageflux.jp', 'img.kr.gcp-karroter.net', 'gcs.rimg.com.tw', 'media.karousell.com'];
+  shopImageHosts.forEach((host) => assert.ok(matches(host), `img-src thiếu ${host}`));
+});

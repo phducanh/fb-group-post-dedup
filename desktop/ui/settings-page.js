@@ -284,7 +284,7 @@
             row('Khôi phục', h('button', { type: 'button', class: 'btn', onClick: () => fileInput.click() }, 'Chọn file…'), 'Dùng được cho file sao lưu của extension.'),
             row('Xuất danh sách bài', h('button', { type: 'button', class: 'btn', onClick: async () => { if (await download(root.AppExports.buildCsv(state.records), `dau-gia-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv')) sheets.toast('Đã xuất file CSV'); } }, 'Tải CSV…'), 'Mở được bằng Excel: hạn, giá, lượt trả giá, sản phẩm, người đăng, nhóm, link.'),
             samplesRow(ctx),
-            row('Xoá dữ liệu quét', h('button', { type: 'button', class: 'btn danger-text', onClick: async () => { const ok = await sheets.confirmSheet({ title: 'Xoá dữ liệu quét?', message: 'Xoá danh sách bài, mẫu nội dung và danh sách bài đã xong. Lịch sử giá, bài theo dõi và người bán đã ẩn được giữ lại.', confirmLabel: 'Xoá', danger: true }); if (ok) { await store.clearScanData(); sheets.toast('Đã xoá dữ liệu quét'); } } }, 'Xoá…')),
+            row('Xoá dữ liệu', h('button', { type: 'button', class: 'btn danger-text', onClick: () => root.AppCleanupSheet.open(ctx) }, 'Chọn để xoá…'), 'Chọn từng mục: bài đã kết thúc, toàn bộ bài, lịch sử giá, theo dõi, thông báo…'),
           ],
           app.dataFile ? `Dữ liệu lưu tại ${app.dataFile}` : ''
         ),

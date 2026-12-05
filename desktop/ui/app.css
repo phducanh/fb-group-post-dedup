@@ -397,6 +397,13 @@ input[aria-invalid='true'] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dang
 .form-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
 .form-error { color: var(--danger); font-size: 12px; min-height: 0; }
 .form-error:empty { display: none; }
+.cleanup-list { display: flex; flex-direction: column; border-radius: 10px; background: var(--fill); }
+.cleanup-option { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; cursor: pointer; }
+.cleanup-option + .cleanup-option { border-top: 1px solid var(--separator); }
+.cleanup-option input { margin-top: 2px; flex: none; }
+.cleanup-option.is-empty { cursor: default; opacity: 0.55; }
+.cleanup-text { display: flex; flex-direction: column; gap: 2px; }
+.cleanup-label { font-weight: 500; }
 
 .toast {
   position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px;
