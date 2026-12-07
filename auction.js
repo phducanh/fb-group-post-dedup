@@ -67,8 +67,14 @@
   const SWEEP_PAGE_WAIT_MS = 60000;
   const SWEEP_SCROLL_STEPS = 300;
   const SWEEP_MAX_COMMENT_CLICKS = 80;
-  const SWEEP_IDLE_CHECKS = 3;
   const SWEEP_SETTLE_MS = 1500;
+  // Chờ theo trang khi đọc một bài: các mức tối đa là khoảng chờ cố định trước đây; trang đứng yên đủ
+  // "quiet" (và đã có thứ cần chờ) thì đi tiếp sớm.
+  const SWEEP_IDLE_MAX_MS = 4500;
+  const QUIET_MS = 500;
+  const SORTED_QUIET_MS = 800;
+  const IDLE_QUIET_MS = 2000;
+  const LOADING_SELECTOR = '[role="progressbar"], [aria-busy="true"], [data-visualcompletion="loading-state"]';
   const MENU_WAIT_MS = 2000;
   const SORT_BUTTON_PATTERN = /^(phù hợp nhất|most relevant|mới nhất|newest)$/i;
   const ALL_COMMENTS_PATTERN = /^(tất cả bình luận|all comments)/i;
@@ -827,6 +833,17 @@
     return currentGroup() && postRoots().length > 0;
   }
 
+  const articlesInScope = () => [...sweepScope().querySelectorAll(ARTICLE_SELECTOR)];
+  const articleCount = () => sweepScope().querySelectorAll(ARTICLE_SELECTOR).length;
+
+  function settlePage(options) {
+    return globalThis.AuctionWait.settle({
+      signature: () => `${articleCount()}:${sweepScope().textContent.length}`,
+      isBusy: () => Boolean(sweepScope().querySelector(LOADING_SELECTOR)),
+      ...options,
+    });
+  }
+
   // Tham số sorting_setting không phải lúc nào cũng có tác dụng: chọn "Bài viết mới" ở nút
   // sắp xếp của bảng tin nhóm (nút nằm ngoài mọi bài, khác nút sắp xếp bình luận).
   async function sortFeedByNewest() {
@@ -847,9 +864,10 @@
   }
 
   // "Phù hợp nhất" ẩn bớt bình luận; chuyển sang "Tất cả bình luận" để thấy mọi lượt trả giá.
+  // Trả về true khi đã thấy danh sách mới tải về.
   async function showAllComments() {
     const sortButton = findButton(sweepScope(), SORT_BUTTON_PATTERN);
-    if (!sortButton) return;
+    if (!sortButton) return false;
     realisticClick(sortButton);
     const item = await waitFor(
       () =>
@@ -858,23 +876,34 @@
         ),
       MENU_WAIT_MS
     );
+    const before = new Set(articlesInScope());
     realisticClick(item || sortButton);
-    await delay(SWEEP_SETTLE_MS);
+    // Chưa thấy bình luận nào được dựng lại thì chờ đủ mức tối đa như trước.
+    return settlePage({
+      maxMs: SWEEP_SETTLE_MS,
+      quietMs: SORTED_QUIET_MS,
+      isReady: () => articlesInScope().some((article) => !before.has(article)),
+    });
   }
 
-  async function expandAllComments() {
+  // hasArrived: lần bấm trước đã thấy kết quả về. Chưa thấy (mạng chậm) thì chờ hết mức mới thôi.
+  async function expandAllComments(hasArrived) {
+    const moreButton = () => findButton(sweepScope(), MORE_COMMENTS_PATTERN);
     let clicks = 0;
-    let idle = 0;
-    while (clicks < SWEEP_MAX_COMMENT_CLICKS && idle < SWEEP_IDLE_CHECKS) {
-      const button = findButton(sweepScope(), MORE_COMMENTS_PATTERN);
+    let arrived = hasArrived;
+    while (clicks < SWEEP_MAX_COMMENT_CLICKS) {
+      const button = moreButton();
       if (button) {
+        const before = articleCount();
         realisticClick(button);
         clicks += 1;
-        idle = 0;
+        arrived = await settlePage({ maxMs: MORE_COMMENTS_INTERVAL_MS, quietMs: QUIET_MS, isReady: () => articleCount() > before });
       } else {
-        idle += 1;
+        // Nút có thể hiện muộn: chờ tới khi trang đứng yên hẳn mới coi là đã mở hết.
+        const quietMs = arrived ? IDLE_QUIET_MS : SWEEP_IDLE_MAX_MS;
+        await settlePage({ maxMs: SWEEP_IDLE_MAX_MS, quietMs, isDone: () => Boolean(moreButton()) });
+        if (!moreButton()) return;
       }
-      await delay(MORE_COMMENTS_INTERVAL_MS);
     }
   }
 
@@ -906,9 +935,13 @@
       sweepReason = unavailable ? 'bài bị xoá hoặc ẩn' : `trang bài không tải được sau ${SWEEP_PAGE_WAIT_MS / 1000}s`;
       return unavailable;
     }
-    await delay(SWEEP_SETTLE_MS);
-    await showAllComments();
-    await expandAllComments();
+    // Nút sắp xếp bình luận hiện ra nghĩa là phần bình luận đã dựng xong (bài không có thì chờ đủ như trước).
+    await settlePage({
+      maxMs: SWEEP_SETTLE_MS,
+      quietMs: QUIET_MS,
+      isReady: () => Boolean(findButton(sweepScope(), SORT_BUTTON_PATTERN)),
+    });
+    await expandAllComments(await showAllComments());
     sweepReason = 'đã mở hết bình luận';
     return false;
   }
@@ -991,7 +1024,14 @@
     };
   }
 
+  // Số bình luận đọc được ở bài vừa mở, để đối chiếu trong nhật ký khi nghi đọc thiếu.
+  function commentTotal() {
+    const { posts, mainPost } = pageModel();
+    return mainPost ? (collectComments(posts, mainPost).get(mainPost) || []).length : 0;
+  }
+
   async function runSweepStep(step) {
+    const startedAt = Date.now();
     sweeping = true;
     sweepReason = '';
     let unavailable = false;
@@ -1006,7 +1046,8 @@
       } else {
         unavailable = await sweepPost();
       }
-      await delay(SWEEP_SETTLE_MS);
+      if (step.mode === 'post') await settlePage({ maxMs: SWEEP_SETTLE_MS, quietMs: QUIET_MS });
+      else await delay(SWEEP_SETTLE_MS);
       lastQueued.clear();
       scan();
       if (step.mode === 'post') {
@@ -1021,7 +1062,8 @@
     } finally {
       sweeping = false;
       sweepKnownIds = null;
-      const report = sweepReport();
+      const report = { ...sweepReport(), ms: Date.now() - startedAt };
+      if (step.mode === 'post' && !failure && !unavailable) report.comments = commentTotal();
       if (failure) report.reason = failure;
       chrome.runtime.sendMessage(
         { type: 'auctionSweepStepDone', unavailable, report },

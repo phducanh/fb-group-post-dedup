@@ -14,6 +14,7 @@ FILES=(
   core.js
   auction-core.js
   auction-records.js
+  auction-wait.js
   auction-alerts.js
   auction-ai-match.js
   auction-history.js

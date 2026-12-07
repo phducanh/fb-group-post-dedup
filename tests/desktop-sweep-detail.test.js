@@ -119,3 +119,11 @@ test('an old status without progress still renders', () => {
 test('logText marks a step without reason as done', () => {
   assert.equal(logText({ mode: 'search', group: GROUP }, groupName), 'Tìm link Đồ cổ Hà Nội: xong');
 });
+
+test('a log line for a post shows how long it took and how many comments were read', () => {
+  const entry = { mode: 'post', group: GROUP, postId: '111', reason: 'đã mở hết bình luận', ms: 8400, comments: 23, postRoots: 1, seen: 1 };
+
+  const text = logText(entry, groupName);
+
+  assert.match(text, /· 8 giây, 23 bình luận$/);
+});

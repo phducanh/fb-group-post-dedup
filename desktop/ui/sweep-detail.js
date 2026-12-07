@@ -34,7 +34,8 @@
   // Một dòng nhật ký: bước nào, kết quả/lý do, và số bài thấy được khi quét nhóm.
   function logText(entry, groupName) {
     const counts = entry.postRoots === undefined ? '' : ` — trang có ${entry.postRoots} bài, nhận ${entry.seen} bài đấu giá`;
-    return `${targetText(entry, groupName)}: ${entry.reason || 'xong'}${counts}`;
+    const took = [entry.ms === undefined ? '' : formatElapsed(entry.ms), entry.comments === undefined ? '' : `${entry.comments} bình luận`].filter(Boolean);
+    return `${targetText(entry, groupName)}: ${entry.reason || 'xong'}${counts}${took.length > 0 ? ` · ${took.join(', ')}` : ''}`;
   }
 
   function factsOf(sweep, progress, { now, groupName }) {

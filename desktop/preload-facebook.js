@@ -28,6 +28,7 @@ function loadContentScripts() {
     return;
   }
   globalThis.AuctionCore = require(path.join(extRoot, 'auction-records.js'));
+  globalThis.AuctionWait = require(path.join(extRoot, 'auction-wait.js'));
   require(path.join(extRoot, 'auction.js'));
 }
 
