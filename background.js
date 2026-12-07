@@ -99,7 +99,11 @@ async function handleMessage(message, sender) {
     case 'openAuctions':
       return openAuctions();
     case 'startAuctionSweep':
-      return AuctionSweep.start({ force: Boolean(message.force), watchedOnly: Boolean(message.watchedOnly) });
+      return AuctionSweep.start({
+        force: Boolean(message.force),
+        watchedOnly: Boolean(message.watchedOnly),
+        groups: Array.isArray(message.groups) ? message.groups.map(String) : null,
+      });
     case 'reloadAuctionPost':
       return AuctionSweep.reloadPost(String((message && message.key) || ''));
     case 'checkAuctionNow':

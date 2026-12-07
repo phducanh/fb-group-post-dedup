@@ -311,7 +311,8 @@
   }
 
   // Mở cửa sổ quét và bắt đầu chạy các bước. watchedOnly: lượt quét riêng vài bài, không có bước
-  // tìm bài mới sau đó. single: người dùng tải lại đúng một bài (không tính là một lượt quét đủ).
+  // tìm bài mới sau đó. single: người dùng tải lại đúng một bài. partial: chỉ quét các nhóm trong `groups`
+  // (người dùng chọn). Cả single lẫn partial đều không tính là một lượt quét đủ.
   const canZoom = () => Boolean(chrome.tabs && chrome.tabs.setZoom && chrome.tabs.setZoomSettings);
 
   // Zoom theo tab (không đổi zoom facebook.com ở các tab khác của người dùng). Zoom theo tab bị Chrome đặt
@@ -326,7 +327,7 @@
     }
   }
 
-  async function launch(steps, { auto = false, watchedOnly = false, single = false } = {}) {
+  async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null } = {}) {
     const win = await chrome.windows.create({
       url: steps[0].url,
       type: 'popup',
@@ -342,6 +343,8 @@
       index: 0,
       watchedOnly,
       single,
+      partial: Boolean(groups),
+      groups,
       postsAdded: watchedOnly,
       stepStarted: false,
       startedAt: Date.now(),
@@ -352,20 +355,30 @@
     return { ok: true, running: true };
   }
 
+  // Các nhóm được chọn còn nằm trong danh sách theo dõi (giữ thứ tự của danh sách).
+  // Chọn đủ mọi nhóm thì là lượt quét thường (null).
+  function pickGroups(tracked, requested) {
+    const picked = tracked.filter((group) => requested.includes(group));
+    return picked.length === tracked.length ? null : picked;
+  }
+
   // auto: do extension tự bắt đầu (quét nền) nên không giành focus của người dùng.
-  async function start({ force = false, auto = false, watchedOnly = false } = {}) {
+  // groups: chỉ quét các nhóm này; không truyền thì quét mọi nhóm theo dõi.
+  async function start({ force = false, auto = false, watchedOnly = false, groups: requested = null } = {}) {
     const current = await readState();
-    if (current && current.running) return { ok: true, running: true };
+    if (current && current.running) return requested ? { ok: false, reason: 'busy' } : { ok: true, running: true };
     const status = await readStatus();
     const isFresh = status.result !== 'offline' && status.finishedAt > Date.now() - FRESH_MS;
-    if (!force && !status.single && isFresh) return { ok: true, skipped: true };
+    if (!force && !status.single && !status.partial && isFresh) return { ok: true, skipped: true };
     // Quét nền lúc mất mạng chỉ mở cửa sổ để chờ: bỏ qua, lần kiểm tra sau tự thử lại.
     if (auto && !(await isOnline())) return { ok: true, skipped: true, reason: 'offline' };
 
-    const groups = await readGroups();
-    const steps = await buildSteps(groups, watchedOnly);
+    const tracked = await readGroups();
+    const chosen = requested ? pickGroups(tracked, requested) : null;
+    if (chosen && chosen.length === 0) return { ok: false, reason: 'no-group' };
+    const steps = await buildSteps(chosen || tracked, watchedOnly);
     if (steps.length === 0) return { ok: true, skipped: true };
-    return launch(steps, { auto, watchedOnly });
+    return launch(steps, { auto, watchedOnly, groups: chosen });
   }
 
   // Tải lại đúng một bài theo yêu cầu của người dùng: mở link bài và đọc lại giá, hạn, bình luận.
@@ -384,7 +397,7 @@
   // Ghi số bài thấy / số bài nhận của cả lượt quét nhóm để dò bộ đọc bị hỏng.
   async function recordHealth(state) {
     const groupLog = (state.log || []).filter((entry) => entry.mode === 'group' && entry.postRoots !== undefined);
-    if (state.watchedOnly || groupLog.length === 0) return;
+    if (state.watchedOnly || state.partial || groupLog.length === 0) return;
     const roots = groupLog.reduce((sum, entry) => sum + entry.postRoots, 0);
     const seen = groupLog.reduce((sum, entry) => sum + entry.seen, 0);
     const stored = (await chrome.storage.local.get(HEALTH_KEY))[HEALTH_KEY] || [];
@@ -408,6 +421,7 @@
       running: false,
       result,
       single: Boolean(state && state.single),
+      partial: Boolean(state && state.partial),
       startedAt: state ? state.startedAt : undefined,
       // Xong trọn lượt thì mọi bước đều đã chạy; dừng giữa chừng thì giữ bước đang dở.
       progress: state ? progressOf(result === 'done' ? { ...state, index: state.steps.length } : state) : undefined,
@@ -553,7 +567,7 @@
     // Quét xong các nhóm mới biết bài mới nào cần đọc kỹ; bài đã mở ở đầu lượt thì bỏ qua.
     if (index >= steps.length && !postsAdded) {
       const opened = steps.filter((step) => step.mode === 'post').map((step) => step.key);
-      steps.push(...(await postSteps(await readGroups(), Date.now(), 'new', opened)));
+      steps.push(...(await postSteps(state.groups || (await readGroups()), Date.now(), 'new', opened)));
       postsAdded = true;
     }
     if (index >= steps.length) return finish('done');

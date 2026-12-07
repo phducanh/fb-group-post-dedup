@@ -61,6 +61,7 @@
     const morePopover = h(
       'div',
       { id: 'morePopover', popover: 'auto', class: 'popover menu' },
+      h('button', { type: 'button', class: 'menu-item', onClick: () => { morePopover.hidePopover(); ctx.scanGroups(); } }, icon('group', 15), 'Quét nhóm đã chọn…'),
       h('button', { type: 'button', class: 'menu-item', onClick: () => { morePopover.hidePopover(); ctx.scanWatched(); } }, icon('star', 15), 'Quét bài đang theo dõi'),
       h('button', { type: 'button', class: 'menu-item', onClick: () => { morePopover.hidePopover(); ctx.go({ page: 'settings' }); } }, icon('sliders', 15), 'Mở cài đặt')
     );
