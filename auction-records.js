@@ -28,10 +28,15 @@
     return /^\d+$/.test(record.postId || '') ? BigInt(record.postId) : null;
   }
 
+  // Id bài chỉ so được thứ tự khi cùng nhóm và cùng dạng (số chữ số): mỗi dãy id tăng riêng.
+  function isSameIdSeries(record, anchor) {
+    return anchor.groupKey === record.groupKey && String(anchor.postId).length === String(record.postId).length;
+  }
+
   /**
    * Bài đăng trước mốc cutoff chưa? Có ngày đăng thì so trực tiếp. Không có thì dùng hai
    * cận chắc chắn: bài được đăng trước lần đầu extension thấy nó, và trước mọi bài có id lớn
-   * hơn (id Facebook tăng theo thời gian) đã biết ngày đăng. Không chắc thì coi là chưa quá hạn.
+   * hơn trong cùng dãy id (id tăng theo thời gian) đã biết ngày đăng. Không chắc thì coi là chưa quá hạn.
    */
   function isOlderThan(record, cutoff, anchors = []) {
     if (record.postedAt) return record.postedAt < cutoff;
@@ -40,7 +45,7 @@
     if (id !== null) {
       anchors.forEach((anchor) => {
         const anchorId = numericId(anchor);
-        if (anchor.postedAt && anchorId !== null && anchorId > id) {
+        if (anchor.postedAt && anchorId !== null && anchorId > id && isSameIdSeries(record, anchor)) {
           latestPossible = Math.min(latestPossible, anchor.postedAt);
         }
       });

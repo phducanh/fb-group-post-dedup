@@ -184,6 +184,17 @@ test('isOlderThan bounds unknown posts by first sighting and newer ids', () => {
   assert.equal(isOlderThan({ postId: '600', firstSeenAt: 9000 }, cutoff, anchors), false);
 });
 
+test('isOlderThan only compares post ids within the same group and id format', () => {
+  const cutoff = 1000;
+  const post = { groupKey: 'anime', postId: '1752053156548581', firstSeenAt: 9000 };
+  const otherGroup = { groupKey: 'other', postId: '2704110653355462', postedAt: 800 };
+  const otherFormat = { groupKey: 'anime', postId: '122145227403161132', postedAt: 800 };
+  const sameSeries = { groupKey: 'anime', postId: '1753104276443469', postedAt: 800 };
+
+  assert.equal(isOlderThan(post, cutoff, [otherGroup, otherFormat]), false);
+  assert.equal(isOlderThan(post, cutoff, [sameSeries]), true);
+});
+
 test('isExcluded applies locked comments and maximum age settings', () => {
   const now = REFERENCE;
   const day = 24 * 60 * 60 * 1000;
