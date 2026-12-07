@@ -29,8 +29,41 @@
   }
 
   // Id bài chỉ so được thứ tự khi cùng nhóm và cùng dạng (số chữ số): mỗi dãy id tăng riêng.
-  function isSameIdSeries(record, anchor) {
-    return anchor.groupKey === record.groupKey && String(anchor.postId).length === String(record.postId).length;
+  const seriesKey = (record) => `${record.groupKey}|${String(record.postId).length}`;
+
+  // Chỉ mục của từng danh sách mốc, dựng một lần để không phải duyệt cả danh sách cho mỗi bài.
+  // Dựa trên việc danh sách không bị sửa tại chỗ (đổi dữ liệu thì tạo mảng mới).
+  const anchorIndexes = new WeakMap();
+
+  // Mỗi dãy id: các mốc theo id tăng dần, earliest = ngày đăng sớm nhất từ mốc đó trở về sau.
+  function indexAnchors(anchors) {
+    const series = new Map();
+    anchors.forEach((anchor) => {
+      const id = anchor.postedAt ? numericId(anchor) : null;
+      if (id === null) return;
+      const key = seriesKey(anchor);
+      if (!series.has(key)) series.set(key, []);
+      series.get(key).push({ id, earliest: anchor.postedAt });
+    });
+    series.forEach((entries) => {
+      entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      for (let i = entries.length - 2; i >= 0; i -= 1) entries[i].earliest = Math.min(entries[i].earliest, entries[i + 1].earliest);
+    });
+    return series;
+  }
+
+  // Ngày đăng sớm nhất trong các mốc cùng dãy có id lớn hơn; Infinity nếu không có.
+  function earliestLaterPost(record, id, anchors) {
+    if (!anchorIndexes.has(anchors)) anchorIndexes.set(anchors, indexAnchors(anchors));
+    const entries = anchorIndexes.get(anchors).get(seriesKey(record)) || [];
+    let low = 0;
+    let high = entries.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (entries[middle].id > id) high = middle;
+      else low = middle + 1;
+    }
+    return low < entries.length ? entries[low].earliest : Infinity;
   }
 
   /**
@@ -40,17 +73,10 @@
    */
   function isOlderThan(record, cutoff, anchors = []) {
     if (record.postedAt) return record.postedAt < cutoff;
-    let latestPossible = record.firstSeenAt || Infinity;
+    const latestPossible = record.firstSeenAt || Infinity;
     const id = numericId(record);
-    if (id !== null) {
-      anchors.forEach((anchor) => {
-        const anchorId = numericId(anchor);
-        if (anchor.postedAt && anchorId !== null && anchorId > id && isSameIdSeries(record, anchor)) {
-          latestPossible = Math.min(latestPossible, anchor.postedAt);
-        }
-      });
-    }
-    return latestPossible < cutoff;
+    const bound = id === null ? latestPossible : Math.min(latestPossible, earliestLaterPost(record, id, anchors));
+    return bound < cutoff;
   }
 
   const DEFAULT_SETTINGS = Object.freeze({ maxAgeDays: 5, skipLockedComments: true });
@@ -339,11 +365,30 @@
     };
   }
 
+  // Đọc lại nội dung tốn gần 1 ms mỗi bài mà giao diện làm lại sau mỗi lần dữ liệu đổi, nên nhớ kết quả
+  // theo nội dung của (bản ghi, mẫu). result = null nghĩa là bản ghi không cần sửa gì.
+  const REPARSE_CACHE_LIMIT = 2000;
+  const reparseCache = new Map();
+
   /**
    * Đọc lại mẫu nội dung đã lưu (nội dung bài + comment chưa đọc được) bằng bộ đọc hiện tại,
    * chỉ điền thông tin còn thiếu. Dùng sau khi cập nhật extension để sửa bài cũ không cần mở lại.
+   * Kết quả có thể dùng chung giữa các lần gọi: không sửa tại chỗ.
    */
   function reparseFromSample(stored, sample) {
+    // Không có mốc thời gian thì hạn được tính theo "bây giờ", không nhớ được.
+    const isStable = stored.key && (stored.firstSeenAt || !sample || sample.capturedAt);
+    if (!isStable) return reparse(stored, sample);
+    const signature = JSON.stringify([stored, sample || null]);
+    const cached = reparseCache.get(stored.key);
+    if (cached && cached.signature === signature) return cached.result || stored;
+    const result = reparse(stored, sample);
+    if (reparseCache.size >= REPARSE_CACHE_LIMIT) reparseCache.clear();
+    reparseCache.set(stored.key, { signature, result: result === stored ? null : result });
+    return result;
+  }
+
+  function reparse(stored, sample) {
     const record = rereadStored(stored);
     // Tên sản phẩm luôn tính lại bằng bộ đọc hiện tại, từ nội dung đầy đủ nhất đang có.
     // Bài mới đọc được phần đầu thì phần đó thường là nội quy, không đoán tên món từ đó.
