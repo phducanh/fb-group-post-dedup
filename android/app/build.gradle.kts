@@ -34,6 +34,9 @@ val stageWebAssets by tasks.registering(Sync::class) {
     from("src/main/web") { into("web") }
 }
 
+// srcDir(provider) bên dưới không kéo theo task này, thiếu dòng này APK đóng gói giao diện cũ còn trong build/.
+tasks.named("preBuild") { dependsOn(stageWebAssets) }
+
 android {
     namespace = "vn.daugia.tracker"
     compileSdk = 36

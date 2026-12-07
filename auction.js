@@ -65,7 +65,7 @@
   const KEEP_UNDATED_MS = 4 * 24 * 60 * 60 * 1000;
   // Quét tự động (auction-sweep.js mở tab này và gửi từng bước).
   const SWEEP_PAGE_WAIT_MS = 60000;
-  const SWEEP_SCROLL_STEPS = 100;
+  const SWEEP_SCROLL_STEPS = 300;
   const SWEEP_MAX_COMMENT_CLICKS = 80;
   const SWEEP_IDLE_CHECKS = 3;
   const SWEEP_SETTLE_MS = 1500;

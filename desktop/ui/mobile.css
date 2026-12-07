@@ -54,7 +54,7 @@ html[data-platform=android] .btn.icon-btn { width: 40px; padding: 0; }
 html[data-platform=android] .btn.small { height: 36px; }
 html[data-platform=android] input[type='text'], html[data-platform=android] input[type='password'],
 html[data-platform=android] input[type='url'], html[data-platform=android] input[type='number'],
-html[data-platform=android] input[type='datetime-local'], html[data-platform=android] select { height: 42px; font-size: 16px; border-radius: 10px; }
+html[data-platform=android] input[type='datetime-local'], html[data-platform=android] input[type='time'], html[data-platform=android] select { height: 42px; font-size: 16px; border-radius: 10px; }
 html[data-platform=android] .search-input { font-size: 16px; }
 html[data-platform=android] .popover { width: min(92vw, 320px); }
 html[data-platform=android] .menu-item { padding: 12px 12px; font-size: 16px; }

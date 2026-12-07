@@ -14,7 +14,7 @@
   const SETTINGS_KEYS = ['auctionMaxAgeDays', 'auctionSkipLocked'];
   const { DEFAULT_GROUPS } = globalThis.AuctionCore;
   const WATCHDOG_ALARM = 'auctionSweepWatchdog';
-  const STEP_TIMEOUT_MIN = { group: 8, post: 4, search: 3 };
+  const STEP_TIMEOUT_MIN = { group: 15, post: 4, search: 3 };
   const SAMPLES_KEY = 'auctionSamples';
   const WATCH_KEY = 'auctionWatch';
   // Lịch sử các lượt quét nhóm (số bài thấy / số bài nhận) để dò bộ đọc bị hỏng.
