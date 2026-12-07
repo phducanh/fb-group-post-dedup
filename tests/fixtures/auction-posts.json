@@ -121,7 +121,7 @@
       "condition": "",
       "deadline": "2024-11-01T21:00",
       "deadlineApproximate": false,
-      "startPrice": null,
+      "startPrice": 20000,
       "buyNowPrice": null,
       "soldOut": false,
       "lotCount": 3

@@ -148,13 +148,13 @@
   // Bản tạm (chưa có id) mang textKey trong khoá: "<nhóm>:t<textKey>".
   function textKeyOf(record) {
     if (record.textKey) return record.textKey;
-    const match = /:t(\w+)$/.exec(record.key || '');
+    const match = /:t(\w+)(?:-\w+)?$/.exec(record.key || '');
     return match ? match[1] : '';
   }
 
   const TEXT_FIELDS = [
     'title', 'product', 'condition', 'text', 'textLength', 'deadlineAt', 'deadlineRaw', 'deadlineApproximate',
-    'startPrice', 'currentPrice', 'buyNowPrice', 'stepPrice', 'truncated',
+    'startPrice', 'currentPrice', 'buyNowPrice', 'stepPrice', 'truncated', 'bodyKey',
   ];
 
   /**
@@ -175,7 +175,7 @@
   // Gộp hai bản ghi của cùng một bài: giữ khoá/link của bản có id số, nội dung của bản đọc
   // được dài hơn, giá và lượt trả giá lớn nhất, trạng thái "đã kết thúc" nếu bản nào có.
   function combineRecords(a, b) {
-    const score = (record) => (isNumericPostId(record) ? 2 : record.postId ? 1 : 0);
+    const score = (record) => (isNumericPostId(record) ? 4 : record.postId ? 2 : 0) + (record.truncated ? 0 : 1);
     const [keep, drop] = score(b) > score(a) ? [b, a] : [a, b];
     const richer = (keep.textLength || 0) >= (drop.textLength || 0) ? keep : drop;
     const merged = { ...drop, ...keep };
@@ -200,31 +200,60 @@
     };
   }
 
+  // Hai bản đọc có phải cùng một nội dung? Bản bị cắt chỉ cần là phần đầu của bản kia; hai bản đầy đủ phải
+  // cùng dấu vân tay (hoặc một bản bị Facebook dựng lặp hai lần). Thiếu nội dung thì không phủ nhận được.
+  function isSameContent(a, b) {
+    const [short, long] = [core.comparableText(a.text), core.comparableText(b.text)].sort((x, y) => x.length - y.length);
+    if (!short) return true;
+    if (!long.startsWith(short)) return false;
+    if (a.truncated || b.truncated || !a.bodyKey || !b.bodyKey) return true;
+    return a.bodyKey === b.bodyKey || long === `${short} ${short}`;
+  }
+
   /**
-   * Gộp các bản ghi trùng của cùng một bài: cùng nhóm, cùng đầu bài (textKey), và ít nhất
-   * một bản không có id số (bản tạm hoặc id dạng pfbid). Hai id số khác nhau luôn là hai bài
-   * khác nhau, vì người bán hay dùng chung một mẫu bài cho nhiều món.
+   * Gộp các bản ghi trùng của cùng một bài: cùng nhóm, cùng đầu bài (textKey), cùng nội dung, và ít nhất
+   * một bản không có id số (bản tạm hoặc id dạng pfbid). Hai id số khác nhau luôn là hai bài khác nhau,
+   * vì người bán hay dùng chung một mẫu bài cho nhiều món. Bản bị cắt khớp nhiều bài thì để nguyên.
    * records: { key: record } -> { key: record }
    */
   function dedupeRecords(records) {
+    const all = Object.values(records || {});
     const result = {};
-    const loose = new Map();
-    Object.values(records || {}).forEach((record) => {
-      const twinKey = `${record.groupKey}|${textKeyOf(record)}`;
-      const canMerge = Boolean(textKeyOf(record));
-      const twin = canMerge ? loose.get(twinKey) : null;
-      if (twin && (!isNumericPostId(twin) || !isNumericPostId(record))) {
-        delete result[twin.key];
-        const merged = combineRecords(twin, record);
-        result[merged.key] = merged;
-        loose.set(twinKey, merged);
+    const seen = new Map();
+    // Bản có id số xét trước, để bản tạm/pfbid được so với mọi bài cùng mở đầu.
+    [...all.filter(isNumericPostId), ...all.filter((record) => !isNumericPostId(record))].forEach((record) => {
+      const head = textKeyOf(record);
+      const twinKey = `${record.groupKey}|${head}`;
+      const twins = (head && seen.get(twinKey)) || [];
+      const matches = isNumericPostId(record) ? [] : twins.filter((twin) => isSameContent(twin, record));
+      if (matches.length === 0 || (record.truncated && matches.length > 1)) {
+        result[record.key] = record;
+        if (head) seen.set(twinKey, [...twins, record]);
         return;
       }
-      result[record.key] = record;
-      // Bản có id số chỉ làm đích gộp cho bản tạm/pfbid; nhớ bản đầu tiên của mỗi đầu bài.
-      if (canMerge && (!twin || !isNumericPostId(record))) loose.set(twinKey, record);
+      const [twin] = matches;
+      delete result[twin.key];
+      const merged = combineRecords(twin, record);
+      result[merged.key] = merged;
+      seen.set(twinKey, twins.map((other) => (other === twin ? merged : other)));
     });
-    return result;
+    // Giữ thứ tự khoá ban đầu để nơi gọi so được "có gì đổi không".
+    const order = Object.keys(records || {}).filter((key) => result[key]);
+    return Object.fromEntries([...order, ...Object.keys(result)].map((key) => [key, result[key]]));
+  }
+
+  /**
+   * Danh sách bài bị bỏ qua khi quét (để đối chiếu xem có sót bài đấu giá không): thêm mục mới, bỏ bài
+   * sau đó đã được nhận, giữ các mục thấy gần nhất. Trả về đối tượng mới.
+   */
+  function mergeSkipped(stored, entries, recordedKeys, limit) {
+    const recorded = new Set(recordedKeys);
+    const all = { ...stored, ...Object.fromEntries(entries.map((entry) => [entry.key, entry])) };
+    const kept = Object.values(all)
+      .filter((entry) => !recorded.has(entry.key))
+      .sort((a, b) => b.seenAt - a.seenAt)
+      .slice(0, limit);
+    return Object.fromEntries(kept.map((entry) => [entry.key, entry]));
   }
 
   function isExcluded(record, settings, now, anchors) {
@@ -292,11 +321,30 @@
       .slice(0, MAX_UNREAD_COMMENTS);
   }
 
+  const REREAD_FIELDS = ['deadlineAt', 'startPrice', 'currentPrice', 'buyNowPrice', 'stepPrice'];
+
+  // Nội dung lưu đủ cả bài thì đọc lại toàn bộ hạn và giá, sửa cả giá trị bản đọc cũ hiểu sai.
+  // Chỉ lưu phần đầu bài thì giữ nguyên, vì giá có thể nằm ở phần không lưu.
+  function rereadStored(record) {
+    const isComplete = record.text && !record.truncated && record.textLength <= record.text.length;
+    if (!isComplete || !record.firstSeenAt) return record;
+    const { deadline, startPrice, currentPrice, buyNowPrice, stepPrice } = parseAuctionPost(record.text, record.firstSeenAt);
+    const values = { deadlineAt: deadline ? deadline.at : null, startPrice, currentPrice, buyNowPrice, stepPrice };
+    if (REREAD_FIELDS.every((field) => (record[field] ?? null) === values[field])) return record;
+    return {
+      ...record,
+      ...values,
+      deadlineRaw: deadline ? deadline.raw : '',
+      deadlineApproximate: deadline ? deadline.approximate : false,
+    };
+  }
+
   /**
    * Đọc lại mẫu nội dung đã lưu (nội dung bài + comment chưa đọc được) bằng bộ đọc hiện tại,
    * chỉ điền thông tin còn thiếu. Dùng sau khi cập nhật extension để sửa bài cũ không cần mở lại.
    */
-  function reparseFromSample(record, sample) {
+  function reparseFromSample(stored, sample) {
+    const record = rereadStored(stored);
     // Tên sản phẩm luôn tính lại bằng bộ đọc hiện tại, từ nội dung đầy đủ nhất đang có.
     // Bài mới đọc được phần đầu thì phần đó thường là nội quy, không đoán tên món từ đó.
     const source = record.text || (sample && sample.text) || '';
@@ -335,7 +383,7 @@
     'trang chu', 'home', 'facebook', 'thong bao', 'notifications', 'tin nhan', 'messages', 'messenger', 'menu',
     'watch', 'video', 'marketplace', 'nhom', 'groups', 'ban be', 'friends', 'tim kiem', 'search', 'bai viet',
     'posts', 'bang tin', 'news feed', 'feed', 'gioi thieu', 'about', 'thanh vien', 'members', 'cuoc tro chuyen',
-    'chats', 'tin', 'stories', 'reels', 'dang nhap', 'log in', 'ket qua tim kiem', 'search results',
+    'chats', 'doan chat', 'tin', 'stories', 'reels', 'dang nhap', 'log in', 'ket qua tim kiem', 'search results',
   ]);
   const TITLE_NOTIFICATION_COUNT = /^\(\d+\+?\)\s*/;
   const TITLE_SUFFIX = /\s*[|\-–·]\s*facebook\s*$/i;
@@ -393,6 +441,7 @@
     applyManual,
     postIdFromLink,
     dedupeRecords,
+    mergeSkipped,
     missingInfo,
     unreadComments,
     reparseFromSample,

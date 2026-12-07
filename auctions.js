@@ -778,7 +778,7 @@
     // Xóa cả mốc lượt quét trước để lần mở danh sách sau quét lại ngay (trừ khi đang quét).
     chrome.storage.local.get(SWEEP_STATUS_KEY, (stored) => {
       const status = !chrome.runtime.lastError && stored[SWEEP_STATUS_KEY];
-      const keys = [STORAGE_KEY, SAMPLES_KEY, FINISHED_KEY, ...(status && status.running ? [] : [SWEEP_STATUS_KEY])];
+      const keys = [STORAGE_KEY, SAMPLES_KEY, 'auctionSkipped', FINISHED_KEY, ...(status && status.running ? [] : [SWEEP_STATUS_KEY])];
       chrome.storage.local.remove(keys);
     });
   });

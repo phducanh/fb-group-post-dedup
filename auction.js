@@ -14,6 +14,8 @@
     parseDeadline,
     parseAuctionPost,
     textKey,
+    bodyKey,
+    mergeSkipped,
     pickPostImage,
     pickPostImages,
     parseMoreImages,
@@ -91,6 +93,10 @@
   // Mẫu nội dung của bài chưa đọc được hết thông tin (xem ở trang danh sách, gửi để sửa bộ đọc).
   const SAMPLES_KEY = 'auctionSamples';
   const FINISHED_KEY = 'auctionFinished';
+  // Bài bị bỏ qua trong lúc quét, để đối chiếu xem có sót bài đấu giá không.
+  const SKIPPED_KEY = 'auctionSkipped';
+  const MAX_SKIPPED = 300;
+  const SKIPPED_PREVIEW = 300;
   const MAX_SAMPLES = 50;
   const SAMPLE_TEXT_LIMIT = 3000;
   // Bước tìm link cho bài chưa có id: trang tìm kiếm trong nhóm chỉ cần cuộn vài lần.
@@ -104,6 +110,8 @@
 
   let trackedGroups = DEFAULT_GROUPS;
   const pending = new Map();
+  const skipped = new Map();
+  const recorded = new Set();
   const seenThisPage = new Set();
   // key -> chữ ký lần ghi gần nhất, để không ghi lại khi bài không đổi.
   const lastQueued = new Map();
@@ -443,22 +451,25 @@
     const text = postText(post);
     if (!isAuctionText(text)) return false;
 
+    // Còn nút "Xem thêm" nghĩa là chỉ mới đọc được phần đầu bài.
+    const truncated = seeMoreButtons(post).length > 0;
     const commentTexts = comments.map(commentText);
     // Bài nhiều món: comment ghi suất ("S1 20") được tính riêng cho từng suất.
     const lotBids = commentTexts.map(parseLotBid).filter(Boolean);
     const bids = lotBids.map((bid) => bid.amount);
     const lots = lotsFromBids(lotBids);
     const boughtOut = commentTexts.some(isBuyoutComment);
-    // Còn nút "Xem thêm" nghĩa là chỉ mới đọc được phần đầu bài.
-    const truncated = seeMoreButtons(post).length > 0;
-    const tempKey = `${group}:t${textKey(text)}`;
+    // Khoá tạm kèm vân tay cả bài để hai bài mở đầu giống nhau không đè nhau; bản bị cắt chỉ có phần đầu.
+    const headKey = `${group}:t${textKey(text)}`;
+    const tempKey = truncated ? headKey : `${headKey}-${bodyKey(text)}`;
     const key = postId ? `${group}:${postId}` : tempKey;
     // Bài đã xong (auction-sweep.js ghi nhớ): không đọc lại, kể cả khi đã bị xoá khỏi danh sách.
     if (finishedKeys.has(key)) return true;
-    if (postId) {
-      seenThisPage.delete(tempKey);
-      pending.delete(tempKey);
-    }
+    // Đã có id, hoặc đã đọc đủ bài: bỏ bản tạm cũ của chính bài này.
+    [headKey, tempKey].filter((stale) => stale !== key && (postId || !truncated)).forEach((stale) => {
+      seenThisPage.delete(stale);
+      pending.delete(stale);
+    });
     if (settings.skipLockedComments && locked) seenThisPage.delete(key);
     else seenThisPage.add(key);
     // Ảnh tải chậm: khi ảnh vừa hiện ra thì bài phải được ghi lại dù không có gì khác đổi.
@@ -534,6 +545,7 @@
         // Giữ nội dung bài để đọc lại (tên sản phẩm, ...) khi bộ đọc được cập nhật.
         text: next.text.slice(0, RECORD_TEXT_LIMIT),
         textLength: next.text.length,
+        bodyKey: bodyKey(next.text),
         deadlineAt: parsed.deadline ? parsed.deadline.at : null,
         deadlineRaw: parsed.deadline ? parsed.deadline.raw : '',
         deadlineApproximate: parsed.deadline ? parsed.deadline.approximate : false,
@@ -563,10 +575,49 @@
     return Object.fromEntries(kept.map((record) => [record.key, record]));
   }
 
+  const skippedKey = (group, id, text) => `${group}:${id || `t${textKey(text)}`}`;
+
+  function noteSkipped(group, postId, post, reason) {
+    const text = postText(post);
+    if (!text && !postId) return;
+    const key = skippedKey(group, postId, text);
+    skipped.set(key, { key, groupKey: group, postId, reason, preview: text.slice(0, SKIPPED_PREVIEW), seenAt: Date.now() });
+    schedulePersist();
+  }
+
+  // Bài đã được nhận (kể cả sau khi mở "Xem thêm") thì không còn tính là bị bỏ qua.
+  function noteRecorded(group, postId, post) {
+    const text = postText(post);
+    [skippedKey(group, postId, text), skippedKey(group, '', text)].forEach((key) => {
+      skipped.delete(key);
+      recorded.add(key);
+    });
+  }
+
+  function persistSkipped(onDone) {
+    if (skipped.size === 0 && recorded.size === 0) return onDone();
+    const entries = [...skipped.values()];
+    const recordedKeys = [...recorded];
+    skipped.clear();
+    recorded.clear();
+    chrome.storage.local.get(SKIPPED_KEY, (stored) => {
+      if (chrome.runtime.lastError) return onDone();
+      const merged = mergeSkipped(stored[SKIPPED_KEY] || {}, entries, recordedKeys, MAX_SKIPPED);
+      chrome.storage.local.set({ [SKIPPED_KEY]: merged }, () => {
+        void chrome.runtime.lastError;
+        onDone();
+      });
+    });
+  }
+
   // Đọc - gộp - ghi để không đè dữ liệu của tab Facebook khác đang quét nhóm còn lại.
   function persistNow(onDone = () => {}) {
     if (persistTimer !== null) clearTimeout(persistTimer);
     persistTimer = null;
+    persistSkipped(() => persistRecords(onDone));
+  }
+
+  function persistRecords(onDone) {
     if (pending.size === 0) return onDone();
     const batch = [...pending.values()];
     pending.clear();
@@ -643,6 +694,7 @@
           oldPosts.add(post);
           oldPostCount += 1;
         }
+        if (sweeping) noteSkipped(group, postIdOf(post, false), post, 'old');
         return;
       }
       const postId = postIdOf(post, post === mainPost);
@@ -659,6 +711,8 @@
       }
       const locked = commentsLocked(post, post === mainPost);
       const queued = queueRecord(group, postId, post, comments.get(post) || [], { postedAt, locked });
+      if (sweeping && queued) noteRecorded(group, postId, post);
+      if (sweeping && !queued) noteSkipped(group, postId, post, 'not-auction');
       if (queued && !postId) missingLinkCount += 1;
       if (queued && sweepKnownIds) countEnded(post);
     });

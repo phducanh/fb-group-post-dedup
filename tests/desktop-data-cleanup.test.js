@@ -80,7 +80,7 @@ test('planCleanup empties keys instead of dropping them and uses lists where sto
 test('planCleanup lets clearing every post win over clearing only finished posts', () => {
   const writes = planCleanup(sampleLocal(), ['posts', 'finished'], NOW);
 
-  assert.deepEqual(writes, { auctions: {}, auctionSamples: {}, auctionFinished: {}, auctionSweepStatus: {} });
+  assert.deepEqual(writes, { auctions: {}, auctionSamples: {}, auctionSkipped: {}, auctionFinished: {}, auctionSweepStatus: {} });
 });
 
 test('planCleanup ignores unknown ids, empty selections and does not touch the input', () => {

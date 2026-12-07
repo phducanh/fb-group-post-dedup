@@ -64,12 +64,17 @@
   const MAX_POST_IMAGES = 30;
   const MORE_IMAGES_PATTERN = /^\+\s*(\d{1,3})$/;
 
+  // "start", "step", "bước" đứng một mình còn là tên người hay chữ thường ngày: phải có số đi kèm.
   const AUCTION_PATTERN =
-    /\b(dau gia|auction|auc|buoc gia|buoc nhay|buoc|gia khoi (diem|dau)|khoi diem|gkd|bid|dg|phien|start|step|chot phien|ket thuc phien)\b/;
+    /\b(dau gia|auction|auc|buoc gia|buoc nhay|buoc\s*[:\-=+]?\s*\d+\s*(?:k|tr|trieu|nghin|ngan)|gia khoi (diem|dau)|khoi diem|gkd|bid|dg|phien(?! ban)|(?:start|step)\s*[:\-=+]?\s*\d+[a-z]*|chot phien|ket thuc phien)\b/;
+  // Phải xét trên chữ còn dấu: "đg" viết thường là "đang", "phiền" không phải "phiên".
+  const LOOKALIKE_WORDS_PATTERN = /(?<!\p{L})(?:đg|[Pp]hiền|PHIỀN)(?!\p{L})/gu;
+  // Nhắc tới bid để phàn nàn ("sủi bid", "phá bid", "bài bid bị xoá") chứ không mở phiên.
+  const BID_TALK_PATTERN = /\b(sui|pha|bai)\s+bid\b/g;
   // Từ khoá mạnh trước; "kt" còn là viết tắt của "kích thước" nên chỉ dùng khi không có gì khác.
   const DEADLINE_KEYWORDS = [
-    /(ket thuc|ket phien|dong phien|het phien|het han|het gio|chot phien|chot gia|chot|deadline|ends?|ending|close[sd]?|closing|finish(es)?|thoi gian dau|thoi han)\b/g,
-    /\b(kt|time)\b/g,
+    /\b(ket thuc|ket phien|dong phien|het phien|het han|het gio|chot phien|chot gia|chot|deadline|ends?|ending|close[sd]?|closing|finish(es)?|thoi gian dau|thoi han)\b/g,
+    /\b(kt|time|tg(?=\s*(?:den\b|:)))\b/g,
     // "Thời gian: 21h ngày 5/12" (không ghi "kết thúc"): chỉ dùng khi không có nhãn nào ở trên.
     /\b(thoi gian)\b/g,
   ];
@@ -82,8 +87,15 @@
     ['deadline', /(thoi gian ket thuc|thoi gian|ket thuc|\bend\b)/],
   ];
   const MIN_COLUMNS = 2;
+  // Giữa nhãn và số có thể có ghi chú trong ngoặc hoặc "mỗi slot", "tất cả đều".
   const START_PRICE_PATTERN =
-    /(gia khoi diem|khoi diem|gia khoi dau|gkd|gia start|starting bid|starting price|start price|start|gia mo|mo gia|gia goc)\s*[:\-=]?\s*/g;
+    /(gia khoi diem|khoi diem|gia khoi dau|gkd|gia start|starting bid|starting price|start price|start|gia mo|mo gia|gia goc)\s*[:\-=]?\s*(?:\([^)\n]{0,40}\)\s*[:\-=]?\s*)?(?:(?:moi|tat ca)(?: (?:slot|suat|mon|cai))?(?: deu)?\s*[:\-=]?\s*)?/g;
+  // Cả nhãn và giá trên một dòng: "Giá khởi điểm - Bước nhảy: 50k - 10k".
+  const INLINE_COLUMNS_PATTERN =
+    /^[^a-z0-9]*(?:gia khoi diem|khoi diem|gkd)\s*[-–]\s*(?:buoc nhay|buoc gia|nhay gia)\s*[:=]?\s*(?=\d)/;
+  // "10,20" sau nhãn bước giá là hai mức được phép, không phải số thập phân 10,2.
+  const STEP_LIST_PATTERN = /^\s*(\d{2,3})\s*k?\s*[,/]\s*(\d{2,3})(?!\d)/;
+  const MAX_STEP_LIST_RATIO = 10;
   // Bước giá: cách viết rõ ràng trước ("bước giá", "bước nhảy", "step"...); "bước 200k" ngắn gọn chỉ nhận khi
   // theo sau là số tiền có đơn vị, để "Bước 1: chuẩn bị tiền" không bị đọc thành bước giá.
   // Từ bổ nghĩa giữa nhãn và số: "bước giá tối thiểu 50k", "bước nhảy: chia hết cho 10k".
@@ -144,6 +156,8 @@
   const AMPM_PATTERN = /\b(\d{1,2})\s*(am|pm)\b/;
   const DATE_PATTERN = /\b(\d{1,2})\s*[/\-.]\s*(\d{1,2})(?:\s*[/\-.]\s*(\d{2,4}))?(?!\d)/;
   const DATE_WORDS_PATTERN = /\b(?:ngay\s*)?(\d{1,2})\s*thang\s*(\d{1,2})(?:\s*nam\s*(\d{4}))?/;
+  // Giờ mở cửa ("10h - 22h hàng ngày") không phải hạn của phiên.
+  const OPENING_HOURS_PATTERN = /\b(hang ngay|moi ngay)\b/;
   const WEEKDAY_PATTERN =
     /\b(thu\s*(2|3|4|5|6|7|hai|ba|tu|nam|sau|bay)|t([2-7])|chu nhat|cn|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/;
   const WEEKDAYS = {
@@ -166,7 +180,8 @@
   }
 
   function isAuctionPost(text) {
-    return AUCTION_PATTERN.test(normalize(text));
+    const cleaned = String(text || '').normalize('NFC').replace(LOOKALIKE_WORDS_PATTERN, ' ');
+    return AUCTION_PATTERN.test(normalize(cleaned).replace(BID_TALK_PATTERN, ' '));
   }
 
   function toNumber(raw) {
@@ -333,9 +348,26 @@
     return null;
   }
 
+  // Mức nhỏ nhất của danh sách bước giá ("10,20,..." -> 10k), null nếu không phải danh sách.
+  function stepFromList(value) {
+    const match = value.match(STEP_LIST_PATTERN);
+    if (!match) return null;
+    const [first, second] = [Number(match[1]), Number(match[2])];
+    return second > first && second <= first * MAX_STEP_LIST_RATIO ? first * 1e3 : null;
+  }
+
+  function stepListAfterLabel(normalized) {
+    for (const match of normalized.matchAll(STEP_PRICE_PATTERN)) {
+      const step = stepFromList(normalized.slice(match.index + match[0].length));
+      if (step) return step;
+    }
+    return null;
+  }
+
   function stepPriceOf(normalized) {
     return (
       stepFromSequence(normalized) ||
+      stepListAfterLabel(normalized) ||
       priceAfter(normalized, STEP_PRICE_PATTERN) ||
       priceAfter(normalized, SHORT_STEP_PATTERN) ||
       priceAfter(normalized, DIVISIBLE_STEP_PATTERN) ||
@@ -399,12 +431,23 @@
     return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   }
 
-  function parseDate(segment, reference) {
+  // "1.3" thường là giá 1,3 triệu: ngày viết bằng dấu chấm phải có năm, giờ đi kèm hoặc chữ "ngày".
+  function isDottedNumber(match, segment, hasTime) {
+    const [text, , , year] = match;
+    if (!/^\d{1,2}\s*\./.test(text)) return false;
+    // Nằm giữa một dãy "1.2.3.4": danh sách số, không phải ngày.
+    if (/\d\.$/.test(segment.slice(0, match.index)) || /^\.\d/.test(segment.slice(match.index + text.length))) return true;
+    if (hasTime || year) return false;
+    return !/ngay\s*$/.test(segment.slice(0, match.index));
+  }
+
+  function parseDate(segment, reference, hasTime = false) {
     const matches = [
       ...segment.matchAll(new RegExp(DATE_WORDS_PATTERN.source, 'g')),
       ...segment.matchAll(new RegExp(DATE_PATTERN.source, 'g')),
     ];
     for (const match of matches) {
+      if (isDottedNumber(match, segment, hasTime)) continue;
       const day = Number(match[1]);
       const month = Number(match[2]);
       const year = fullYear(match[3]) || inferYear(day, month, reference);
@@ -439,7 +482,7 @@
   function deadlineFromSegment(segment, reference) {
     const withoutTime = segment.replace(TIME_PATTERN, ' ');
     const time = parseTime(segment);
-    const date = parseDate(time ? withoutTime : segment, reference);
+    const date = parseDate(time ? withoutTime : segment, reference, Boolean(time));
     if (!time && !date) return null;
 
     let approximate = false;
@@ -471,6 +514,7 @@
       for (const match of normalized.matchAll(new RegExp(keywords.source, 'g'))) {
         const start = match.index + match[0].length;
         const segment = normalized.slice(start, start + DEADLINE_WINDOW);
+        if (OPENING_HOURS_PATTERN.test(segment)) continue;
         const found = deadlineFromSegment(segment, reference);
         if (found) {
           const raw = original.slice(match.index, start + DEADLINE_WINDOW).split('\n').slice(0, 2).join(' ');
@@ -481,28 +525,59 @@
     return null;
   }
 
+  // Tách hàng giá trị theo "-" (hoặc " , "), sao cho đủ số cột.
+  function splitColumns(row, count) {
+    const cleaned = row.replace(/^[([]+|[)\]]+$/g, '');
+    const separators = [/\s+[-–]\s+/, /\s*[-–]\s*/, /\s*[-–]\s*|\s+,\s+/];
+    const attempts = separators.map((separator) => cleaned.split(separator));
+    return attempts.find((parts) => parts.length === count) || attempts.find((parts) => parts.length > count) || null;
+  }
+
+  // Hàng giá trị có thể bị xuống dòng giữa chừng, hoặc bỏ trống cột "bid win".
+  function matchColumns(labels, row, nextRow) {
+    const withoutBuyNow = labels.filter((label) => label.name !== 'buyNow');
+    const layouts = withoutBuyNow.length < labels.length && withoutBuyNow.length >= MIN_COLUMNS ? [labels, withoutBuyNow] : [labels];
+    for (const candidate of [row, `${row} ${nextRow}`]) {
+      for (const layout of layouts) {
+        const parts = splitColumns(candidate, layout.length);
+        if (parts) return { layout, parts };
+      }
+    }
+    return null;
+  }
+
+  function columnValue(name, part, reference) {
+    if (name === 'deadline') return parseDeadline(`kết thúc ${part}`, reference);
+    return (name === 'step' && stepFromList(normalize(part))) || parseAmount(part);
+  }
+
+  function readColumns({ layout, parts }, reference) {
+    // Thừa phần ("130k-10k-20k trở lên - 300k"): nhãn cuối lấy phần cuối, các nhãn khác lấy theo thứ tự.
+    const pick = (position) => (position === layout.length - 1 ? parts[parts.length - 1] : parts[position]);
+    return Object.fromEntries(layout.map((label, position) => [label.name, columnValue(label.name, pick(position), reference)]));
+  }
+
+  function inlineColumns(line, reference) {
+    const match = foldSameLength(line).match(INLINE_COLUMNS_PATTERN);
+    if (!match) return null;
+    const layout = [{ name: 'start' }, { name: 'step' }];
+    const parts = splitColumns(line.slice(match[0].length), layout.length);
+    return parts ? { ...readColumns({ layout, parts }, reference), isInline: true } : null;
+  }
+
   /** Giá trị đọc từ hàng nhãn + hàng giá trị (xem COLUMN_LABELS): { start, step, buyNow, deadline }. */
   function columnValues(text, reference) {
     const lines = String(text || '').normalize('NFC').split('\n').map((line) => line.trim()).filter(Boolean);
-    for (let index = 0; index < lines.length - 1; index += 1) {
+    for (let index = 0; index < lines.length; index += 1) {
+      const inline = inlineColumns(lines[index], reference);
+      if (inline) return inline;
       const header = normalize(lines[index]);
       const labels = COLUMN_LABELS.map(([name, pattern]) => ({ name, at: header.search(pattern) }))
         .filter((label) => label.at >= 0)
         .sort((a, b) => a.at - b.at);
-      if (labels.length < MIN_COLUMNS) continue;
-      const row = lines[index + 1].replace(/^[([]+|[)\]]+$/g, '');
-      let parts = row.split(/\s+[-–]\s+/);
-      if (parts.length !== labels.length) parts = row.split(/\s*[-–]\s*/);
-      if (parts.length < labels.length) continue;
-      // Thừa phần ("130k-10k-20k trở lên - 300k"): nhãn cuối lấy phần cuối, các nhãn khác lấy theo thứ tự.
-      const pick = (position) => (position === labels.length - 1 ? parts[parts.length - 1] : parts[position]);
-      const values = {};
-      labels.forEach((label, position) => {
-        const part = pick(position);
-        if (label.name === 'deadline') values.deadline = parseDeadline(`kết thúc ${part}`, reference);
-        else values[label.name] = parseAmount(part);
-      });
-      return values;
+      if (labels.length < MIN_COLUMNS || index === lines.length - 1) continue;
+      const match = matchColumns(labels, lines[index + 1], lines[index + 2] || '');
+      if (match) return readColumns(match, reference);
     }
     return {};
   }
@@ -718,12 +793,29 @@
       .replace(/[^a-z0-9]+/g, ' ')
       .trim()
       .slice(0, TEXT_KEY_LENGTH);
+    return hashOf(head);
+  }
+
+  function hashOf(value) {
     let hash = FNV_OFFSET_BASIS;
-    for (let i = 0; i < head.length; i += 1) {
-      hash ^= head.charCodeAt(i);
+    for (let i = 0; i < value.length; i += 1) {
+      hash ^= value.charCodeAt(i);
       hash = Math.imul(hash, FNV_PRIME);
     }
     return (hash >>> 0).toString(36);
+  }
+
+  // Dấu vân tay của cả nội dung, để phân biệt các bài mở đầu giống nhau (shop dùng chung một mẫu).
+  function bodyKey(text) {
+    return hashOf(comparableText(text));
+  }
+
+  // Nội dung để so hai bản đọc của một bài: bỏ dấu, ký tự đặc biệt và nút "Xem thêm" / "Ẩn bớt".
+  function comparableText(text) {
+    return normalize(text)
+      .replace(/\b(xem them|an bot|see more|see less)\b/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
   }
 
   // So độ mới theo id bài (id Facebook tăng dần theo thời gian); bài chưa có id dùng lúc thấy lần đầu.
@@ -744,8 +836,10 @@
       product: productName(text),
       condition: conditionOf(text),
       deadline: columns.deadline || parseDeadline(text, reference),
-      startPrice: priceAfter(normalized, START_PRICE_PATTERN, { allowZero: true }) ?? columns.start ?? null,
-      stepPrice: stepPriceOf(normalized) || columns.step || null,
+      startPrice: columns.isInline
+        ? columns.start
+        : priceAfter(normalized, START_PRICE_PATTERN, { allowZero: true }) ?? columns.start ?? null,
+      stepPrice: (columns.isInline && columns.step) || stepPriceOf(normalized) || columns.step || null,
       currentPrice: priceAfter(normalized, CURRENT_PRICE_PATTERN),
       buyNowPrice: priceAfter(normalized, BUY_NOW_PATTERN) || columns.buyNow || null,
       soldOut: POST_SOLD_PATTERN.test(normalized),
@@ -882,6 +976,8 @@
     conditionsOf,
     highestPrice,
     textKey,
+    bodyKey,
+    comparableText,
     pickPostImage,
     pickPostImages,
     parseMoreImages,

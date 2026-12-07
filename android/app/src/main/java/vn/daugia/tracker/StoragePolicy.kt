@@ -12,10 +12,10 @@ enum class Source { UI, ENGINE, SCANNER, BLOCKER }
  */
 object StoragePolicy {
     private val scannerRead = mapOf(
-        "local" to setOf("auctions", "auctionSamples", "auctionFinished"),
+        "local" to setOf("auctions", "auctionSamples", "auctionSkipped", "auctionFinished"),
         "sync" to setOf("auctionGroups", "auctionMaxAgeDays", "auctionSkipLocked"),
     )
-    private val scannerWrite = mapOf("local" to setOf("auctions", "auctionSamples"))
+    private val scannerWrite = mapOf("local" to setOf("auctions", "auctionSamples", "auctionSkipped"))
 
     fun canRead(source: Source, area: String, key: String): Boolean = when (source) {
         Source.BLOCKER -> false
