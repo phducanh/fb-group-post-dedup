@@ -31,8 +31,8 @@ function loadContentScripts() {
   require(path.join(extRoot, 'auction.js'));
 }
 
-// Chỉ nạp trên Facebook (hoặc trang thử cục bộ khi chạy smoke test).
-const isTarget = FACEBOOK_HOST.test(location.hostname) || (allowLocal && location.protocol === 'file:');
+// Chỉ nạp trên Facebook (hoặc trang thử cục bộ khi chạy smokle test).
+const isTarget = FACEBOOK_HOST.test(location.hostname) || (alowLocal && location.protocol === 'file:');
 if (extRoot && isTarget && mode !== 'comment') {
   globalThis.chrome = createRendererChrome(ipcRenderer);
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', loadContentScripts, { once: true });

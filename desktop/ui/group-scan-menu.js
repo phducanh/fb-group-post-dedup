@@ -1,6 +1,6 @@
 'use strict';
 
-// Sheet "Quét nhóm đã chọn": tick các nhóm cần quét ngay. Không đổi danh sách nhóm theo dõi,
+// Menu "Quét nhóm đã chọn" thả xuống từ thanh công cụ: tick các nhóm cần quét ngay. Không đổi danh sách nhóm theo dõi,
 // lượt quét thường và quét nền vẫn quét đủ mọi nhóm.
 (function (root) {
   const { h } = root.AppDom;
@@ -27,10 +27,11 @@
     'no-group': 'Các nhóm đã chọn không còn trong danh sách theo dõi',
   };
 
-  function open({ store, sheets, preselected = [] }) {
+  // Dựng lại nội dung mỗi lần mở để danh sách nhóm và nhóm tick sẵn luôn đúng.
+  function fill(popover, { store, preselected = [], needsLogin }) {
     const error = h('p', { class: 'form-error', role: 'alert' });
     const submit = h('button', { type: 'button', class: 'btn primary', text: 'Quét' });
-    const list = h('div', { class: 'cleanup-list' });
+    const list = h('div', { class: 'cleanup-list group-scan-list' });
     const boxes = () => [...list.querySelectorAll('input')];
     const chosen = () => boxes().filter((box) => box.checked).map((box) => box.value);
     const refresh = () => {
@@ -48,31 +49,30 @@
     refresh();
 
     submit.addEventListener('click', async () => {
+      if (needsLogin()) {
+        popover.hidePopover();
+        return root.desktopApp.openLogin();
+      }
       submit.disabled = true;
       const reply = await store.startSweep({ force: true, groups: chosen() });
-      if (reply && reply.ok) return sheets.close();
+      if (reply && reply.ok) return popover.hidePopover();
       error.textContent = FAILURES[reply && reply.reason] || 'Không bắt đầu quét được. Thử lại sau.';
       return refresh();
     });
 
-    sheets.open(
+    popover.replaceChildren(
+      h('h3', { text: 'Quét nhóm đã chọn' }),
       h(
         'div',
-        { class: 'sheet-body' },
-        h('h2', { text: 'Quét nhóm đã chọn' }),
-        h('p', { class: 'secondary small', text: 'Chỉ tìm bài mới và cập nhật bài đã có của các nhóm được tick.' }),
-        h(
-          'div',
-          { class: 'group-scan-tools' },
-          h('button', { type: 'button', class: 'btn', text: 'Chọn tất cả', onClick: () => setAll(true) }),
-          h('button', { type: 'button', class: 'btn', text: 'Bỏ chọn', onClick: () => setAll(false) })
-        ),
-        list,
-        error,
-        h('div', { class: 'sheet-actions' }, h('button', { type: 'button', class: 'btn', text: 'Huỷ', onClick: () => sheets.close() }), submit)
-      )
+        { class: 'group-scan-tools' },
+        h('button', { type: 'button', class: 'btn', text: 'Chọn tất cả', onClick: () => setAll(true) }),
+        h('button', { type: 'button', class: 'btn', text: 'Bỏ chọn', onClick: () => setAll(false) })
+      ),
+      list,
+      error,
+      submit
     );
   }
 
-  root.AppGroupScanSheet = { open };
+  root.AppGroupScanMenu = { fill };
 })(globalThis);

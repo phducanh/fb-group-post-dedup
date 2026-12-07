@@ -37,7 +37,11 @@ html[data-platform=android] .toolbar.page-toolbar { flex-wrap: nowrap; }
 html[data-platform=android] .toolbar-title { flex: 1 1 0; order: 1; margin-left: 42px; }
 html[data-platform=android] .toolbar-controls { display: contents; }
 html[data-platform=android] .btn.scan { order: 2; }
-html[data-platform=android] .toolbar-controls > [popovertarget=filterPopover] { order: 3; }
+html[data-platform=android] .toolbar-controls > .group-scan { order: 3; width: 40px; padding: 0; justify-content: center; }
+html[data-platform=android] .group-scan span { display: none; }
+/* Nút nằm giữa hàng: canh menu theo mép phải màn hình để không tràn ra ngoài mép trái. */
+html[data-platform=android] #groupScanPopover { right: 8px !important; }
+html[data-platform=android] .toolbar-controls > [popovertarget=filterPopover] { order: 4; }
 html[data-platform=android] .toolbar-controls > [popovertarget=morePopover] { order: 4; }
 html[data-platform=android] .toolbar-controls > .search { order: 5; flex: 1 1 100%; width: 100%; height: 38px; border-radius: 10px; }
 html[data-platform=android] .toolbar-controls > .segmented { order: 6; flex: 1 1 100%; }

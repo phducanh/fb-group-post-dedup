@@ -61,11 +61,17 @@
     const morePopover = h(
       'div',
       { id: 'morePopover', popover: 'auto', class: 'popover menu' },
-      h('button', { type: 'button', class: 'menu-item', onClick: () => { morePopover.hidePopover(); ctx.scanGroups(); } }, icon('group', 15), 'Quét nhóm đã chọn…'),
       h('button', { type: 'button', class: 'menu-item', onClick: () => { morePopover.hidePopover(); ctx.scanWatched(); } }, icon('star', 15), 'Quét bài đang theo dõi'),
       h('button', { type: 'button', class: 'menu-item', onClick: () => { morePopover.hidePopover(); ctx.go({ page: 'settings' }); } }, icon('sliders', 15), 'Mở cài đặt')
     );
     placePopover(morePopover, moreButton);
+
+    const groupButton = h('button', { type: 'button', class: 'btn group-scan', popovertarget: 'groupScanPopover', 'aria-label': 'Quét nhóm đã chọn', title: 'Quét nhóm đã chọn' }, icon('group', 15), h('span', { text: 'Chọn nhóm' }));
+    const groupPopover = h('div', { id: 'groupScanPopover', popover: 'auto', class: 'popover' });
+    placePopover(groupPopover, groupButton);
+    groupPopover.addEventListener('beforetoggle', (event) => {
+      if (event.newState === 'open') ctx.fillGroupScan(groupPopover);
+    });
 
     const title = h('h1', { class: 'title' });
     const subtitle = h('p', { class: 'subtitle' });
@@ -80,13 +86,15 @@
         h('div', { class: 'segmented', role: 'group', 'aria-label': 'Sắp xếp' }, segments),
         filterButton,
         scanButton,
+        groupButton,
         moreButton,
         filterPopover,
+        groupPopover,
         morePopover
       ),
       h('div', { class: 'toolbar-progress', 'aria-hidden': 'true' })
     );
-    nodes = { bar, title, subtitle, search, clear, segments, scanButton, filterButton };
+    nodes = { bar, title, subtitle, search, clear, segments, scanButton, filterButton, groupButton };
     return bar;
   }
 
@@ -134,6 +142,7 @@
     nodes.filterButton.classList.toggle('active', ui.minPrice !== null || ui.maxPrice !== null);
 
     const running = Boolean(state.sweep.running);
+    nodes.groupButton.disabled = running;
     if (nodes.scanButton.dataset.running !== String(running)) {
       nodes.scanButton.dataset.running = String(running);
       nodes.scanButton.classList.toggle('primary', !running);

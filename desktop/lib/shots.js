@@ -162,11 +162,10 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await click('[popovertarget=morePopover]');
   await shot('2d-more-menu');
   await page("document.getElementById('morePopover').hidePopover()");
-  await page("[...document.querySelectorAll('.menu-item')].find((item) => item.textContent.includes('Quét nhóm đã chọn')).click()");
-  await delay(SETTLE_MS);
-  await page("document.querySelector('#sheet .cleanup-option input').click()");
-  await shot('2d2-group-scan-sheet');
-  await page("document.getElementById('sheet').close()");
+  await click('[popovertarget=groupScanPopover]');
+  await page("document.querySelector('#groupScanPopover input').click()");
+  await shot('2d2-group-scan-menu');
+  await page("document.getElementById('groupScanPopover').hidePopover()");
   await page("[...document.querySelectorAll('.row')].find((row) => row.textContent.includes('Máy ảnh mirrorless')).click()");
   await shot('2f-long-names');
   await click('[data-focus-id="view-mine"]');

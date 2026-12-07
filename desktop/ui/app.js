@@ -102,7 +102,7 @@
       animate: navPending,
       toggleScan,
       scanWatched: () => store.startSweep({ force: true, watchedOnly: true }),
-      scanGroups,
+      fillGroupScan,
       showSweep: () => root.AppSweepSheet.open({ store, sheets }),
       reloadPost,
       edit: (record) => root.AppEditSheet.open(record, { store, sheets }),
@@ -134,11 +134,13 @@
     return undefined;
   }
 
-  // Chọn nhóm rồi quét riêng các nhóm đó; đang xem một nhóm thì nhóm đó được chọn sẵn.
-  function scanGroups() {
-    if (store.state.sweep.running) return sheets.toast('Đang quét, đợi quét xong rồi quét nhóm khác');
-    if (!store.state.app.loggedIn || store.state.session) return root.desktopApp.openLogin();
-    return root.AppGroupScanSheet.open({ store, sheets, preselected: ui.group ? [ui.group] : [] });
+  // Menu chọn nhóm để quét riêng; đang xem một nhóm thì nhóm đó được tick sẵn.
+  function fillGroupScan(popover) {
+    root.AppGroupScanMenu.fill(popover, {
+      store,
+      preselected: ui.group ? [ui.group] : [],
+      needsLogin: () => !store.state.app.loggedIn || Boolean(store.state.session),
+    });
   }
 
   function toggleScan() {
