@@ -21,6 +21,14 @@ B. CÁCH NGƯỜI BÁN VIẾT
 - "DX" = đồ chơi robot bản DX, thường là Super Sentai.
 - "2nd" = đã qua sử dụng; "new", "nobox", "full box" chỉ là tình trạng, không phải món khác.
 
+Giải mã viết lái, viết lệch, viết tắt (làm trước khi kết luận là không rõ):
+- Bỏ phụ âm đầu: "ê" = tê, "ưu" = hươu, "oi" = voi. "Gao Ê" và "Gao Tê" là cùng một món.
+- Chèn dấu chấm, cách, gạch giữa chữ: "t.ê" = tê, "v.oi" = voi, "tr.âu" = trâu.
+- Đổi chữ đồng âm hoặc gần âm (z = v hoặc d, y = i): "zoi" = voi, "chym" = chim, "hiu" = hươu.
+- Bỏ dấu hoặc sai dấu: "soi" = sói, "bang" = bàng.
+- Viết tắt hoặc cắt cụt tên tiếng Anh: "ligator" = alligator, "madillo" = armadillo.
+- Cách đọc: ghép lại chữ gốc, đối chiếu tên các con trong dòng đang bán và ảnh. Chỉ có một con khớp thì dùng tên chuẩn của con đó, không tạo loại mới theo chữ viết lái. Khớp từ hai con trở lên mà ảnh không phân biệt được thì để trống.
+
 C. ROBOT GAORANGER (viết tên món dạng "DX Gao <tên tiếng Anh>")
 Chỉ dùng mục này cho món Gaoranger. "Cuồng phong" là dòng Hurricaneger (Siêu nhân Cuồng Phong), không phải Gaoranger: "cá heo cuồng phong", "chim đỏ cuồng phong" viết dạng "DX Hurricaneger <con vật ghi trong bài>". Dòng khác (Gosei, Deka, Kamen Rider...) cũng giữ đúng dòng đó.
 - sư tử = Gao Lion
@@ -31,10 +39,10 @@ Chỉ dùng mục này cho món Gaoranger. "Cuồng phong" là dòng Hurricanege
 - trâu, bò rừng, bison = Gao Bison
 - cọp, hổ, tiger = Gao Tiger
 - voi = Gao Elephant
-- hươu cao cổ = Gao Giraffe
+- hươu cao cổ, cẩu, cần cẩu = Gao Giraffe
 - hươu, nai, deer = Gao Deer (khác hươu cao cổ)
-- tê giác, rhino = Gao Rhino
-- tê tê = Gao Armadillo (khác tê giác)
+- tê giác, tê, ê, rhino = Gao Rhino
+- tê tê, armadillo = Gao Armadillo (khác tê giác; chỉ khi ghi đủ hai chữ "tê tê" hoặc tên tiếng Anh)
 - sói, wolf = Gao Wolf
 - sấu, cá sấu, ligator, alligator = Gao Alligator
 - gấu = Gao Bear; gấu trắng, polar = Gao Polar
