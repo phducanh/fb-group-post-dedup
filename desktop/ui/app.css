@@ -525,3 +525,7 @@ input[aria-invalid='true'] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dang
 .bid-chip:active { transform: scale(0.96); }
 .card .add-field { margin-top: 6px; }
 .card .add-field input { min-width: 0; }
+
+/* Kèo giá hời */
+.row-side .chip { margin-top: 3px; margin-left: auto; width: max-content; }
+.sale-text { max-height: 220px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: 12px; }

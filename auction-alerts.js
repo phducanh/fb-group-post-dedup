@@ -118,6 +118,8 @@
       provider,
       apiKey: typeof source[keyName] === 'string' ? source[keyName].trim() : '',
       model: modelPattern.test(model) ? model : defaultModel,
+      // Phân tích bài đăng bán (kèo giá hời): đi cùng công tắc AI, tắt riêng được.
+      sales: stored.sales !== false,
     };
     const fallback = readAiFallback(source, stored, settings);
     return fallback ? { ...settings, fallback } : settings;

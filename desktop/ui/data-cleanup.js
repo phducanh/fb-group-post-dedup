@@ -81,6 +81,13 @@
       writes: clearKeys(['auctionAiCache']),
     },
     {
+      id: 'sales',
+      label: 'Kèo giá hời',
+      hint: 'Bài đăng bán đã thấy và đánh giá của AI. Lần quét sau đọc lại và hỏi lại AI.',
+      count: sizeOfKey('saleListings'),
+      writes: clearKeys(['saleListings', 'saleAnalyses']),
+    },
+    {
       id: 'yahoo',
       label: 'Dữ liệu Yahoo Auction',
       hint: 'Món đã quét và giá thị trường đã tra.',
@@ -91,7 +98,7 @@
   ];
 
   // Khoá local cần đọc để đếm và tính phần ghi.
-  const KEYS = ['auctions', 'auctionSamples', 'auctionSkipped', 'auctionFinished', 'auctionSweepStatus', 'auctionHistory', 'auctionPriceLog', 'auctionWatch', 'auctionMyBids', 'auctionNotifications', 'auctionHiddenAuthors', 'auctionAiCache', 'yahooAuctions', 'yahooMarket'];
+  const KEYS = ['auctions', 'auctionSamples', 'auctionSkipped', 'auctionFinished', 'auctionSweepStatus', 'auctionHistory', 'auctionPriceLog', 'auctionWatch', 'auctionMyBids', 'auctionNotifications', 'auctionHiddenAuthors', 'auctionAiCache', 'saleListings', 'saleAnalyses', 'yahooAuctions', 'yahooMarket'];
 
   /** Các nhóm hiện trên giao diện kèm số mục. features: { yahoo: boolean }. */
   function listCategories(local, now, features = {}) {

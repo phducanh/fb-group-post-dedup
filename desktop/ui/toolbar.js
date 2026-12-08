@@ -8,7 +8,7 @@
 
   const SORT_LABELS = { deadline: 'Sắp hết hạn', newest: 'Mới đăng', price: 'Giá cao' };
   const POPOVER_GAP_PX = 6;
-  const PAGE_TITLES = { history: 'Lịch sử giá', notifications: 'Thông báo', settings: 'Cài đặt' };
+  const PAGE_TITLES = { sales: 'Kèo giá hời', history: 'Lịch sử giá', notifications: 'Thông báo', settings: 'Cài đặt' };
 
   let nodes = null;
 

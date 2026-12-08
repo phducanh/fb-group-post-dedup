@@ -29,6 +29,7 @@
         "auction-core.js",
         "auction-records.js",
         "auction-wait.js",
+        "auction-sale.js",
         "content.js",
         "comment-block.js",
         "profile-block.js",

@@ -16,11 +16,16 @@
     price: { label: 'Giá tăng', dot: 'live' },
     keyword: { label: 'Từ khoá', dot: 'live' },
     deal: { label: 'Kèo rẻ', dot: 'live' },
+    'sale-deal': { label: 'Giá hời', dot: 'live' },
     health: { label: 'Bộ đọc', dot: 'critical' },
   };
   const OTHER_KIND = { label: 'Khác', dot: '' };
 
   function openEntry(entry, ctx) {
+    if (entry.kind === 'sale-deal' && ctx.state.sales.some((listing) => listing.key === entry.key)) {
+      ctx.go({ page: 'sales', salesFilter: 'all', salesQuery: '', saleKey: entry.key });
+      return;
+    }
     const inApp = entry.key && ctx.state.recordsByKey[entry.key] && ctx.showPost(entry.key);
     if (!inApp && FACEBOOK_URL.test(entry.url || '')) root.desktopApp.openExternal(entry.url);
   }

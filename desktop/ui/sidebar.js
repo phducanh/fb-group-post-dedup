@@ -144,6 +144,7 @@
       : null;
     reconcile(frame.other, [
       ...(yahoo ? [yahoo] : []),
+      item({ focusId: 'page-sales', iconName: 'tag', label: 'Kèo giá hời', count: root.AppSales.unseenCount(state, ui), active: ui.page === 'sales', onClick: () => go({ page: 'sales' }) }),
       item({ focusId: 'page-history', iconName: 'chart', label: 'Lịch sử giá', count: Object.keys(state.history).length, active: ui.page === 'history', onClick: () => go({ page: 'history' }) }),
       item({
         focusId: 'page-notifications',

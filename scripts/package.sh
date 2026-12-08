@@ -20,6 +20,8 @@ FILES=(
   auction-history.js
   auction-ai-rules.js
   auction-ai-group.js
+  auction-sale.js
+  auction-sale-ai.js
   auction-filter.js
   auction-backup.js
   auction-monitor.js

@@ -438,7 +438,7 @@
     return { ...pass, assigned: { [key]: note && answer.model ? { ...answer, pinned: true } : answer } };
   }
 
-  const api = { MAX_ITEMS_PER_CALL, imageUrlsOf, loadImage, pendingEntries, waitingEntries, BIG_GROUPS, knownModels, productDetails, buildPrompt, buildParts, groupName, parseGroups, applyGroups, clearGroups, runPass, runOne };
+  const api = { MAX_ITEMS_PER_CALL, imageUrlsOf, loadImage, fitToBudget, pendingEntries, waitingEntries, BIG_GROUPS, knownModels, productDetails, buildPrompt, buildParts, groupName, parseGroups, applyGroups, clearGroups, runPass, runOne };
 
   if (isNode) {
     module.exports = api;

@@ -10,8 +10,8 @@
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
   // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
-  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'historyMode', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource'];
-  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', historyMode: 'sessions', historyGroup: '', historyBig: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, peekKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '' };
+  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'historyMode', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource', 'salesFilter', 'salesSeenAt'];
+  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', historyMode: 'sessions', historyGroup: '', historyBig: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, peekKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '', salesFilter: 'worth', salesQuery: '', salesSeenAt: 0, saleKey: null };
 
   function loadUi() {
     try {
@@ -54,6 +54,7 @@
 
   function titleFor(scope) {
     if (ui.page === 'history') return 'Lịch sử giá';
+    if (ui.page === 'sales') return 'Kèo giá hời';
     if (ui.page === 'notifications') return 'Thông báo';
     if (ui.page === 'settings') return 'Cài đặt';
     if (ui.page === 'yahoo') return 'Săn robo';
@@ -68,6 +69,7 @@
   function subtitleFor(items, scope) {
     if (ui.page === 'yahoo') return root.AppYahoo ? root.AppYahoo.subtitle({ state: store.state, items, now: scope.now }) : '';
     if (ui.page === 'history') return root.AppHistory.subtitle(store.state, ui.historyQuery);
+    if (ui.page === 'sales') return root.AppSales.subtitle(store.state, ui);
     if (ui.page === 'notifications') return root.AppNotifications.subtitle(store.state, ui.notificationsQuery);
     if (ui.page === 'settings') return '';
     const soon = items.filter((record) => ['critical', 'soon', 'grace'].includes(views.statusOf(record, scope.now).kind)).length;
@@ -168,8 +170,8 @@
     const toolbar = root.AppToolbar.mount(ctx);
     const banner = h('div', { class: 'banner-slot' });
     let body;
-    if (ctx.ui.page === 'list' || ctx.ui.page === 'history' || isYahooPage()) {
-      const content = ctx.ui.page === 'history' ? null : isYahooPage() ? root.AppYahoo.mountList() : root.AppList.mount();
+    if (['list', 'history', 'sales'].includes(ctx.ui.page) || isYahooPage()) {
+      const content = ['history', 'sales'].includes(ctx.ui.page) ? null : isYahooPage() ? root.AppYahoo.mountList() : root.AppList.mount();
       const listPane = h('section', { class: 'list-pane', 'aria-label': 'Danh sách' }, content);
       const detailPane = h('aside', { class: 'detail-pane', 'aria-label': 'Chi tiết' });
       body = h('div', { class: 'split' }, listPane, detailPane);
@@ -216,6 +218,7 @@
     const now = Date.now();
     applyAccent(store.state.app.accent);
     markNotificationsSeen();
+    markSalesSeen();
     const ctx = ctxFor(now);
     root.AppSidebar.render(sidebarEl, ctx);
     const remounted = !frame || frame.page !== ui.page;
@@ -229,6 +232,9 @@
     } else if (ui.page === 'history') {
       root.AppHistory.render(frame.listPane, ctx);
       renderDetail(ctx);
+    } else if (ui.page === 'sales') {
+      root.AppSales.render(frame.listPane, ctx);
+      root.AppSales.renderDetail(frame.detailPane, ctx);
     } else if (ui.page === 'notifications') {
       root.AppNotifications.render(frame.body, ctx);
     } else if (isYahooPage()) {
@@ -244,7 +250,7 @@
   }
 
   function go(target) {
-    Object.assign(ui, { page: 'list' }, target);
+    Object.assign(ui, { page: 'list', saleKey: null }, target);
     ui.selectedKey = null;
     ui.peekKey = null;
     navPending = true;
@@ -295,6 +301,15 @@
     persistUi();
   }
 
+  // Đang ở trang Kèo giá hời thì mọi đánh giá (kể cả cái vừa tới) coi như đã xem.
+  function markSalesSeen() {
+    if (ui.page !== 'sales') return;
+    const newest = Math.max(0, ...Object.values(store.state.saleAnalyses).map((analysis) => analysis.analyzedAt || 0));
+    if (newest <= ui.salesSeenAt) return;
+    ui.salesSeenAt = newest;
+    persistUi();
+  }
+
   function moveYahooSelection(step) {
     if (lastItems.length === 0) return;
     const ids = lastItems.map((row) => row.item.id);
@@ -342,6 +357,8 @@
     } else if (!isEditable(event.target) && isYahooPage() && event.key === 'Enter' && ui.yahooSelectedId) {
       const row = lastItems.find((item) => item.item.id === ui.yahooSelectedId);
       if (row) root.desktopApp.openExternal(row.item.url);
+    } else if (event.key === 'Escape' && ui.page === 'sales') {
+      if (ui.saleKey) patch({ saleKey: null });
     } else if (event.key === 'Escape') {
       if (ui.query && document.activeElement === document.querySelector('.search-input')) patch({ query: '' });
       else if (ui.selectedKey || ui.peekKey) select(null);
@@ -385,6 +402,10 @@
     }
     if (ui.selectedKey || ui.peekKey) {
       select(null);
+      return true;
+    }
+    if (ui.page === 'sales' && ui.saleKey) {
+      patch({ saleKey: null });
       return true;
     }
     if (ui.page !== 'list') {

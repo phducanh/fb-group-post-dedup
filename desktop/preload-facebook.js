@@ -29,6 +29,7 @@ function loadContentScripts() {
   }
   globalThis.AuctionCore = require(path.join(extRoot, 'auction-records.js'));
   globalThis.AuctionWait = require(path.join(extRoot, 'auction-wait.js'));
+  globalThis.AuctionSale = require(path.join(extRoot, 'auction-sale.js'));
   require(path.join(extRoot, 'auction.js'));
 }
 

@@ -102,6 +102,8 @@
   // Bài bị bỏ qua trong lúc quét, để đối chiếu xem có sót bài đấu giá không.
   const SKIPPED_KEY = 'auctionSkipped';
   const MAX_SKIPPED = 300;
+  // Bài bán giá cố định thấy khi quét (auction-sale.js); trang "Kèo giá hời" đọc từ đây.
+  const SALES_KEY = 'saleListings';
   const SKIPPED_PREVIEW = 300;
   const MAX_SAMPLES = 50;
   const SAMPLE_TEXT_LIMIT = 3000;
@@ -118,6 +120,7 @@
   const pending = new Map();
   const skipped = new Map();
   const recorded = new Set();
+  const pendingSales = new Map();
   const seenThisPage = new Set();
   // key -> chữ ký lần ghi gần nhất, để không ghi lại khi bài không đổi.
   const lastQueued = new Map();
@@ -603,6 +606,43 @@
     });
   }
 
+  // Trả về true khi bài là bài bán có giá và đã được ghi.
+  function queueSale(group, postId, post, postedAt) {
+    const sale = globalThis.AuctionSale;
+    const text = postText(post);
+    if (!sale || !sale.isSalePost(text)) return false;
+    const listing = sale.buildListing(
+      {
+        group,
+        groupName: groupName(),
+        postId,
+        url: postId ? '' : searchUrl(group, text),
+        text,
+        authorName: authorName(post),
+        imageUrls: pickPostImages(imageCandidates(post)),
+        postedAt,
+      },
+      Date.now()
+    );
+    pendingSales.set(listing.key, listing);
+    schedulePersist();
+    return true;
+  }
+
+  function persistSales(onDone) {
+    if (pendingSales.size === 0) return onDone();
+    const batch = [...pendingSales.values()];
+    pendingSales.clear();
+    chrome.storage.local.get(SALES_KEY, (stored) => {
+      if (chrome.runtime.lastError) return onDone();
+      const merged = globalThis.AuctionSale.mergeListings(stored[SALES_KEY] || {}, batch, Date.now());
+      chrome.storage.local.set({ [SALES_KEY]: merged }, () => {
+        void chrome.runtime.lastError;
+        onDone();
+      });
+    });
+  }
+
   function persistSkipped(onDone) {
     if (skipped.size === 0 && recorded.size === 0) return onDone();
     const entries = [...skipped.values()];
@@ -623,7 +663,7 @@
   function persistNow(onDone = () => {}) {
     if (persistTimer !== null) clearTimeout(persistTimer);
     persistTimer = null;
-    persistSkipped(() => persistRecords(onDone));
+    persistSkipped(() => persistSales(() => persistRecords(onDone)));
   }
 
   function persistRecords(onDone) {
@@ -721,7 +761,10 @@
       const locked = commentsLocked(post, post === mainPost);
       const queued = queueRecord(group, postId, post, comments.get(post) || [], { postedAt, locked });
       if (sweeping && queued) noteRecorded(group, postId, post);
-      if (sweeping && !queued) noteSkipped(group, postId, post, 'not-auction');
+      if (sweeping && !queued) {
+        if (queueSale(group, postId, post, postedAt)) noteRecorded(group, postId, post);
+        else noteSkipped(group, postId, post, 'not-auction');
+      }
       if (queued && !postId) missingLinkCount += 1;
       if (queued && sweepKnownIds) countEnded(post);
     });

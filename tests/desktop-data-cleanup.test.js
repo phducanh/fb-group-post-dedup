@@ -43,7 +43,7 @@ test('listCategories counts each kind of data and hides Yahoo unless the platfor
 
   // Assert
   const counts = Object.fromEntries(withYahoo.map((item) => [item.id, item.count]));
-  assert.deepEqual(counts, { finished: 3, posts: 4, history: 1, watch: 1, notifications: 2, hidden: 1, ai: 1, yahoo: 2 });
+  assert.deepEqual(counts, { finished: 3, posts: 4, history: 1, watch: 1, notifications: 2, hidden: 1, ai: 1, sales: 0, yahoo: 2 });
   assert.equal(withoutYahoo.some((item) => item.id === 'yahoo'), false);
   assert.ok(withYahoo.every((item) => item.label && item.hint));
 });

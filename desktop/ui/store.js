@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'saleListings', 'saleAnalyses'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const { DEFAULT_GROUPS } = root.AuctionCore;
   const NOTIFY_DELAY_MS = 40;
@@ -25,6 +25,9 @@
     priceLog: {},
     session: null,
     history: {},
+    // Bài đăng bán thấy khi quét và đánh giá của AI cho từng bài (trang "Kèo giá hời").
+    sales: [],
+    saleAnalyses: {},
     notifications: [],
     hiddenAuthors: [],
     health: [],
@@ -62,6 +65,8 @@
     state.priceLog = raw.local.auctionPriceLog || {};
     state.session = raw.local.desktopSession || null;
     state.history = raw.local.auctionHistory || {};
+    state.sales = Object.values(raw.local.saleListings || {});
+    state.saleAnalyses = raw.local.saleAnalyses || {};
     state.notifications = Array.isArray(raw.local.auctionNotifications) ? raw.local.auctionNotifications : [];
     state.hiddenAuthors = raw.local.auctionHiddenAuthors || [];
     state.health = raw.local.auctionHealth || [];
@@ -211,6 +216,8 @@
     groupHistory: (options) => send({ type: 'groupAuctionHistory', ...options }),
     // Phân loại lại một mục lịch sử, kèm ghi chú nếu có: { ok, group, reason?, error? }.
     reclassifyEntry: (key, hint) => send({ type: 'reclassifyHistoryEntry', key, hint }),
+    // Hỏi AI lại một bài đăng bán: { ok, reason?, error? }.
+    analyzeSale: (key) => send({ type: 'analyzeSale', key }),
     // Tải lại đúng một bài. Trả về { ok, reason } (reason: busy | unknown | no-link).
     reloadPost: (key) => send({ type: 'reloadAuctionPost', key }),
     // Giữ lại lịch sử giá, bài theo dõi và người bán đã ẩn (như extension).

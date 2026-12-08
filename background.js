@@ -13,6 +13,8 @@ importScripts(
   'auction-history.js',
   'auction-ai-rules.js',
   'auction-ai-group.js',
+  'auction-sale.js',
+  'auction-sale-ai.js',
   'auction-sweep.js',
   'auction-monitor.js',
   'auction-backup.js',
@@ -116,6 +118,8 @@ async function handleMessage(message, sender) {
       return AuctionMonitor.groupHistoryNow({ reset: Boolean(message.reset) });
     case 'reclassifyHistoryEntry':
       return AuctionMonitor.reclassifyEntry({ key: String(message.key || ''), hint: String(message.hint || '') });
+    case 'analyzeSale':
+      return AuctionMonitor.analyzeSaleNow({ key: String(message.key || '') });
     case 'listAiModels':
       return AuctionMonitor.listAiModels();
     case 'ghSyncNow':

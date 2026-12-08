@@ -260,5 +260,5 @@
     if (swapped) container.querySelector('.detail-scroll').scrollTop = scrollTop;
   }
 
-  root.AppDetail = { render };
+  root.AppDetail = { render, gallery };
 })(globalThis);

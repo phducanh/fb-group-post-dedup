@@ -210,10 +210,10 @@ test('AI verdicts let findDeal and dealAlerts report a post the keyword rules mi
 
 test('readAlertSettings reads the AI settings with safe defaults', () => {
   const off = alerts.readAlertSettings({});
-  assert.deepEqual(off.ai, { enabled: false, provider: 'gemini', apiKey: '', model: ai.DEFAULT_MODEL });
+  assert.deepEqual(off.ai, { enabled: false, provider: 'gemini', apiKey: '', model: ai.DEFAULT_MODEL, sales: true });
 
   const on = alerts.readAlertSettings({ auctionAi: { enabled: true, model: ' my-model ' }, auctionAiKey: ' abc ' });
-  assert.deepEqual(on.ai, { enabled: true, provider: 'gemini', apiKey: 'abc', model: 'my-model' });
+  assert.deepEqual(on.ai, { enabled: true, provider: 'gemini', apiKey: 'abc', model: 'my-model', sales: true });
 });
 
 test('choosing vilao uses its own key and model and keeps the Gemini ones apart', () => {
@@ -221,7 +221,7 @@ test('choosing vilao uses its own key and model and keeps the Gemini ones apart'
 
   const settings = alerts.readAlertSettings(stored).ai;
 
-  assert.deepEqual(settings, { enabled: true, provider: 'vilao', apiKey: 'V', model: 'bfly/minimax-m3.1-flash' });
+  assert.deepEqual(settings, { enabled: true, provider: 'vilao', apiKey: 'V', model: 'bfly/minimax-m3.1-flash', sales: true });
 });
 
 test('vilao requests use the OpenAI chat format and strip reasoning and fences from the answer', async () => {

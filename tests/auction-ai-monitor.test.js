@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
-const SCRIPTS = ['auction-core.js', 'auction-records.js', 'auction-alerts.js', 'auction-ai-match.js', 'auction-history.js', 'auction-ai-rules.js', 'auction-ai-group.js', 'auction-monitor.js'];
+const SCRIPTS = ['auction-core.js', 'auction-records.js', 'auction-alerts.js', 'auction-ai-match.js', 'auction-history.js', 'auction-ai-rules.js', 'auction-ai-group.js', 'auction-sale.js', 'auction-sale-ai.js', 'auction-monitor.js'];
 const NOW = new Date(2024, 9, 31, 20, 0).getTime();
 const MIN = 60 * 1000;
 const DEAL = { keyword: 'gạo gấu', maxPrice: 300000, aliases: [] };
@@ -131,4 +131,46 @@ test('reclassifying one history entry stores the new group, and a failure keeps 
   assert.deepEqual({ ...first }, { ok: true, group: 'B' });
   assert.equal(second.ok, false);
   assert.equal(local.auctionHistory.a.group, 'B');
+});
+
+const SALE = { key: '1:9', groupKey: '1', url: 'https://www.facebook.com/groups/1/posts/9/', title: 'Đai Decade', text: 'Pass đai Decade 200k', textKey: 'a', bodyKey: 'a', authorName: 'S', price: 200000, imageUrls: [], firstSeenAt: NOW - MIN, updatedAt: NOW };
+const SALE_ANSWER = '[{"id":0,"isSale":true,"multiple":false,"product":"Decadriver","type":"","price":200000,"condition":"used","marketEstimate":500000,"verdict":"good","reason":"rẻ"}]';
+
+function saleSetup(ai) {
+  const env = setup({ ai, replies: [answer(SALE_ANSWER)] });
+  env.local.auctions = {};
+  env.local.saleListings = { [SALE.key]: SALE };
+  return env;
+}
+
+test('a tick analyses new sale posts and the next check announces a good deal once', async () => {
+  const env = saleSetup({ enabled: true });
+  env.context.AuctionSweep = { start: async () => ({}) };
+
+  await env.context.AuctionMonitor.tick(NOW);
+  await env.context.AuctionMonitor.check(NOW + MIN);
+  await env.context.AuctionMonitor.check(NOW + 2 * MIN);
+
+  assert.equal(env.requests.length, 1);
+  assert.equal(env.local.saleAnalyses['1:9'].verdict, 'good');
+  assert.equal(env.notifications.length, 1);
+  assert.match(env.notifications[0].title, /Decadriver/);
+  assert.equal(env.local.auctionNotifications[0].kind, 'sale-deal');
+});
+
+test('sale posts are not sent to the AI when AI or the sale switch is off', async () => {
+  for (const ai of [{ enabled: false }, { enabled: true, sales: false }]) {
+    const env = saleSetup(ai);
+    await env.context.AuctionMonitor.tick(NOW);
+    assert.equal(env.requests.length, 0);
+  }
+});
+
+test('asking again about one sale post stores the new verdict', async () => {
+  const env = saleSetup({ enabled: true });
+
+  const result = await env.context.AuctionMonitor.analyzeSaleNow({ key: '1:9' });
+
+  assert.deepEqual({ ...result }, { ok: true });
+  assert.equal(env.local.saleAnalyses['1:9'].product, 'Decadriver');
 });

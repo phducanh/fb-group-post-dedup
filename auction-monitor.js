@@ -23,6 +23,8 @@
   const AI_USAGE_KEY = 'auctionAiUsage';
   const AI_STATUS_KEY = 'auctionAiStatus';
   const AI_RULES_KEY = 'auctionAiRules';
+  const SALES_KEY = 'saleListings';
+  const SALE_ANALYSES_KEY = 'saleAnalyses';
   // Nhật ký thông báo đã gửi, để xem lại trong app (trang "Thông báo").
   const NOTIFICATION_LOG_KEY = 'auctionNotifications';
   const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi'];
@@ -87,6 +89,8 @@
       AI_USAGE_KEY,
       AI_STATUS_KEY,
       AI_RULES_KEY,
+      SALES_KEY,
+      SALE_ANALYSES_KEY,
     ]);
     const sync = await chrome.storage.sync.get(SETTINGS_KEYS);
     const { dedupeRecords, applyManual } = root.AuctionCore;
@@ -105,6 +109,8 @@
       aiUsage: local[AI_USAGE_KEY] || {},
       aiStatus: local[AI_STATUS_KEY] || null,
       aiRules: local[AI_RULES_KEY] || '',
+      sales: Object.values(local[SALES_KEY] || {}),
+      saleAnalyses: local[SALE_ANALYSES_KEY] || {},
       settings: root.AuctionAlerts.readAlertSettings({ ...sync, [AI_KEY]: local[AI_KEY], [VILAO_KEY]: local[VILAO_KEY] }),
     };
   }
@@ -198,6 +204,10 @@
       aiMatches: ai.cache,
     });
 
+    const saleDeals = root.AuctionSale
+      ? root.AuctionSale.saleDealAlerts({ listings: data.sales, analyses: data.saleAnalyses, sent: data.state.saleDeals, now })
+      : { alerts: [], sent: {} };
+
     const health = healthAlert(data.health, data.state);
     const outgoing = [
       ...tagged('reminder', reminders.due),
@@ -205,6 +215,7 @@
       ...tagged('outbid', outbid.alerts),
       ...tagged('keyword', keywords.alerts),
       ...tagged('deal', deals.alerts),
+      ...tagged('sale-deal', saleDeals.alerts),
       ...(health.item ? [health.item] : []),
     ];
     for (const item of outgoing) await notify(item);
@@ -215,6 +226,7 @@
       reminders: AuctionAlerts.pruneByKeys(reminders.sent, records),
       keywords: AuctionAlerts.pruneByKeys(keywords.sent, records),
       deals: AuctionAlerts.pruneByKeys(deals.sent, records),
+      saleDeals: AuctionAlerts.pruneByKeys(saleDeals.sent, data.sales),
     };
     const watch = await mergeField(WATCH_KEY, prices.watch, 'lastPrice');
     const myBids = await mergeField(MYBIDS_KEY, outbid.myBids, 'lastAlertPrice');
@@ -319,6 +331,43 @@
     });
   }
 
+  // Một lượt AI đọc bài đăng bán. Đọc lại ngay trước khi ghi: trang Facebook có thể vừa ghi thêm bài,
+  // người dùng có thể vừa dọn dữ liệu trong lúc chờ AI.
+  async function aiSalePass(method, now, extra) {
+    const { AuctionSaleAi, AuctionAlerts } = root;
+    if (!AuctionSaleAi || typeof fetch !== 'function') return { called: false, reason: 'unsupported' };
+    const data = await readAll();
+    const pass = await AuctionSaleAi[method]({
+      listings: data.sales,
+      analyses: data.saleAnalyses,
+      history: data.history,
+      usage: data.aiUsage,
+      now,
+      settings: data.settings.ai,
+      rules: data.aiRules,
+      fetchImpl: fetch,
+      shrinkImage: root.shrinkImage,
+      ...extra,
+    });
+    if (!pass.called) return pass;
+    const fresh = await chrome.storage.local.get([SALES_KEY, SALE_ANALYSES_KEY]);
+    const analyses = AuctionAlerts.pruneByKeys(
+      { ...(fresh[SALE_ANALYSES_KEY] || {}), ...pass.analyses },
+      Object.values(fresh[SALES_KEY] || {})
+    );
+    await chrome.storage.local.set({ [SALE_ANALYSES_KEY]: analyses, [AI_USAGE_KEY]: pass.usage, [AI_STATUS_KEY]: pass.status });
+    return pass;
+  }
+
+  /** Người dùng bấm phân tích một bài đăng bán. Trả về { ok, reason?, error? }. */
+  function analyzeSaleNow({ key }) {
+    return enqueue(async () => {
+      const pass = await aiSalePass('runOne', Date.now(), { key });
+      if (!pass.called) return { ok: false, reason: pass.reason };
+      return pass.status.ok ? { ok: true } : { ok: false, reason: 'failed', error: pass.status.error };
+    });
+  }
+
   /** Danh sách model của vilao.ai cho trang Cài đặt (trang giao diện không được tự gọi mạng). */
   async function listAiModels() {
     const apiKey = String((await chrome.storage.local.get(VILAO_KEY))[VILAO_KEY] || '').trim();
@@ -327,6 +376,9 @@
 
   async function tick(now = Date.now()) {
     const { data } = await check(now);
+    const { enabled, sales } = data.settings.ai;
+    // Bài đăng bán trước: kèo hời để lâu là mất. Lượt gom lịch sử chờ nhờ giãn cách giữa hai lần gọi.
+    if (enabled && sales) await aiSalePass('runPass', now);
     // Tự gom phiên mới xong khi người dùng đã bật AI.
     if (data.settings.ai.enabled) await groupHistoryPass(now);
     await maybeAutoSweep(data, now);
@@ -351,5 +403,5 @@
   }
 
   // Cho phép việc khác (đồng bộ GitHub) ghi storage khi monitor không đang đọc-sửa-ghi.
-  root.AuctionMonitor = { ensureAlarm, check, tick, onAlarm, onStorageChanged, onNotificationClicked, exclusive: enqueue, groupHistoryNow, reclassifyEntry, listAiModels, TICK_ALARM };
+  root.AuctionMonitor = { ensureAlarm, check, tick, onAlarm, onStorageChanged, onNotificationClicked, exclusive: enqueue, groupHistoryNow, reclassifyEntry, analyzeSaleNow, listAiModels, TICK_ALARM };
 })(globalThis);
