@@ -62,6 +62,7 @@ function demoData(now) {
         '316605308060947:102': [[now - 3 * HOUR, 2500000], [now - 90 * MIN, 2800000], [now - 20 * MIN, 3100000]],
       },
       auctionHistory: history,
+      ...demoSales(now),
       auctionHiddenAuthors: ['Spam Shop'],
       auctionSweepStatus: { running: false, result: 'done', finishedAt: now - 5 * MIN },
     },
@@ -72,6 +73,25 @@ function demoData(now) {
         { keyword: 'jbl', maxPrice: 1500000, aliases: [] },
       ], auctionGroups: ['316605308060947', '426208205081'],
     },
+  };
+}
+
+// Bài đăng bán mẫu cho trang Kèo giá hời (không ảnh để không tải mạng).
+function demoSales(now) {
+  const make = (id, title, price, analysis) => {
+    const key = `316605308060947:${id}`;
+    const listing = { key, groupName: 'Hội máy ảnh cũ', url: `https://www.facebook.com/groups/316605308060947/posts/${id}/`, authorName: `Người bán ${id}`, title, text: `Pass ${title}\nHàng dùng giữ gìn, đủ phụ kiện. Giá ${price / 1000}k, có fix nhẹ.`, textKey: key, bodyKey: key, price, imageUrls: [], firstSeenAt: now - 20 * MIN, updatedAt: now };
+    return { listing, analysis: analysis && { isSale: true, product: title, price, listedPrice: price, analyzedAt: now - MIN, ...analysis } };
+  };
+  const rows = [
+    make(201, 'Sony A7 III body', 16500000, { condition: 'like-new', conditionNote: 'Shutter 8k, còn hộp', verdict: 'good', confidence: 'history', reference: 21250000, type: 'Sony A7 III', stats: { count: 4, median: 21250000, low: 20500000, high: 22000000 }, reason: 'Rẻ hơn rõ so với các phiên cùng loại, tình trạng tốt.' }),
+    make(202, 'Loa Marshall Emberton', 2100000, { condition: 'used', verdict: 'fair', confidence: 'ai', reference: 2200000, reason: 'Ngang mặt bằng đồ đã dùng.' }),
+    make(203, 'Fuji X100V', 31000000, { condition: 'new', verdict: 'high', confidence: 'ai', reference: 26000000, reason: 'Cao hơn mặt bằng.' }),
+    make(204, 'Ống kính Sigma 56mm f1.4 ngàm E', 6200000, null),
+  ];
+  return {
+    saleListings: Object.fromEntries(rows.map(({ listing }) => [listing.key, listing])),
+    saleAnalyses: Object.fromEntries(rows.filter((row) => row.analysis).map(({ listing, analysis }) => [listing.key, analysis])),
   };
 }
 
@@ -175,6 +195,10 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('3-search');
   await click('[data-focus-id="page-history"]');
   await shot('4-history');
+  await click('[data-focus-id="page-sales"]');
+  await shot('4s-sales');
+  await click('.rows .row');
+  await shot('4t-sales-detail');
   await click('[data-focus-id="page-notifications"]');
   await shot('4b-notifications');
   await page("[...document.querySelectorAll('.notification-row')].find((row) => row.textContent.includes('Bạn bị vượt giá')).click()");

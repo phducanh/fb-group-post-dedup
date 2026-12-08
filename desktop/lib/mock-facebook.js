@@ -46,6 +46,17 @@ document.getElementById('box').addEventListener('keydown', (event) => {
 });
 </script>`;
 
+// Trang nhóm có một bài bán giá cố định và một bài tán gẫu (kiểm tra bộ đọc giữ đúng bài bán khi quét).
+const GROUP_SALE = `<!doctype html><meta charset="utf-8"><title>Nhóm giả</title>
+<div role="main"><div role="feed">
+<div role="article"><h3><strong><a href="/groups/316605308060947/user/1/">Người Bán Giả</a></strong></h3>
+<a href="/groups/316605308060947/posts/555001/">1 giờ</a>
+<div data-ad-rendering-role="story_message">Pass đai Decadriver like new, giá 450k</div></div>
+<div role="article"><h3><strong><a href="/groups/316605308060947/user/2/">Người Khác</a></strong></h3>
+<a href="/groups/316605308060947/posts/555002/">2 giờ</a>
+<div data-ad-rendering-role="story_message">Mọi người cho hỏi con này của hãng nào ạ</div></div>
+</div></div>`;
+
 const html = (body) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 
 function installMockFacebook(session) {
@@ -66,6 +77,7 @@ function installMockFacebook(session) {
       return new Response('ok');
     }
     if (url.pathname === '/profile.php') return html(PROFILE);
+    if (/^\/groups\/[^/]+\/search\//.test(url.pathname)) return html(GROUP_SALE);
     if (/^\/groups\/[^/]+\/posts\/stuck/.test(url.pathname)) return html(POST_STUCK);
     if (/^\/groups\/[^/]+\/posts\//.test(url.pathname)) return html(POST);
     return html('<title>mock</title>');

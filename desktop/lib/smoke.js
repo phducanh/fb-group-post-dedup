@@ -7,6 +7,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 const SETTLE_MS = 1500;
+// Một bước quét tìm kiếm cuộn vài lần rồi mới ghi.
+const SALE_WAIT_MS = 30000;
 const HOLD_MS = 120;
 const BLOCK_WAIT_MS = 20000;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -206,6 +208,15 @@ async function run({ storage, host, createDashboard, log, tray, refreshTray, bac
     check('auction.js is loaded in the sweep window and answers background', false, error.message);
   }
   host.removeWindow(win.id);
+
+  const group = host.createWindow({ url: 'https://www.facebook.com/groups/316605308060947/search/?q=pass' });
+  await delay(SETTLE_MS);
+  await host.sendToTab(group.id, { type: 'auctionSweepRun', mode: 'search' });
+  const readSales = () => Object.values(storage.area('local').get('saleListings').saleListings || {});
+  for (let waited = 0; waited < SALE_WAIT_MS && readSales().length === 0; waited += SETTLE_MS) await delay(SETTLE_MS);
+  const sales = readSales();
+  check('a sweep keeps the fixed-price sale post and its price', sales.length === 1 && sales[0].key === '316605308060947:555001' && sales[0].price === 450000, JSON.stringify(sales));
+  host.removeWindow(group.id);
 
   results.forEach((item) => log(`${item.ok ? 'PASS' : 'FAIL'} ${item.name}${item.ok ? '' : ` — ${item.detail}`}`));
   return results.every((item) => item.ok) ? 0 : 1;
