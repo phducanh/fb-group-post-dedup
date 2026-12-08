@@ -75,8 +75,8 @@
     },
     {
       id: 'ai',
-      label: 'Kết quả Gemini đã lưu',
-      hint: 'Gemini sẽ được hỏi lại cho các bài còn đấu được (tốn lượt trong ngày).',
+      label: 'Kết quả AI đã lưu',
+      hint: 'AI sẽ được hỏi lại cho các bài còn đấu được (tốn thêm lượt gọi).',
       count: sizeOfKey('auctionAiCache'),
       writes: clearKeys(['auctionAiCache']),
     },

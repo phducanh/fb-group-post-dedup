@@ -12,6 +12,8 @@ module.exports = [
   'auction-alerts.js',
   'auction-ai-match.js',
   'auction-history.js',
+  'auction-ai-rules.js',
+  'auction-ai-group.js',
   'auction-sweep.js',
   'auction-monitor.js',
   'auction-sync-merge.js',

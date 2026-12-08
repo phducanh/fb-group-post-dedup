@@ -7,6 +7,7 @@
   const { statusOf } = root.AppViews;
   const { highestPrice, missingInfo, postImagesOf } = root.AuctionCore;
   const { findSimilar } = root.AuctionHistory;
+  const SIMILAR_SHOWN = 5;
   const { titleOf } = root.AppList;
 
   const MISSING_LABELS = { link: 'link bài', content: 'phần "Xem thêm" của bài', deadline: 'hạn kết thúc', price: 'giá' };
@@ -165,16 +166,38 @@
     );
   }
 
-  function similarCard(record, state) {
-    const similar = findSimilar(state.history, record);
+  // Một phiên tương tự: bấm để xem bài đó ngay trong ngăn chi tiết.
+  function similarRow(entry, ctx) {
+    return h(
+      'li',
+      {},
+      h(
+        'button',
+        { type: 'button', class: 'similar-row', title: 'Xem chi tiết', 'data-key': entry.key, onClick: () => root.AppHistory.openEntry(ctx, entry) },
+        h('span', { class: 'similar-name', text: entry.product }),
+        h('span', { class: 'similar-price', text: formatMoney(entry.price) }),
+        h('small', { class: 'secondary', text: formatDateTime(entry.endedAt) })
+      )
+    );
+  }
+
+  function similarCard(record, ctx) {
+    const similar = findSimilar(ctx.state.history, record);
     if (!similar) return null;
     return h(
       'section',
       { class: 'card' },
       h('h3', { class: 'card-label', text: 'Phiên tương tự đã xong' }),
       h('p', { text: `${similar.count} phiên · lần cuối ${formatMoney(similar.last.price)}` }),
-      h('p', { class: 'secondary small', text: `Giữa ${formatMoney(similar.median)} · thấp nhất ${formatMoney(similar.min)} · cao nhất ${formatMoney(similar.max)}` })
+      h('p', { class: 'secondary small', text: `Giữa ${formatMoney(similar.median)} · thấp nhất ${formatMoney(similar.min)} · cao nhất ${formatMoney(similar.max)}` }),
+      h('ul', { class: 'similar-list' }, similar.matches.slice(0, SIMILAR_SHOWN).map((entry) => similarRow(entry, ctx)))
     );
+  }
+
+  // Tên chuẩn AI tìm được cho phiên đã xong (bài nhiều suất xem ở từng dòng lịch sử).
+  function standardName(ctx, record) {
+    const entry = ctx.state.history[record.key];
+    return entry && entry.group ? h('p', { class: 'secondary small', text: `Tên chuẩn: ${entry.group}` }) : null;
   }
 
   function render(container, ctx) {
@@ -199,6 +222,7 @@
         gallery(record),
         h('div', { class: `chip ${status.kind}`, text: STATUS_TEXT[status.kind] }),
         h('h2', { class: 'detail-title', text: titleOf(record) }),
+        standardName(ctx, record),
         h('p', { class: 'secondary', text: [record.authorName, record.groupName || record.groupKey].filter(Boolean).join(' · ') }),
         missing.length > 0 ? h('p', { class: 'notice', text: `Chưa đọc được: ${missing.join(', ')}. Bấm Nhập tay để bổ sung.` }) : null,
         priceCard(record),
@@ -207,7 +231,8 @@
         quickBidCard(record, state, ctx),
         timeCard(record, status, now),
         chartCard(record, state),
-        similarCard(record, state),
+        similarCard(record, ctx),
+        root.AppPhotoSearch.card(ctx, ctx.peeked ? ctx.peeked.key : record.key),
         conditions.length > 0 || record.postedAt || record.deepScannedAt
           ? h(
               'dl',

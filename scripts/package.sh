@@ -18,6 +18,8 @@ FILES=(
   auction-alerts.js
   auction-ai-match.js
   auction-history.js
+  auction-ai-rules.js
+  auction-ai-group.js
   auction-filter.js
   auction-backup.js
   auction-monitor.js

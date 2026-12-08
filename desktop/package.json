@@ -1,7 +1,7 @@
 {
   "name": "group-post-dedup-desktop",
   "productName": "BidWatch",
-  "version": "1.2.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Ứng dụng macOS quét và quản lý bài đấu giá trong nhóm Facebook (dùng chung bộ đọc với extension).",
   "main": "main.js",

@@ -29,6 +29,9 @@
   // Bài chưa có id: tối đa chừng này lượt tìm link trong một lượt quét.
   const MAX_SEARCHES_PER_SWEEP = 10;
   const MAX_POSTS_PER_SWEEP = 40;
+  // Bài đã kết thúc mở lại để lấy giá chốt: ít hơn trong lượt quét thường, nhiều hơn khi người dùng bấm quét riêng.
+  const MAX_FINALS_PER_SWEEP = 20;
+  const MAX_FINALS_ON_DEMAND = 60;
   // Mở danh sách lại trong khoảng này thì dùng kết quả vừa quét, không quét lại.
   const FRESH_MS = 10 * 60 * 1000;
   const ENDED_GRACE_MS = 30 * 60 * 1000;
@@ -232,6 +235,31 @@
       }));
   }
 
+  // Bài đã kết thúc mà giá đọc trước hạn: mở lại để lấy giá chốt, bài kết thúc lâu nhất trước (sắp bị dọn
+  // khỏi danh sách). Không áp cài đặt bỏ qua của lượt quét: người bán hay khoá bình luận khi phiên đã xong.
+  // retryFailed: người dùng bấm quét riêng thì thử lại cả bài vừa mở mà không đọc được.
+  async function finalSteps(groups, now, { skipKeys = [], limit = MAX_FINALS_PER_SWEEP, retryFailed = false } = {}) {
+    const records = Object.values(await readRecords());
+    return records
+      .filter(
+        (record) =>
+          !skipKeys.includes(record.key) &&
+          groups.includes(record.groupKey) &&
+          (retryFailed || (record.finalTriedAt || 0) < now - INCOMPLETE_RETRY_MS) &&
+          root.AuctionCore.needsFinalScan(record, now)
+      )
+      .sort((a, b) => a.deadlineAt - b.deadlineAt)
+      .slice(0, limit)
+      .map((record) => ({
+        mode: 'post',
+        kind: 'final',
+        key: record.key,
+        group: record.groupKey,
+        postId: record.postId,
+        url: record.url,
+      }));
+  }
+
   // Bước quét nhóm mang theo id các bài đã có (kể cả bài đã xong mà đã bị xoá khỏi danh
   // sách) để auction.js bỏ qua và biết lúc thôi cuộn.
   async function groupSteps(groups) {
@@ -255,6 +283,7 @@
 
   const PHASES = {
     known: 'Đang cập nhật bài đã có',
+    final: 'Đang quét giá chốt',
     search: 'Đang tìm link bài',
     group: 'Đang tìm bài mới trong nhóm',
     new: 'Đang đọc bài mới',
@@ -262,6 +291,7 @@
 
   const PROGRESS_LABELS = {
     known: 'Cập nhật bài đã có',
+    final: 'Quét giá chốt',
     search: 'Tìm link bài',
     group: 'Tìm bài mới trong nhóm',
     new: 'Đọc bài mới',
@@ -298,7 +328,7 @@
   }
 
   // Các bước của một lượt quét. watchedOnly: chỉ mở lại bài đang theo dõi (nhanh, dùng khi
-  // sắp hết hạn); ngược lại cập nhật bài đã có, tìm link, rồi quét nhóm.
+  // sắp hết hạn); ngược lại cập nhật bài đã có, lấy giá chốt bài vừa xong, tìm link, rồi quét nhóm.
   async function buildSteps(groups, watchedOnly) {
     const now = Date.now();
     if (watchedOnly) {
@@ -306,13 +336,14 @@
     }
     // Cập nhật bài đã có qua link trước, rồi mới quét nhóm để tìm bài mới.
     const known = await postSteps(groups, now, 'known');
+    const finals = await finalSteps(groups, now, { skipKeys: known.map((step) => step.key) });
     const searches = await searchSteps(groups, now);
-    return [...known, ...searches, ...(await groupSteps(groups))];
+    return [...known, ...finals, ...searches, ...(await groupSteps(groups))];
   }
 
   // Mở cửa sổ quét và bắt đầu chạy các bước. watchedOnly: lượt quét riêng vài bài, không có bước
   // tìm bài mới sau đó. single: người dùng tải lại đúng một bài. partial: chỉ quét các nhóm trong `groups`
-  // (người dùng chọn). Cả single lẫn partial đều không tính là một lượt quét đủ.
+  // (người dùng chọn) hoặc chỉ lấy giá chốt. Cả single lẫn partial đều không tính là một lượt quét đủ.
   const canZoom = () => Boolean(chrome.tabs && chrome.tabs.setZoom && chrome.tabs.setZoomSettings);
 
   // Zoom theo tab (không đổi zoom facebook.com ở các tab khác của người dùng). Zoom theo tab bị Chrome đặt
@@ -327,7 +358,7 @@
     }
   }
 
-  async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null } = {}) {
+  async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null, finalOnly = false } = {}) {
     const win = await chrome.windows.create({
       url: steps[0].url,
       type: 'popup',
@@ -343,7 +374,7 @@
       index: 0,
       watchedOnly,
       single,
-      partial: Boolean(groups),
+      partial: Boolean(groups) || finalOnly,
       groups,
       postsAdded: watchedOnly,
       stepStarted: false,
@@ -392,6 +423,15 @@
     if (!record.postId || !record.url) return { ok: false, reason: 'no-link' };
     const step = { mode: 'post', kind: 'known', key: record.key, group: record.groupKey, postId: record.postId, url: record.url };
     return launch([step], { watchedOnly: true, single: true });
+  }
+
+  // Quét riêng giá chốt của các bài đã kết thúc (nút ở trang Lịch sử giá).
+  async function startFinal() {
+    const current = await readState();
+    if (current && current.running) return { ok: false, reason: 'busy' };
+    const steps = await finalSteps(await readGroups(), Date.now(), { limit: MAX_FINALS_ON_DEMAND, retryFailed: true });
+    if (steps.length === 0) return { ok: true, skipped: true };
+    return launch(steps, { watchedOnly: true, finalOnly: true });
   }
 
   // Ghi số bài thấy / số bài nhận của cả lượt quét nhóm để dò bộ đọc bị hỏng.
@@ -621,6 +661,14 @@
     await chrome.storage.local.set({ [AUCTIONS_KEY]: { ...stored, [key]: record } });
   }
 
+  // Đã mở bài để lấy giá chốt: nếu không đọc được thì chưa mở lại ngay.
+  async function markFinalTried(key) {
+    const stored = (await chrome.storage.local.get(AUCTIONS_KEY))[AUCTIONS_KEY] || {};
+    if (!stored[key]) return;
+    const record = { ...stored[key], finalTriedAt: Date.now() };
+    await chrome.storage.local.set({ [AUCTIONS_KEY]: { ...stored, [key]: record } });
+  }
+
   // Chỉ tab quét do extension mở mới được báo xong bước.
   async function onStepDone(sender, message = {}) {
     const state = await readState();
@@ -636,6 +684,7 @@
     const step = state.steps[state.index];
     if (message.unavailable && step && step.mode === 'post') await markUnavailable(step.key);
     if (step && step.mode === 'search') await markSearched(step.key);
+    if (step && step.kind === 'final') await markFinalTried(step.key);
     await logCurrentStep(message.report || {});
     await advance();
     return { ok: true };
@@ -679,5 +728,5 @@
     return { ok: true };
   }
 
-  root.AuctionSweep = { offerNewGroups, start, reloadPost, stop, recoverInterrupted, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
+  root.AuctionSweep = { offerNewGroups, start, startFinal, reloadPost, stop, recoverInterrupted, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
 })(globalThis);

@@ -22,11 +22,13 @@
   const AI_CACHE_KEY = 'auctionAiCache';
   const AI_USAGE_KEY = 'auctionAiUsage';
   const AI_STATUS_KEY = 'auctionAiStatus';
+  const AI_RULES_KEY = 'auctionAiRules';
   // Nhật ký thông báo đã gửi, để xem lại trong app (trang "Thông báo").
   const NOTIFICATION_LOG_KEY = 'auctionNotifications';
   const SETTINGS_KEYS = ['auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi'];
   // Khoá API Gemini chỉ ở storage.local: storage.sync của extension Chrome được đẩy lên tài khoản Google.
   const AI_KEY = 'auctionAiKey';
+  const VILAO_KEY = 'auctionVilaoKey';
   const NOTIFICATION_PREFIX = 'auction:';
   const ICON = 'icons/icon128.png';
   const FACEBOOK_ORIGIN = 'https://www.facebook.com/';
@@ -71,6 +73,7 @@
     await moveAiKeyToLocal();
     const local = await chrome.storage.local.get([
       AI_KEY,
+      VILAO_KEY,
       AUCTIONS_KEY,
       WATCH_KEY,
       MYBIDS_KEY,
@@ -83,6 +86,7 @@
       AI_CACHE_KEY,
       AI_USAGE_KEY,
       AI_STATUS_KEY,
+      AI_RULES_KEY,
     ]);
     const sync = await chrome.storage.sync.get(SETTINGS_KEYS);
     const { dedupeRecords, applyManual } = root.AuctionCore;
@@ -100,7 +104,8 @@
       aiCache: local[AI_CACHE_KEY] || {},
       aiUsage: local[AI_USAGE_KEY] || {},
       aiStatus: local[AI_STATUS_KEY] || null,
-      settings: root.AuctionAlerts.readAlertSettings({ ...sync, [AI_KEY]: local[AI_KEY] }),
+      aiRules: local[AI_RULES_KEY] || '',
+      settings: root.AuctionAlerts.readAlertSettings({ ...sync, [AI_KEY]: local[AI_KEY], [VILAO_KEY]: local[VILAO_KEY] }),
     };
   }
 
@@ -143,7 +148,7 @@
 
   const tagged = (kind, items) => items.map((item) => ({ ...item, kind }));
 
-  // Nhờ Gemini xét những bài săn kèo rẻ mà từ khoá bỏ sót. Lỗi mạng hay hết hạn mức chỉ ghi vào trạng thái.
+  // Nhờ AI xét những bài săn kèo rẻ mà từ khoá bỏ sót. Lỗi mạng hay hết hạn mức chỉ ghi vào trạng thái.
   async function runAiPass(data, now) {
     const idle = { cache: data.aiCache, usage: data.aiUsage, status: data.aiStatus };
     const fetchImpl = typeof fetch === 'function' ? fetch : null;
@@ -156,6 +161,7 @@
       usage: data.aiUsage,
       now,
       settings: data.settings.ai,
+      rules: data.aiRules || root.AuctionAiRules.DEFAULT_RULES,
       fetchImpl,
     });
     return pass.called ? pass : idle;
@@ -259,8 +265,70 @@
     }
   }
 
+  // Một lượt gom lịch sử giá theo loại hàng. Đọc lại lịch sử ngay trước khi ghi để không đè thay đổi
+  // (xoá dữ liệu, khôi phục sao lưu) diễn ra trong lúc chờ AI.
+  async function aiHistoryPass(method, now, extra) {
+    const { AuctionAiGroup } = root;
+    if (!AuctionAiGroup || typeof fetch !== 'function') return { called: false, reason: 'unsupported' };
+    const data = await readAll();
+    const pass = await AuctionAiGroup[method]({
+      history: data.history,
+      records: data.records,
+      usage: data.aiUsage,
+      now,
+      settings: data.settings.ai,
+      rules: data.aiRules,
+      fetchImpl: fetch,
+      shrinkImage: root.shrinkImage,
+      ...extra,
+    });
+    if (!pass.called) return pass;
+    const fresh = (await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY] || {};
+    const history = AuctionAiGroup.applyGroups(fresh, pass.assigned);
+    await chrome.storage.local.set({ [HISTORY_KEY]: history, [AI_USAGE_KEY]: pass.usage, [AI_STATUS_KEY]: pass.status });
+    return { ...pass, grouped: Object.keys(pass.assigned).length, remaining: AuctionAiGroup.waitingEntries(history).length };
+  }
+
+  const groupHistoryPass = (now, options) => aiHistoryPass('runPass', now, options);
+
+  /** Người dùng phân loại lại một mục. Trả về { ok, group, reason?, error? }; lỗi thì giữ loại cũ. */
+  function reclassifyEntry({ key, hint = '' }) {
+    return enqueue(async () => {
+      const pass = await aiHistoryPass('runOne', Date.now(), { key, hint });
+      if (!pass.called) return { ok: false, reason: pass.reason };
+      if (!pass.status.ok) return { ok: false, reason: 'failed', error: pass.status.error };
+      return { ok: true, group: pass.assigned[key].group };
+    });
+  }
+
+  /**
+   * Người dùng bấm gom nhóm: một lượt mỗi lần gọi (giao diện gọi lặp tới khi hết, để không có yêu cầu nào
+   * treo quá lâu). reset: bỏ loại đã gán trước khi hỏi.
+   * Trả về { ok, grouped, images, remaining, reason?, error? }.
+   */
+  function groupHistoryNow({ reset = false } = {}) {
+    return enqueue(async () => {
+      if (reset) {
+        const stored = (await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY] || {};
+        await chrome.storage.local.set({ [HISTORY_KEY]: root.AuctionAiGroup.clearGroups(stored) });
+      }
+      const pass = await groupHistoryPass(Date.now(), { ignoreGap: true });
+      if (!pass.called) return { ok: pass.reason === 'done', grouped: 0, images: 0, remaining: pass.reason === 'done' ? 0 : null, reason: pass.reason };
+      const result = { grouped: pass.grouped, images: pass.images, remaining: pass.remaining };
+      return pass.status.ok ? { ok: true, ...result } : { ok: false, ...result, reason: 'failed', error: pass.status.error };
+    });
+  }
+
+  /** Danh sách model của vilao.ai cho trang Cài đặt (trang giao diện không được tự gọi mạng). */
+  async function listAiModels() {
+    const apiKey = String((await chrome.storage.local.get(VILAO_KEY))[VILAO_KEY] || '').trim();
+    return root.AuctionAiMatch.listModels({ apiKey, fetchImpl: fetch });
+  }
+
   async function tick(now = Date.now()) {
     const { data } = await check(now);
+    // Tự gom phiên mới xong khi người dùng đã bật AI.
+    if (data.settings.ai.enabled) await groupHistoryPass(now);
     await maybeAutoSweep(data, now);
   }
 
@@ -283,5 +351,5 @@
   }
 
   // Cho phép việc khác (đồng bộ GitHub) ghi storage khi monitor không đang đọc-sửa-ghi.
-  root.AuctionMonitor = { ensureAlarm, check, tick, onAlarm, onStorageChanged, onNotificationClicked, exclusive: enqueue, TICK_ALARM };
+  root.AuctionMonitor = { ensureAlarm, check, tick, onAlarm, onStorageChanged, onNotificationClicked, exclusive: enqueue, groupHistoryNow, reclassifyEntry, listAiModels, TICK_ALARM };
 })(globalThis);

@@ -144,6 +144,8 @@
   // Lý do bước quét hiện tại dừng (gửi kèm khi báo xong để background ghi nhật ký).
   let sweepReason = '';
   let finishedKeys = new Set();
+  // Bài đang được lượt quét mở riêng qua link: phải đọc lại dù đã xong (lấy giá chốt, tải lại một bài).
+  let sweepPostId = '';
 
   function isComment(article) {
     return isCommentLabel(article.getAttribute('aria-label'));
@@ -469,8 +471,9 @@
     const headKey = `${group}:t${textKey(text)}`;
     const tempKey = truncated ? headKey : `${headKey}-${bodyKey(text)}`;
     const key = postId ? `${group}:${postId}` : tempKey;
-    // Bài đã xong (auction-sweep.js ghi nhớ): không đọc lại, kể cả khi đã bị xoá khỏi danh sách.
-    if (finishedKeys.has(key)) return true;
+    // Bài đã xong (auction-sweep.js ghi nhớ): không đọc lại, kể cả khi đã bị xoá khỏi danh sách, trừ khi
+    // lượt quét đang mở đúng bài này.
+    if (finishedKeys.has(key) && (!postId || postId !== sweepPostId)) return true;
     // Đã có id, hoặc đã đọc đủ bài: bỏ bản tạm cũ của chính bài này.
     [headKey, tempKey].filter((stale) => stale !== key && (postId || !truncated)).forEach((stale) => {
       seenThisPage.delete(stale);
@@ -1034,6 +1037,7 @@
     const startedAt = Date.now();
     sweeping = true;
     sweepReason = '';
+    sweepPostId = step.mode === 'post' ? String(step.postId || '') : '';
     let unavailable = false;
     let failure = '';
     try {
@@ -1062,6 +1066,7 @@
     } finally {
       sweeping = false;
       sweepKnownIds = null;
+      sweepPostId = '';
       const report = { ...sweepReport(), ms: Date.now() - startedAt };
       if (step.mode === 'post' && !failure && !unavailable) report.comments = commentTotal();
       if (failure) report.reason = failure;

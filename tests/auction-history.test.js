@@ -21,12 +21,12 @@ function finished(key, product, price, overrides = {}) {
   };
 }
 
-test('entryOf only records finished sessions that have both a price and a product', () => {
-  assert.equal(history.entryOf(finished('1', 'Sony A7', 5000000), NOW).price, 5000000);
-  assert.equal(history.entryOf(finished('1', 'Sony A7', 5000000, { deadlineAt: NOW + DAY, deepScannedAt: null }), NOW), null);
-  assert.equal(history.entryOf(finished('1', 'Sony A7', null), NOW), null);
-  assert.equal(history.entryOf(finished('1', '', 5000000), NOW), null);
-  assert.equal(history.entryOf(finished('1', 'Sony A7', 5000000, { unavailable: true }), NOW), null);
+test('only finished sessions that have both a price and a product are recorded', () => {
+  assert.equal(history.entriesOf(finished('1', 'Sony A7', 5000000), NOW)[0].price, 5000000);
+  assert.deepEqual(history.entriesOf(finished('1', 'Sony A7', 5000000, { deadlineAt: NOW + DAY, deepScannedAt: null }), NOW), []);
+  assert.deepEqual(history.entriesOf(finished('1', 'Sony A7', null), NOW), []);
+  assert.deepEqual(history.entriesOf(finished('1', '', 5000000), NOW), []);
+  assert.deepEqual(history.entriesOf(finished('1', 'Sony A7', 5000000, { unavailable: true }), NOW), []);
 });
 
 test('mergeHistory adds finished sessions, keeps the higher price, and does not mutate', () => {

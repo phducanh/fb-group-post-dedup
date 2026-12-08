@@ -10,8 +10,8 @@
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
   // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
-  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource'];
-  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '' };
+  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'historyMode', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource'];
+  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', historyMode: 'sessions', historyGroup: '', historyBig: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, peekKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '' };
 
   function loadUi() {
     try {
@@ -83,6 +83,9 @@
     const items = ui.page === 'list' ? views.selectRecords(state.records, scope, ui) : isYahooPage() ? root.AppYahoo.rowsFor(state, ui, now) : [];
     // Món Yahoo đang chọn bị lọc khỏi danh sách thì bỏ chọn.
     if (isYahooPage() && ui.yahooSelectedId && !items.some((row) => row.item.id === ui.yahooSelectedId)) ui.yahooSelectedId = null;
+    // Phiên đã xong đang xem ở ngăn chi tiết (từ Lịch sử giá hoặc mục phiên tương tự), không phụ thuộc bộ lọc.
+    const peeked = (ui.peekKey && state.history[ui.peekKey]) || null;
+    if (!peeked) ui.peekKey = null;
     // Bài đang chọn bị lọc khỏi danh sách (đổi màn hình, tìm kiếm) thì bỏ chọn.
     if (ui.selectedKey && !items.some((record) => record.key === ui.selectedKey)) ui.selectedKey = null;
     return {
@@ -92,12 +95,14 @@
       scope,
       items,
       selected: ui.page === 'list' ? items.find((record) => record.key === ui.selectedKey) || null : null,
+      peeked,
       yahooSelected: isYahooPage() ? items.find((row) => row.item.id === ui.yahooSelectedId) || null : null,
       store,
       sheets,
       go,
       patch,
       select,
+      peek,
       showPost,
       animate: navPending,
       toggleScan,
@@ -105,6 +110,7 @@
       fillGroupScan,
       showSweep: () => root.AppSweepSheet.open({ store, sheets }),
       reloadPost,
+      startFinalScan,
       edit: (record) => root.AppEditSheet.open(record, { store, sheets }),
       bid: (record) => root.AppBidSheet.open(record, { store, sheets }),
       quickBid: (record, amount) => root.AppSocial.quickBid(record, amount, { store }),
@@ -124,6 +130,15 @@
     'no-link': 'Bài này chưa có link, hãy quét nhóm hoặc nhập link trước',
     unknown: 'Không tìm thấy bài này',
   };
+
+  // Trả về null khi phải đăng nhập Facebook trước.
+  async function startFinalScan() {
+    if (!store.state.app.loggedIn || store.state.session) {
+      await root.desktopApp.openLogin();
+      return null;
+    }
+    return store.startFinalScan();
+  }
 
   // Tải lại giá/hạn của đúng một bài (nút ⟳ ở dòng, chi tiết và menu chuột phải).
   async function reloadPost(record) {
@@ -153,8 +168,9 @@
     const toolbar = root.AppToolbar.mount(ctx);
     const banner = h('div', { class: 'banner-slot' });
     let body;
-    if (ctx.ui.page === 'list' || isYahooPage()) {
-      const listPane = h('section', { class: 'list-pane', 'aria-label': 'Danh sách' }, isYahooPage() ? root.AppYahoo.mountList() : root.AppList.mount());
+    if (ctx.ui.page === 'list' || ctx.ui.page === 'history' || isYahooPage()) {
+      const content = ctx.ui.page === 'history' ? null : isYahooPage() ? root.AppYahoo.mountList() : root.AppList.mount();
+      const listPane = h('section', { class: 'list-pane', 'aria-label': 'Danh sách' }, content);
       const detailPane = h('aside', { class: 'detail-pane', 'aria-label': 'Chi tiết' });
       body = h('div', { class: 'split' }, listPane, detailPane);
       frame = { page: ctx.ui.page, banner, body, listPane, detailPane };
@@ -177,6 +193,19 @@
     return Boolean(active && frame && frame.page !== 'list' && frame.body.contains(active) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) && active.type !== 'checkbox');
   }
 
+  // Ngăn chi tiết của danh sách và lịch sử giá: phiên đang xem (đầy đủ nếu bài còn lưu, không thì chỉ số liệu
+  // giá), không có thì bài đang chọn. Ngăn trượt ra/vào bằng CSS; lúc đóng giữ nội dung cũ để không nháy trống.
+  function renderDetail(ctx) {
+    const { peeked } = ctx;
+    const record = peeked ? ctx.state.recordsByKey[root.AuctionHistory.recordKeyOf(peeked)] || null : ctx.selected;
+    const shownKey = record ? record.key : peeked ? peeked.key : null;
+    if (record) root.AppDetail.render(frame.detailPane, { ...ctx, selected: record });
+    else if (peeked) root.AppHistory.renderEntry(frame.detailPane, ctx, peeked);
+    if (shownKey && shownKey !== lastSelectedKey) enter(frame.detailPane.querySelector('.detail-scroll'), { x: 12, y: 0, duration: 260 });
+    frame.body.classList.toggle('has-detail', Boolean(shownKey));
+    lastSelectedKey = shownKey;
+  }
+
   function render({ force = false } = {}) {
     if (!store.state.ready) return;
     if (!force && isTypingInBody()) {
@@ -196,14 +225,10 @@
 
     if (ui.page === 'list') {
       root.AppList.update(frame.listPane, ctx);
-      // Ngăn chi tiết trượt ra/vào bằng CSS; lúc đóng giữ nội dung cũ để không nháy trống khi đang thu lại.
-      if (ctx.selected) {
-        root.AppDetail.render(frame.detailPane, ctx);
-        if (ctx.selected.key !== lastSelectedKey) enter(frame.detailPane.querySelector('.detail-scroll'), { x: 12, y: 0, duration: 260 });
-      }
-      frame.body.classList.toggle('has-detail', Boolean(ctx.selected));
+      renderDetail(ctx);
     } else if (ui.page === 'history') {
-      root.AppHistory.render(frame.body, ctx);
+      root.AppHistory.render(frame.listPane, ctx);
+      renderDetail(ctx);
     } else if (ui.page === 'notifications') {
       root.AppNotifications.render(frame.body, ctx);
     } else if (isYahooPage()) {
@@ -214,7 +239,6 @@
       root.AppSettings.render(frame.body, ctx);
     }
     if (remounted) enter(frame.body, { y: 8, duration: 260 });
-    lastSelectedKey = ctx.selected ? ctx.selected.key : null;
     navPending = false;
     lastItems = ctx.items;
   }
@@ -222,6 +246,7 @@
   function go(target) {
     Object.assign(ui, { page: 'list' }, target);
     ui.selectedKey = null;
+    ui.peekKey = null;
     navPending = true;
     persistUi();
     render({ force: true });
@@ -243,6 +268,13 @@
 
   function select(key) {
     ui.selectedKey = key;
+    ui.peekKey = null;
+    render({ force: true });
+  }
+
+  // Xem một phiên đã xong ở ngăn chi tiết, giữ nguyên màn hình đang đứng.
+  function peek(historyKey) {
+    ui.peekKey = historyKey;
     render({ force: true });
   }
 
@@ -312,7 +344,7 @@
       if (row) root.desktopApp.openExternal(row.item.url);
     } else if (event.key === 'Escape') {
       if (ui.query && document.activeElement === document.querySelector('.search-input')) patch({ query: '' });
-      else if (ui.selectedKey) select(null);
+      else if (ui.selectedKey || ui.peekKey) select(null);
     } else if (!isEditable(event.target) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault();
       moveSelection(event.key === 'ArrowDown' ? 1 : -1);
@@ -351,7 +383,7 @@
       popover.hidePopover();
       return true;
     }
-    if (ui.selectedKey) {
+    if (ui.selectedKey || ui.peekKey) {
       select(null);
       return true;
     }

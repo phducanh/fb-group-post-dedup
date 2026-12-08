@@ -11,6 +11,8 @@ importScripts(
   'auction-alerts.js',
   'auction-ai-match.js',
   'auction-history.js',
+  'auction-ai-rules.js',
+  'auction-ai-group.js',
   'auction-sweep.js',
   'auction-monitor.js',
   'auction-backup.js',
@@ -104,10 +106,18 @@ async function handleMessage(message, sender) {
         watchedOnly: Boolean(message.watchedOnly),
         groups: Array.isArray(message.groups) ? message.groups.map(String) : null,
       });
+    case 'startFinalScan':
+      return AuctionSweep.startFinal();
     case 'reloadAuctionPost':
       return AuctionSweep.reloadPost(String((message && message.key) || ''));
     case 'checkAuctionNow':
       return AuctionMonitor.check().then(() => ({ ok: true }));
+    case 'groupAuctionHistory':
+      return AuctionMonitor.groupHistoryNow({ reset: Boolean(message.reset) });
+    case 'reclassifyHistoryEntry':
+      return AuctionMonitor.reclassifyEntry({ key: String(message.key || ''), hint: String(message.hint || '') });
+    case 'listAiModels':
+      return AuctionMonitor.listAiModels();
     case 'ghSyncNow':
       return AuctionGhSync.runSync();
     case 'stopAuctionSweep':

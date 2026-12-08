@@ -132,6 +132,21 @@
   }
 
   /**
+   * Giá đang lưu đã là giá chốt: đã mua đứt, hoặc bài được mở qua link sau hạn đủ lâu (đã thấy hết các
+   * lượt trả giá phút cuối).
+   */
+  function hasFinalPrice(record) {
+    if (record.boughtOut) return true;
+    return Boolean(record.deadlineAt && record.deepScannedAt >= record.deadlineAt + FINISHED_GRACE_MS);
+  }
+
+  // Bài đã hết hạn mà giá đang lưu đọc trước lúc kết thúc: cần mở lại một lần để lấy giá chốt.
+  function needsFinalScan(record, now) {
+    if (!record.postId || !record.deadlineAt || record.unavailable || record.done) return false;
+    return record.deadlineAt < now - FINISHED_GRACE_MS && !hasFinalPrice(record);
+  }
+
+  /**
    * Phủ thông tin nhập tay (record.manual) lên thông tin quét được. Không ghi đè vào bản ghi
    * để lần quét sau vẫn cập nhật phần còn lại; giá quét được giữ ở scannedPrice để so.
    * manual: { deadlineAt, price, startPrice, buyNowPrice, product, done }
@@ -483,6 +498,8 @@
     isInGracePeriod,
     compareByDeadline,
     isFinished,
+    hasFinalPrice,
+    needsFinalScan,
     applyManual,
     postIdFromLink,
     dedupeRecords,

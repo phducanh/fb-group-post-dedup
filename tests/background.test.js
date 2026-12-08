@@ -367,11 +367,12 @@ test('finished posts are remembered and never reopened, even after leaving the l
   const env = loadBackground();
   const now = Date.now();
   const ended = now - 2 * 60 * 60 * 1000;
+  const finalRead = ended + 40 * 60 * 1000;
   env.state.local.auctions = byKey(
-    auction('1', { deadlineAt: ended, deepScannedAt: ended - 60 * 1000 }),
+    auction('1', { deadlineAt: ended, deepScannedAt: finalRead }),
     auction('2', { deadlineAt: ended }),
     auction('3', { manual: { done: true } }),
-    auction('4', { deadlineAt: null, manual: { deadlineAt: ended } , deepScannedAt: ended - 1 })
+    auction('4', { deadlineAt: null, manual: { deadlineAt: ended }, deepScannedAt: finalRead })
   );
   env.state.local.auctionFinished = { [`${GROUP_A}:99`]: now - 1000 };
   await env.send({ type: 'startAuctionSweep' });
@@ -423,7 +424,7 @@ test('a post with a hand-entered past deadline is not reopened', async () => {
   const env = loadBackground();
   const now = Date.now();
   env.state.local.auctions = byKey(
-    auction('1', { deadlineAt: null, deepScannedAt: now - 2 * HOUR, manual: { deadlineAt: now - HOUR } })
+    auction('1', { deadlineAt: null, deepScannedAt: now - HOUR, manual: { deadlineAt: now - 3 * HOUR } })
   );
   await env.send({ type: 'startAuctionSweep' });
 
@@ -780,3 +781,36 @@ test('a post that turns out to be deleted is marked unavailable when reloaded', 
   assert.equal(env.state.local.auctions[auction('1').key].unavailable, true);
 });
 
+
+test('a full sweep reopens an ended post once to read its final price', async () => {
+  const env = loadBackground();
+  const ended = Date.now() - 2 * HOUR;
+  env.state.local.auctions = byKey(auction('1', { deadlineAt: ended, deepScannedAt: ended - 60 * 1000 }));
+  await env.send({ type: 'startAuctionSweep' });
+
+  assert.equal(env.state.windows[0].url, auction('1').url);
+  await pageLoaded(env);
+  assert.equal(plain(env.state.sent.at(-1)[1]).kind, 'final');
+  await stepDone(env);
+  assert.ok(env.state.local.auctions[auction('1').key].finalTriedAt);
+});
+
+test('the final price scan can be started on its own and does not scan groups', async () => {
+  const env = loadBackground();
+  const ended = Date.now() - 2 * HOUR;
+  env.state.local.auctions = byKey(auction('1', { deadlineAt: ended, deepScannedAt: ended - 1, finalTriedAt: Date.now() }));
+
+  assert.equal((await env.send({ type: 'startFinalScan' })).running, true);
+  await pageLoaded(env);
+  await stepDone(env);
+
+  assert.equal(env.state.updated.length, 0);
+  assert.equal(env.state.local.auctionSweepStatus.partial, true);
+});
+
+test('the final price scan reports when there is nothing to read', async () => {
+  const env = loadBackground();
+
+  assert.equal((await env.send({ type: 'startFinalScan' })).skipped, true);
+  assert.equal(env.state.windows.length, 0);
+});

@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
-const SCRIPTS = ['auction-core.js', 'auction-records.js', 'auction-alerts.js', 'auction-ai-match.js', 'auction-history.js', 'auction-monitor.js'];
+const SCRIPTS = ['auction-core.js', 'auction-records.js', 'auction-alerts.js', 'auction-ai-match.js', 'auction-history.js', 'auction-ai-rules.js', 'auction-ai-group.js', 'auction-monitor.js'];
 const NOW = new Date(2024, 9, 31, 20, 0).getTime();
 const MIN = 60 * 1000;
 const DEAL = { keyword: 'gạo gấu', maxPrice: 300000, aliases: [] };
@@ -64,6 +64,21 @@ test('a check asks Gemini about posts the keywords miss and announces the ones i
   assert.ok(!JSON.stringify(env.requests[0].body).includes('KEY'));
 });
 
+test('the deal question carries the default rules, or the edited ones when saved', async () => {
+  const replies = () => [answer('[{"id":0,"matches":[]},{"id":1,"matches":[]}]')];
+  const fresh = setup({ ai: { enabled: true }, replies: replies() });
+  const edited = setup({ ai: { enabled: true }, replies: replies() });
+  edited.local.auctionAiRules = 'quy tắc riêng của tôi';
+
+  await fresh.context.AuctionMonitor.check(NOW);
+  await edited.context.AuctionMonitor.check(NOW);
+
+  const promptOf = (env) => env.requests[0].body.contents[0].parts[0].text;
+  assert.ok(promptOf(fresh).includes(fresh.context.AuctionAiRules.DEFAULT_RULES));
+  assert.ok(promptOf(edited).includes('quy tắc riêng của tôi'));
+  assert.ok(!promptOf(edited).includes(edited.context.AuctionAiRules.DEFAULT_RULES));
+});
+
 test('a second check does not ask again for the same post', async () => {
   const env = setup({ ai: { enabled: true }, replies: [answer('[{"id":0,"matches":[]},{"id":1,"matches":[]}]')] });
 
@@ -103,4 +118,17 @@ test('a Gemini key left in storage.sync by an older version is moved to storage.
   assert.equal(env.local.auctionAiKey, 'KEY');
   assert.equal('auctionAiKey' in env.sync, false);
   assert.equal(env.requests.length, 1);
+});
+
+test('reclassifying one history entry stores the new group, and a failure keeps the old one', async () => {
+  const product = { id: 0, product: 'B', part: 'nguyên', edition: 'không rõ', authenticity: 'không rõ', category: 'x' };
+  const { context, local } = setup({ ai: { enabled: false }, replies: [answer(JSON.stringify([product])), { ok: false, status: 500 }] });
+  local.auctionHistory = { a: { key: 'a', product: 'Món a', price: 1, endedAt: Date.now(), model: 'A', group: 'A', category: 'Đồ khác' } };
+
+  const first = await context.AuctionMonitor.reclassifyEntry({ key: 'a' });
+  const second = await context.AuctionMonitor.reclassifyEntry({ key: 'a' });
+
+  assert.deepEqual({ ...first }, { ok: true, group: 'B' });
+  assert.equal(second.ok, false);
+  assert.equal(local.auctionHistory.a.group, 'B');
 });

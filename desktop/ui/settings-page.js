@@ -92,33 +92,122 @@
     return h('div', { class: 'prefs-row stack' }, h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Săn kèo rẻ' }), h('small', { class: 'hint', text: 'Báo khi bài còn đấu được khớp từ khoá (hoặc tên khác) và giá hiện tại hoặc giá mua đứt không quá giá trần.' })), list, h('div', { class: 'deal-form' }, keyword, price, aliases, h('button', { type: 'button', class: 'btn', onClick: submit }, 'Thêm')));
   }
 
-  // Gemini: nhận ra bài bán món trong "Săn kèo rẻ" dù tên viết tắt / viết lái. Mặc định tắt; khoá chỉ nằm trong máy.
+  // Model của vilao.ai: tải một lần qua phần nền, tải lại khi đổi khoá hoặc bấm "Tải lại".
+  let vilaoModels = null;
+  let vilaoLoading = false;
+
+  function loadModels(ctx) {
+    if (vilaoModels || vilaoLoading) return;
+    vilaoLoading = true;
+    ctx.store.listAiModels().then((result) => { vilaoModels = result || { ok: false }; }, (error) => { vilaoModels = { ok: false, error: error.message }; }).finally(() => {
+      vilaoLoading = false;
+      ctx.patch({});
+    });
+  }
+
+  function reloadModels(ctx) {
+    vilaoModels = null;
+    loadModels(ctx);
+    ctx.patch({});
+  }
+
+  function modelLabel({ id, hasVision, inputPrice, outputPrice }) {
+    const price = inputPrice !== null && outputPrice !== null ? `giá ${inputPrice}/${outputPrice}` : '';
+    return [id, price, hasVision === false ? 'không đọc ảnh' : ''].filter(Boolean).join(' · ');
+  }
+
+  // Hàng chọn model của vilao.ai; chưa tải được danh sách thì vẫn gõ tay được.
+  function vilaoModelRow(ctx, ai, typed) {
+    if (ai.apiKey) loadModels(ctx);
+    const reload = ai.apiKey ? h('button', { type: 'button', class: 'btn', disabled: vilaoLoading, onClick: () => reloadModels(ctx) }, vilaoLoading ? 'Đang tải…' : 'Tải lại') : null;
+    const models = vilaoModels && vilaoModels.ok ? vilaoModels.models : [];
+    if (models.length === 0) {
+      const reason = !ai.apiKey ? 'Lưu khoá để chọn từ danh sách.' : vilaoLoading ? 'Đang tải danh sách model…' : `Không lấy được danh sách${vilaoModels && vilaoModels.error ? `: ${vilaoModels.error}` : ''}.`;
+      return row('Model', h('span', { class: 'inline' }, typed, reload), reason);
+    }
+    const isListed = models.some((model) => model.id === ai.model);
+    const options = [...(isListed ? [] : [[ai.model, `${ai.model} · không có trong khoá này`]]), ...models.map((model) => [model.id, modelLabel(model)])];
+    const picker = select(options, ai.model, (vilaoModel) => ctx.store.saveAi({ vilaoModel }), 'Model vilao.ai');
+    return row('Model', h('span', { class: 'inline' }, picker, reload), 'Số sau tên là giá vào/ra vilao.ai niêm yết. Xếp loại và tìm theo ảnh cần model đọc được ảnh.');
+  }
+
+  // Model dự phòng: chỉ gọi khi model chính lỗi. Chỉ liệt kê nhà cung cấp đã lưu khoá.
+  function fallbackRow(ctx, ai) {
+    const { aiKeys, aiFallback } = ctx.state;
+    if (aiKeys.vilao) loadModels(ctx);
+    const models = vilaoModels && vilaoModels.ok ? vilaoModels.models : [];
+    const options = [
+      ['', 'Không dùng'],
+      ...(aiKeys.gemini && ai.provider !== 'gemini' ? [['gemini', 'Gemini']] : []),
+      ...models.filter((model) => ai.provider !== 'vilao' || model.id !== ai.model).map((model) => [`vilao:${model.id}`, `vilao.ai · ${modelLabel(model)}`]),
+    ];
+    const isListed = options.some(([value]) => value === aiFallback);
+    const choices = isListed ? options : [...options, [aiFallback, `${aiFallback.replace(/^vilao:/, 'vilao.ai · ')} · chưa dùng được`]];
+    const picker = select(choices, aiFallback, (fallback) => ctx.store.saveAi({ fallback }), 'Model dự phòng');
+    return row('Dự phòng khi lỗi', picker, 'Chỉ gọi khi model chính báo lỗi hoặc quá giờ. Muốn dự phòng bằng Gemini thì lưu khoá Gemini trước.');
+  }
+
+  // Chữ đang sửa dở ở ô quy tắc, giữ qua các lần vẽ lại trang.
+  let rulesDraft = null;
+
+  // AI: nhận ra bài bán món trong "Săn kèo rẻ" dù tên viết tắt / viết lái. Mặc định tắt; khoá chỉ nằm trong máy.
   function aiGroup(ctx) {
     const { store, sheets, state } = ctx;
     const { ai } = state.alertSettings;
-    const { dayOf, DAILY_LIMIT } = root.AuctionAiMatch;
-    const keyInput = h('input', { type: 'password', class: 'ai-key', placeholder: ai.apiKey ? 'Đã lưu khoá (dán khoá mới để thay)' : 'Dán khoá API Gemini', autocomplete: 'off', spellcheck: false, 'aria-label': 'Khoá API Gemini' });
+    const { dayOf } = root.AuctionAiMatch;
+    const { AI_PROVIDERS } = root.AuctionAlerts;
+    const { name, modelField } = AI_PROVIDERS[ai.provider];
+    const isGemini = ai.provider === 'gemini';
+    const keyInput = h('input', { type: 'password', class: 'ai-key', placeholder: ai.apiKey ? 'Đã lưu khoá (dán khoá mới để thay)' : `Dán khoá API ${name}`, autocomplete: 'off', spellcheck: false, 'aria-label': `Khoá API ${name}` });
     const saveKey = async () => {
       if (!keyInput.value.trim()) return;
       await store.saveAiKey(keyInput.value);
       keyInput.value = '';
-      sheets.toast('Đã lưu khoá Gemini');
+      vilaoModels = null;
+      sheets.toast(`Đã lưu khoá ${name}`);
     };
     keyInput.addEventListener('keydown', (event) => event.key === 'Enter' && saveKey());
-    const model = h('input', { type: 'text', class: 'ai-model', value: ai.model, autocomplete: 'off', spellcheck: false, 'aria-label': 'Tên model Gemini' });
-    model.addEventListener('change', () => store.saveAi({ model: model.value.trim() }));
+    const model = h('input', { type: 'text', class: 'ai-model', value: ai.model, autocomplete: 'off', spellcheck: false, 'aria-label': `Tên model ${name}` });
+    model.addEventListener('change', () => store.saveAi({ [modelField]: model.value.trim() }));
     const used = state.aiUsage.day === dayOf(Date.now()) ? state.aiUsage.count : 0;
     const status = state.aiStatus;
-    const statusText = !status ? 'Chưa gọi lần nào.' : status.ok ? `Lần gần nhất: thành công, ${root.AppFormat.formatAgo(Date.now() - status.at)} trước.` : `Lần gần nhất lỗi: ${status.error}.`;
+    const statusText = !status ? 'Chưa gọi lần nào.' : status.ok ? `Lần gần nhất: thành công, ${root.AppFormat.formatAgo(Date.now() - status.at)} trước.${status.note ? ` ${status.note}.` : ''}` : `Lần gần nhất lỗi: ${status.error}.`;
+    const { DEFAULT_RULES, MAX_RULES_LENGTH } = root.AuctionAiRules;
+    const rules = h('textarea', { class: 'ai-rules', rows: 12, maxlength: MAX_RULES_LENGTH, spellcheck: false, 'aria-label': 'Quy tắc phân loại hàng' });
+    rules.textContent = rulesDraft ?? (state.aiRules || DEFAULT_RULES);
+    rules.addEventListener('input', () => {
+      rulesDraft = rules.value;
+    });
+    const saveRules = async () => {
+      const text = rules.value;
+      rulesDraft = null;
+      await store.saveAiRules(text);
+      sheets.toast('Đã lưu quy tắc. Vào Lịch sử giá bấm "Gom lại từ đầu" để áp dụng cho phiên cũ.');
+    };
+    const restoreRules = async () => {
+      rulesDraft = null;
+      await store.saveAiRules('');
+      sheets.toast('Đã dùng lại quy tắc mặc định');
+    };
+    const rulesBlock = h(
+      'div',
+      { class: 'prefs-row stack' },
+      h('div', { class: 'prefs-text' }, h('span', { class: 'prefs-label', text: 'Quy tắc phân loại hàng' }), h('small', { class: 'hint', text: 'Gửi kèm mọi lần hỏi AI: xếp loại, tìm theo ảnh, săn kèo rẻ. Thêm tiếng lóng, tên viết tắt hay trường hợp bị xếp sai.' })),
+      rules,
+      h('span', { class: 'inline' }, h('button', { type: 'button', class: 'btn', onClick: saveRules }, 'Lưu quy tắc'), state.aiRules ? h('button', { type: 'button', class: 'btn', onClick: restoreRules }, 'Khôi phục mặc định') : null)
+    );
     return group(
-      'Gemini (tên viết tắt, viết lái)',
+      'AI (nhận ra món, xếp loại hàng)',
       [
-        row('Nhờ Gemini nhận ra món', toggle(ai.enabled, (enabled) => store.saveAi({ enabled }), 'Nhờ Gemini nhận ra món'), 'Chỉ hỏi bài còn đấu được, giá không quá giá trần và chưa khớp bằng từ khoá. Gửi tên món và đoạn đầu bài tới Google, không gửi tên người bán.'),
-        row('Khoá API', h('span', { class: 'inline' }, keyInput, h('button', { type: 'button', class: 'btn', onClick: saveKey }, 'Lưu'), ai.apiKey ? h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveAiKey('') }, 'Xoá') : null), 'Lấy miễn phí ở Google AI Studio. Khoá chỉ lưu trong máy này và không nằm trong file sao lưu.'),
-        row('Model', model, 'Mặc định luôn trỏ tới bản Flash-Lite mới nhất.'),
-        row('Hôm nay', h('span', { class: 'secondary', text: `${used}/${DAILY_LIMIT} lượt` }), statusText),
+        row('Nhờ AI nhận ra món', toggle(ai.enabled, (enabled) => store.saveAi({ enabled }), 'Nhờ AI nhận ra món'), 'Chỉ hỏi bài còn đấu được, giá không quá giá trần và chưa khớp bằng từ khoá. Khi bật, phiên mới xong cũng được tự xếp loại ở Lịch sử giá. Gửi tên món, mô tả (và ảnh khi xếp loại) tới ' + (isGemini ? 'Google' : name) + ', không gửi tên người bán.'),
+        row('Nhà cung cấp', select(Object.entries(AI_PROVIDERS).map(([value, item]) => [value, item.name]), ai.provider, (provider) => store.saveAi({ provider }), 'Nhà cung cấp AI'), 'Mỗi nhà cung cấp giữ khoá và model riêng.'),
+        row('Khoá API', h('span', { class: 'inline' }, keyInput, h('button', { type: 'button', class: 'btn', onClick: saveKey }, 'Lưu'), ai.apiKey ? h('button', { type: 'button', class: 'btn danger-text', onClick: () => { vilaoModels = null; store.saveAiKey(''); } }, 'Xoá') : null), `${isGemini ? 'Lấy miễn phí ở Google AI Studio' : 'Lấy ở trang quản lý của vilao.ai'}. Khoá chỉ lưu trong máy này và không nằm trong file sao lưu.`),
+        isGemini ? row('Model', model, 'Mặc định luôn trỏ tới bản Flash-Lite mới nhất.') : vilaoModelRow(ctx, ai, model),
+        fallbackRow(ctx, ai),
+        row('Hôm nay', h('span', { class: 'secondary', text: `${used} lượt` }), statusText),
+        rulesBlock,
       ],
-      'Mỗi cặp (bài, món) chỉ hỏi một lần. Lỗi hoặc hết hạn mức thì app tạm nghỉ rồi tự thử lại.'
+      'Mỗi cặp (bài, món) và mỗi phiên đã xong chỉ hỏi một lần. Không giới hạn số lượt. Gặp lỗi thì phần tự chạy tạm nghỉ rồi thử lại; nút bạn bấm vẫn chạy ngay.'
     );
   }
 
@@ -221,6 +310,8 @@
   }
 
   function render(container, ctx) {
+    // Đang gõ quy tắc thì không vẽ lại, để không mất con trỏ khi lượt quét ghi dữ liệu.
+    if (document.activeElement && document.activeElement.classList.contains('ai-rules')) return;
     const { state, store, sheets } = ctx;
     const { app, scanSettings, alertSettings } = state;
     const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onChange: (event) => { const [file] = event.target.files; event.target.value = ''; if (file) importFile(file, ctx); } });
@@ -296,5 +387,5 @@
     if (swapIfChanged(container, [page]) && scrollTop) container.querySelector('.page-scroll').scrollTop = scrollTop;
   }
 
-  root.AppSettings = { render };
+  root.AppSettings = { render, download };
 })(globalThis);

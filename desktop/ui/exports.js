@@ -5,6 +5,7 @@
 (function (root) {
   const isNode = typeof module !== 'undefined' && module.exports;
   const core = isNode ? require('../../auction-records.js') : root.AuctionCore;
+  const { typeNameOf } = isNode ? require('../../auction-history.js') : root.AuctionHistory;
   const { highestPrice, missingInfo, scrapedFacts } = core;
   const MISSING_LABELS = { link: 'link bài', content: 'chưa đọc đủ bài (Xem thêm)', deadline: 'hạn kết thúc', price: 'giá' };
   const CSV_HEADER = ['Kết thúc', 'Ước lượng', 'Giá cao nhất', 'Lượt trả giá', 'Giá khởi điểm', 'Mua ngay', 'Sản phẩm', 'Tình trạng', 'Bài', 'Người đăng', 'Nhóm', 'Link'];
@@ -42,6 +43,36 @@
         .join(',')
     );
     return `﻿${[CSV_HEADER.join(','), ...lines].join('\n')}`;
+  }
+
+  const HISTORY_HEADER = ['Loại', 'Nhóm hàng', 'Sản phẩm', 'Tình trạng', 'Giá cuối', 'Giá khởi điểm', 'Lượt trả giá', 'Đã chốt', 'Mua đứt', 'Kết thúc', 'Nhóm', 'Link'];
+  // Chữ lấy từ bài đăng mở đầu bằng = + - @ sẽ bị Excel chạy như công thức: chèn dấu nháy để giữ là chữ.
+  const plainText = (value) => String(value || '').replace(/^(?=[=+\-@])/, "'");
+
+  /** CSV lịch sử giá để phân tích: xếp theo loại hàng rồi mới kết thúc trước. */
+  function buildHistoryCsv(entries) {
+    const sorted = [...entries].sort(
+      (a, b) => (typeNameOf(a) || '\uffff').localeCompare(typeNameOf(b) || '\uffff', 'vi') || b.endedAt - a.endedAt
+    );
+    const lines = sorted.map((entry) =>
+      [
+        plainText(entry.category),
+        plainText(typeNameOf(entry)),
+        plainText(entry.product),
+        plainText(entry.condition),
+        entry.price,
+        entry.startPrice ?? '',
+        entry.bidCount ?? '',
+        entry.final ? 'có' : '',
+        entry.boughtOut ? 'có' : '',
+        dateFormat.format(entry.endedAt),
+        plainText(entry.groupName),
+        entry.url,
+      ]
+        .map(csvField)
+        .join(',')
+    );
+    return `\ufeff${[HISTORY_HEADER.join(','), ...lines].join('\n')}`;
   }
 
   function missingText(record, sample) {
@@ -92,7 +123,7 @@
       .join('\n\n');
   }
 
-  const api = { buildCsv, sampleReport, sortSamples, csvField };
+  const api = { buildCsv, buildHistoryCsv, sampleReport, sortSamples, csvField };
 
   if (isNode) module.exports = api;
   else root.AppExports = api;

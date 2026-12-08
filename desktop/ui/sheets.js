@@ -46,15 +46,15 @@
     if (shouldClose) close();
   });
 
-  // Hỏi xác nhận; trả về Promise<boolean>. danger = nút xác nhận màu đỏ.
-  function confirmSheet({ title, message, confirmLabel, danger = false }) {
+  // Hộp thoại có Huỷ và xác nhận: trả về read() khi xác nhận, null khi huỷ.
+  function ask({ title, message, confirmLabel, danger = false, extra = null, read }) {
     return new Promise((resolve) => {
       const finish = (value) => {
         sheet.removeEventListener('close', onClose);
         close();
         resolve(value);
       };
-      const onClose = () => finish(false);
+      const onClose = () => finish(null);
       sheet.addEventListener('close', onClose, { once: true });
       open(
         h(
@@ -62,16 +62,26 @@
           { class: 'sheet-body' },
           h('h2', { text: title }),
           h('p', { class: 'secondary', text: message }),
+          extra,
           h(
             'div',
             { class: 'sheet-actions' },
-            h('button', { type: 'button', class: 'btn', text: 'Huỷ', onClick: () => finish(false) }),
-            h('button', { type: 'button', class: `btn ${danger ? 'danger' : 'primary'}`, text: confirmLabel, onClick: () => finish(true) })
+            h('button', { type: 'button', class: 'btn', text: 'Huỷ', onClick: () => finish(null) }),
+            h('button', { type: 'button', class: `btn ${danger ? 'danger' : 'primary'}`, text: confirmLabel, onClick: () => finish(read()) })
           )
         )
       );
     });
   }
 
-  root.AppSheets = { toast, open, close, confirmSheet };
+  // Hỏi xác nhận; trả về Promise<boolean>. danger = nút xác nhận màu đỏ.
+  const confirmSheet = async (options) => Boolean(await ask({ ...options, read: () => true }));
+
+  // Xác nhận kèm một ô ghi chú không bắt buộc: Promise<string | null> (null = huỷ).
+  function noteSheet({ placeholder, maxLength, ...options }) {
+    const input = h('input', { type: 'text', class: 'sheet-input', placeholder, maxlength: maxLength, 'aria-label': placeholder, autocomplete: 'off' });
+    return ask({ ...options, extra: input, read: () => input.value.trim() });
+  }
+
+  root.AppSheets = { toast, open, close, confirmSheet, noteSheet };
 })(globalThis);

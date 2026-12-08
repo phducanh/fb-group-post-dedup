@@ -11,6 +11,9 @@ const { createStorage } = require('./lib/storage.js');
 const { createAlarms } = require('./lib/alarms.js');
 const { createChrome } = require('./lib/chrome-shim.js');
 const { startBackground } = require('./lib/background-host.js');
+const { createImageShrinker } = require('./lib/image-shrink.js');
+const { createThumbStore } = require('./lib/thumb-store.js');
+const { createPhotoSearch } = require('./lib/photo-search.js');
 const { createHost } = require('./lib/host-electron.js');
 const { createTray } = require('./lib/tray.js');
 const { createBackups } = require('./lib/backups.js');
@@ -42,6 +45,9 @@ const SESSION_NOTIFY_GAP_MS = 6 * 60 * 60 * 1000;
 const BACKUP_CHECK_MS = 60 * 60 * 1000;
 const BACKUP_FIRST_DELAY_MS = 5000;
 const TRAY_REFRESH_MS = 30 * 1000;
+const THUMB_SAVE_MS = 60 * 1000;
+// Ảnh lưu để so sau này: đủ nhận ra món mà một yêu cầu chứa được vài chục ảnh.
+const THUMB_SIZE = { maxEdge: 320, quality: 70 };
 const TRAY_KEYS = ['auctions', 'auctionWatch', 'auctionMyBids'];
 const NOTIFICATION_SETTINGS_URL = 'x-apple.systempreferences:com.apple.Notifications-Settings.extension';
 const ICON_PNG = path.join(__dirname, 'assets', 'icon.png');
@@ -65,6 +71,7 @@ const browsers = createBrowsers();
 let backups = null;
 let commentPoster = null;
 let yahooScanner = null;
+let photoSearch = null;
 let tray = null;
 let trayTimer = null;
 
@@ -291,6 +298,17 @@ function registerIpc() {
     return { ok, reason };
   });
   ipcMain.handle('app:yahoo-stop', () => yahooScanner.stop());
+  ipcMain.handle('app:photo-find', (_event, request) => photoSearch.find({ ...request }));
+  ipcMain.handle('app:photo-merge', (_event, request) => photoSearch.merge({ ...request }));
+  ipcMain.handle('app:group-thumbs', (_event, groups) => photoSearch.groupThumbs(groups));
+}
+
+// Lưu dần ảnh các phiên đã xong, vòng sau chỉ hẹn khi vòng trước xong.
+function keepThumbnails() {
+  photoSearch
+    .saveThumbs()
+    .catch((error) => log(`Chưa lưu được ảnh phiên đã xong: ${error.message}`))
+    .finally(() => setTimeout(keepThumbnails, THUMB_SAVE_MS));
 }
 
 async function boot() {
@@ -323,8 +341,16 @@ async function boot() {
   const shim = createChrome({ storage, alarms: createAlarms(), host: hostApi.host });
   dispatch = shim.dispatch;
   registerIpc();
-  const background = startBackground({ extRoot, chrome: shim.chrome });
+  const background = startBackground({ extRoot, chrome: shim.chrome, shrinkImage: createImageShrinker(electron.nativeImage) });
   if (IS_DEV) blockAutoSweep(background);
+  photoSearch = createPhotoSearch({
+    storage,
+    thumbs: createThumbStore({ dir: path.join(app.getPath('userData'), 'thumbs') }),
+    exclusive: background.AuctionMonitor.exclusive,
+    fetchImpl: fetch,
+    shrinkTarget: createImageShrinker(electron.nativeImage),
+    shrinkThumb: createImageShrinker(electron.nativeImage, THUMB_SIZE),
+  });
 
   electron.systemPreferences.on('accent-color-changed', () => broadcast('app:state-changed'));
   hostApi.facebookSession().cookies.on('changed', (_event, cookie) => {
@@ -385,6 +411,7 @@ async function boot() {
   setInterval(() => backups.runDaily(), BACKUP_CHECK_MS);
   setInterval(refreshTray, TRAY_REFRESH_MS);
   refreshTray();
+  if (!IS_DEV) keepThumbnails();
   if (app.dock && fs.existsSync(ICON_PNG)) app.dock.setIcon(ICON_PNG);
   // Mở cùng macOS thì chỉ chạy nền, không bật cửa sổ.
   if (!app.getLoginItemSettings().wasOpenedAtLogin) showDashboard();

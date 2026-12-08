@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const { DEFAULT_GROUPS } = root.AuctionCore;
   const NOTIFY_DELAY_MS = 40;
@@ -32,6 +32,8 @@
     aiMatches: {},
     aiUsage: {},
     aiStatus: null,
+    // Bộ quy tắc phân loại người dùng đã sửa ('' = dùng bản mặc định).
+    aiRules: '',
     ghSync: { enabled: false, repo: '', hasToken: false },
     ghSyncStatus: {},
     groups: DEFAULT_GROUPS,
@@ -67,14 +69,17 @@
     state.aiMatches = raw.local.auctionAiCache || {};
     state.aiUsage = raw.local.auctionAiUsage || {};
     state.aiStatus = raw.local.auctionAiStatus || null;
+    state.aiRules = raw.local.auctionAiRules || '';
     const gh = raw.sync.auctionGhSync || {};
     state.ghSync = { enabled: gh.enabled === true, repo: String(gh.repo || ''), hasToken: String(raw.local.auctionGhToken || raw.sync.auctionGhToken || '').trim() !== '' };
     state.ghSyncStatus = raw.local.auctionGhSyncStatus || {};
     const groups = raw.sync.auctionGroups;
     state.groups = Array.isArray(groups) && groups.length > 0 ? groups.map(String) : DEFAULT_GROUPS;
     state.scanSettings = readSettings(raw.sync);
-    // Khoá Gemini ở vùng local (bản cũ ở vùng sync, background tự chuyển sang local).
-    state.alertSettings = readAlertSettings({ ...raw.sync, auctionAiKey: raw.local.auctionAiKey || raw.sync.auctionAiKey });
+    // Khoá AI ở vùng local (khoá Gemini bản cũ ở vùng sync, background tự chuyển sang local).
+    state.alertSettings = readAlertSettings({ ...raw.sync, auctionAiKey: raw.local.auctionAiKey || raw.sync.auctionAiKey, auctionVilaoKey: raw.local.auctionVilaoKey });
+    state.aiFallback = String((raw.sync.auctionAi || {}).fallback || '');
+    state.aiKeys = { gemini: Boolean(raw.local.auctionAiKey || raw.sync.auctionAiKey), vilao: Boolean(raw.local.auctionVilaoKey) };
     state.yahoo = {
       items: Object.values(raw.local.yahooAuctions || {}),
       status: raw.local.yahooScanStatus || {},
@@ -170,11 +175,16 @@
     addGroup: (text) => setSync({ auctionGroups: actions.addGroup(state.groups, text) }),
     saveSetting: (key, value) => setSync({ [key]: value }),
     saveKeywords: (keywords) => setSync({ auctionKeywords: root.AuctionAlerts.cleanKeywords(keywords) }),
-    saveAi: (patch) => setSync({ auctionAi: { enabled: state.alertSettings.ai.enabled, model: state.alertSettings.ai.model, ...patch } }),
-    // Khoá Gemini chỉ ở vùng local của máy này (vùng sync của extension Chrome được đẩy lên tài khoản Google).
+    // Đổi nhà cung cấp, model hay khoá thì bỏ thời gian tạm nghỉ do lỗi trước đó.
+    saveAi: async (patch) => {
+      if (patch.provider || patch.model || patch.vilaoModel || patch.fallback) await setLocal({ auctionAiUsage: { ...state.aiUsage, blockedUntil: 0 } });
+      await setSync({ auctionAi: { ...(raw.sync.auctionAi || {}), ...patch } });
+    },
+    // Khoá AI chỉ ở vùng local của máy này (vùng sync của extension Chrome được đẩy lên tài khoản Google).
     saveAiKey: async (key) => {
-      await setLocal({ auctionAiKey: String(key || '').trim() });
-      await chrome.storage.sync.remove(['auctionAiKey']);
+      const { keyName } = root.AuctionAlerts.AI_PROVIDERS[state.alertSettings.ai.provider];
+      await setLocal({ [keyName]: String(key || '').trim(), auctionAiUsage: { ...state.aiUsage, blockedUntil: 0 } });
+      await chrome.storage.sync.remove([keyName]);
     },
     // Đồng bộ GitHub: token chỉ ở vùng local của máy này (vùng sync của extension Chrome được đẩy lên tài khoản
     // Google), không vào file sao lưu. Xoá luôn token cũ ở vùng sync.
@@ -184,9 +194,23 @@
       await chrome.storage.sync.remove(['auctionGhToken']);
     },
     syncNow: () => send({ type: 'ghSyncNow' }),
+    listAiModels: () => send({ type: 'listAiModels' }),
     saveDeals: (deals) => setSync({ auctionDeals: root.AuctionAlerts.cleanDeals(deals) }),
     startSweep: (options) => send({ type: 'startAuctionSweep', ...options }),
     stopSweep: () => send({ type: 'stopAuctionSweep' }),
+    // Quy tắc trống hoặc giống bản mặc định thì không lưu, để bản mặc định mới hơn vẫn được dùng.
+    saveAiRules: (text) => {
+      const { DEFAULT_RULES, MAX_RULES_LENGTH } = root.AuctionAiRules;
+      const rules = String(text || '').trim().slice(0, MAX_RULES_LENGTH);
+      if (!rules || rules === DEFAULT_RULES) return chrome.storage.local.remove(['auctionAiRules']);
+      return setLocal({ auctionAiRules: rules });
+    },
+    // Mở lại các bài đã kết thúc để lấy giá chốt: { ok, skipped?, reason? }.
+    startFinalScan: () => send({ type: 'startFinalScan' }),
+    // Xếp lịch sử giá theo loại hàng bằng AI: { ok, grouped, remaining, reason?, error? }.
+    groupHistory: (options) => send({ type: 'groupAuctionHistory', ...options }),
+    // Phân loại lại một mục lịch sử, kèm ghi chú nếu có: { ok, group, reason?, error? }.
+    reclassifyEntry: (key, hint) => send({ type: 'reclassifyHistoryEntry', key, hint }),
     // Tải lại đúng một bài. Trả về { ok, reason } (reason: busy | unknown | no-link).
     reloadPost: (key) => send({ type: 'reloadAuctionPost', key }),
     // Giữ lại lịch sử giá, bài theo dõi và người bán đã ẩn (như extension).

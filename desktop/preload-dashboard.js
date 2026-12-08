@@ -24,5 +24,10 @@ contextBridge.exposeInMainWorld('desktopApp', {
   openNotificationSettings: () => ipcRenderer.invoke('app:open-notification-settings'),
   yahooScan: () => ipcRenderer.invoke('app:yahoo-scan'),
   yahooStop: () => ipcRenderer.invoke('app:yahoo-stop'),
+  // "Tìm theo ảnh": { key, seen } -> { ok, matches, compared, remaining, reason?, error? }; gộp { keys, from?, name? }.
+  photoFind: (request) => ipcRenderer.invoke('app:photo-find', request),
+  photoMerge: (request) => ipcRenderer.invoke('app:photo-merge', request),
+  // Ảnh minh hoạ từng loại hàng ở Lịch sử giá: [{ id, keys }] -> { [id]: data URL }.
+  groupThumbs: (groups) => ipcRenderer.invoke('app:group-thumbs', groups),
   onStateChanged: (listener) => ipcRenderer.on('app:state-changed', () => listener()),
 });

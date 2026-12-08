@@ -102,13 +102,12 @@ test('mergeVerdicts adds to the cache and drops posts that left the list', () =>
   assert.deepEqual(next, { a: { other: false, [key]: true } });
 });
 
-test('canCall enforces the daily budget, the gap between calls and the cool-down after errors', () => {
+test('canCall has no daily budget but keeps the gap between calls and the cool-down after errors', () => {
   const usage = { ...FRESH_USAGE, day: ai.dayOf(NOW) };
   assert.equal(ai.canCall(usage, NOW), true);
-  assert.equal(ai.canCall({ ...usage, count: ai.DAILY_LIMIT }, NOW), false);
+  assert.equal(ai.canCall({ ...usage, count: 100000 }, NOW), true);
   assert.equal(ai.canCall({ ...usage, lastAt: NOW - 1000 }, NOW), false);
   assert.equal(ai.canCall({ ...usage, blockedUntil: NOW + MIN }, NOW), false);
-  assert.equal(ai.canCall({ ...usage, day: '2000-01-01', count: ai.DAILY_LIMIT }, NOW), true);
 });
 
 test('recordCall counts per day and recordFailure blocks for longer when the key is rejected', () => {
@@ -173,7 +172,6 @@ test('runPass skips everything without a key, when disabled, or when over budget
 
   assert.equal((await ai.runPass({ ...base, settings: { ...settings, enabled: false } })).called, false);
   assert.equal((await ai.runPass({ ...base, settings: { ...settings, apiKey: '' } })).called, false);
-  assert.equal((await ai.runPass({ ...base, settings, usage: { ...FRESH_USAGE, day: ai.dayOf(NOW), count: ai.DAILY_LIMIT } })).called, false);
 });
 
 test('runPass records verdicts and usage on success, and a cool-down on failure', async () => {
@@ -212,8 +210,160 @@ test('AI verdicts let findDeal and dealAlerts report a post the keyword rules mi
 
 test('readAlertSettings reads the AI settings with safe defaults', () => {
   const off = alerts.readAlertSettings({});
-  assert.deepEqual(off.ai, { enabled: false, apiKey: '', model: ai.DEFAULT_MODEL });
+  assert.deepEqual(off.ai, { enabled: false, provider: 'gemini', apiKey: '', model: ai.DEFAULT_MODEL });
 
   const on = alerts.readAlertSettings({ auctionAi: { enabled: true, model: ' my-model ' }, auctionAiKey: ' abc ' });
-  assert.deepEqual(on.ai, { enabled: true, apiKey: 'abc', model: 'my-model' });
+  assert.deepEqual(on.ai, { enabled: true, provider: 'gemini', apiKey: 'abc', model: 'my-model' });
+});
+
+test('choosing vilao uses its own key and model and keeps the Gemini ones apart', () => {
+  const stored = { auctionAi: { enabled: true, provider: 'vilao', model: 'gemini-x' }, auctionAiKey: 'G', auctionVilaoKey: ' V ' };
+
+  const settings = alerts.readAlertSettings(stored).ai;
+
+  assert.deepEqual(settings, { enabled: true, provider: 'vilao', apiKey: 'V', model: 'bfly/minimax-m3.1-flash' });
+});
+
+test('vilao requests use the OpenAI chat format and strip reasoning and fences from the answer', async () => {
+  const calls = [];
+  const content = '<think>maybe [9]</think>\n```json\n[{"id":0}]\n```';
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, json: async () => ({ choices: [{ message: { content } }] }) };
+  };
+  const parts = [{ text: 'look' }, { inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } }];
+
+  const reply = await ai.generateJson({ provider: 'vilao', apiKey: 'V', model: 'a/b', parts, schema: { type: 'ARRAY', items: { type: 'OBJECT' } }, fetchImpl });
+
+  assert.deepEqual(reply, { ok: true, text: '[{"id":0}]' });
+  assert.equal(calls[0].url, 'https://api.vilao.ai/v1/chat/completions');
+  assert.equal(calls[0].options.headers.authorization, 'Bearer V');
+  const body = JSON.parse(calls[0].options.body);
+  assert.equal(body.model, 'a/b');
+  assert.equal(body.messages[0].content[1].image_url.url, 'data:image/jpeg;base64,QUJD');
+  assert.match(body.messages[0].content[2].text, /"type":"array"/);
+});
+
+test('a vilao HTTP error names the provider', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 401 });
+
+  const reply = await ai.generateJson({ provider: 'vilao', apiKey: 'V', model: 'a/b', prompt: 'p', schema: { type: 'ARRAY' }, fetchImpl });
+
+  assert.deepEqual(reply, { ok: false, status: 401, error: 'vilao.ai báo lỗi HTTP 401' });
+});
+
+test('listing vilao models returns usable names with price and image support, skipping inactive ones', async () => {
+  const data = [
+    { id: 'minimax', provider_prefix: 'acx', active: true, model_options: null, price_per_input_token: 80.0000001, price_per_output_token: 160 },
+    { id: 'text-only', provider_prefix: 'abl', active: true, model_options: { supports_vision: false } },
+    { id: 'off', provider_prefix: 'abl', active: false },
+    { id: 'bad name', provider_prefix: 'abl', active: true },
+  ];
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, json: async () => ({ data }) };
+  };
+
+  const result = await ai.listModels({ apiKey: 'V', fetchImpl });
+
+  assert.equal(calls[0].url, 'https://api.vilao.ai/v1/models');
+  assert.equal(calls[0].options.headers.authorization, 'Bearer V');
+  assert.deepEqual(result, {
+    ok: true,
+    models: [
+      { id: 'abl/text-only', hasVision: false, inputPrice: null, outputPrice: null },
+      { id: 'acx/minimax', hasVision: null, inputPrice: 80, outputPrice: 160 },
+    ],
+  });
+});
+
+test('listing vilao models reports a missing key or an HTTP error', async () => {
+  const noKey = await ai.listModels({ apiKey: '', fetchImpl: async () => assert.fail('no call expected') });
+  const rejected = await ai.listModels({ apiKey: 'V', fetchImpl: async () => ({ ok: false, status: 401 }) });
+
+  assert.deepEqual(noKey, { ok: false, error: 'Chưa có khoá vilao.ai' });
+  assert.deepEqual(rejected, { ok: false, error: 'vilao.ai báo lỗi HTTP 401' });
+});
+
+test('a vilao model that answers with a single or wrapped object still yields an array', async () => {
+  const ask = (content) =>
+    ai.generateJson({ provider: 'vilao', apiKey: 'V', model: 'a/b', prompt: 'p', schema: { type: 'ARRAY' }, fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) }) });
+
+  assert.deepEqual(JSON.parse((await ask('{"id":0,"matches":[1]}')).text), [{ id: 0, matches: [1] }]);
+  assert.deepEqual(JSON.parse((await ask('{"results":[{"id":0}]}')).text), [{ id: 0 }]);
+});
+
+test('vilao gets three times the usual time before a request is abandoned', async () => {
+  const original = AbortSignal.timeout;
+  const waits = [];
+  AbortSignal.timeout = (ms) => (waits.push(ms), original.call(AbortSignal, ms));
+  const base = { apiKey: 'K', model: 'm', prompt: 'p', schema: { type: 'ARRAY' }, timeoutMs: 60000, fetchImpl: async () => ({ ok: false, status: 500 }) };
+
+  await ai.generateJson({ ...base, provider: 'vilao' });
+  await ai.generateJson(base);
+  AbortSignal.timeout = original;
+
+  assert.deepEqual(waits, [180000, 60000]);
+});
+
+const BOTH_KEYS = { auctionAiKey: 'G', auctionVilaoKey: 'V' };
+const fallbackOf = (auctionAi, keys = BOTH_KEYS) => alerts.readAlertSettings({ ...keys, auctionAi }).ai.fallback;
+
+test('the fallback is read with its own provider, key and model', () => {
+  const gemini = fallbackOf({ provider: 'vilao', vilaoModel: 'a/b', fallback: 'gemini' });
+  const vilao = fallbackOf({ provider: 'vilao', vilaoModel: 'a/b', fallback: 'vilao:c/d:e' });
+
+  assert.deepEqual(gemini, { provider: 'gemini', apiKey: 'G', model: ai.DEFAULT_MODEL });
+  assert.deepEqual(vilao, { provider: 'vilao', apiKey: 'V', model: 'c/d:e' });
+});
+
+test('there is no fallback when unset, without its key, unknown or equal to the main model', () => {
+  assert.equal(fallbackOf({ provider: 'vilao' }), undefined);
+  assert.equal(fallbackOf({ provider: 'vilao', fallback: 'gemini' }, { auctionVilaoKey: 'V' }), undefined);
+  assert.equal(fallbackOf({ provider: 'vilao', fallback: 'other:x' }), undefined);
+  assert.equal(fallbackOf({ provider: 'vilao', vilaoModel: 'a/b', fallback: 'vilao:a/b' }), undefined);
+});
+
+const FALLBACK = { provider: 'gemini', apiKey: 'G', model: 'g-1' };
+const geminiOk = { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '[1]' }] } }] }) };
+
+function askWithFallback(replies) {
+  const urls = [];
+  const fetchImpl = async (url) => (urls.push(url), replies.shift());
+  const request = { provider: 'vilao', apiKey: 'V', model: 'a/b', prompt: 'p', schema: { type: 'ARRAY' }, fallback: FALLBACK, fetchImpl };
+  return ai.generateJson(request).then((reply) => ({ reply, urls }));
+}
+
+test('a failing main model hands the request to the fallback and says so', async () => {
+  const { reply, urls } = await askWithFallback([{ ok: false, status: 503 }, geminiOk]);
+
+  assert.deepEqual(reply, { ok: true, text: '[1]', note: 'Model chính lỗi (vilao.ai báo lỗi HTTP 503), đã dùng dự phòng g-1' });
+  assert.equal(urls.length, 2);
+  assert.match(urls[1], /generativelanguage.*g-1/);
+});
+
+test('the fallback is not called when the main model answers', async () => {
+  const mainOk = { ok: true, json: async () => ({ choices: [{ message: { content: '[2]' } }] }) };
+
+  const { reply, urls } = await askWithFallback([mainOk]);
+
+  assert.deepEqual(reply, { ok: true, text: '[2]' });
+  assert.equal(urls.length, 1);
+});
+
+test('when both fail the error names both and keeps the fallback status', async () => {
+  const { reply } = await askWithFallback([{ ok: false, status: 503 }, { ok: false, status: 429 }]);
+
+  assert.deepEqual(reply, { ok: false, status: 429, error: 'vilao.ai báo lỗi HTTP 503; dự phòng: Gemini báo lỗi HTTP 429' });
+});
+
+test('a vilao notice sent with HTTP 200 is a failure that names it and reaches the fallback', async () => {
+  const notice = { ok: true, json: async () => ({ choices: [{ message: { content: 'Upstream temporarily unavailable, please retry.' } }] }) };
+
+  const alone = await ai.generateJson({ provider: 'vilao', apiKey: 'V', model: 'a/b', prompt: 'p', schema: { type: 'ARRAY' }, fetchImpl: async () => notice });
+  const { reply } = await askWithFallback([notice, geminiOk]);
+
+  assert.deepEqual(alone, { ok: false, error: 'vilao.ai trả lời không phải JSON: Upstream temporarily unavailable, please retry.' });
+  assert.equal(reply.ok, true);
 });

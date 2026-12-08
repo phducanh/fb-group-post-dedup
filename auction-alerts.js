@@ -31,6 +31,12 @@
   // "gemini-flash-lite-latest" luôn trỏ tới bản Flash-Lite mới nhất nên không hỏng khi Google ngừng bản cũ.
   const DEFAULT_AI_MODEL = 'gemini-flash-lite-latest';
   const MODEL_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+  // Mỗi nhà cung cấp có khoá và tên model riêng, để chuyển qua lại không mất cấu hình.
+  const AI_PROVIDERS = Object.freeze({
+    gemini: Object.freeze({ name: 'Gemini', keyName: 'auctionAiKey', modelField: 'model', defaultModel: DEFAULT_AI_MODEL, modelPattern: MODEL_PATTERN }),
+    // API kiểu OpenAI; tên model có dạng "nhà/model".
+    vilao: Object.freeze({ name: 'vilao.ai', keyName: 'auctionVilaoKey', modelField: 'vilaoModel', defaultModel: 'bfly/minimax-m3.1-flash', modelPattern: /^[A-Za-z0-9._:/-]{1,64}$/ }),
+  });
 
   const REMIND_MODES = ['off', 'watched', 'all'];
   const SWEEP_MODES = ['off', 'watched', 'all'];
@@ -89,15 +95,32 @@
     return Math.round(min + random() * (max - min));
   }
 
-  /** Gemini nhận bài khớp tên khác: tắt mặc định, khoá API chỉ nằm trong máy (không vào file sao lưu). */
+  // Model dự phòng lưu dạng "gemini" hoặc "vilao:<model>"; chỉ dùng được khi có khoá và khác model chính.
+  function readAiFallback(source, stored, primary) {
+    const [provider, ...rest] = String(stored.fallback || '').split(':');
+    if (!Object.keys(AI_PROVIDERS).includes(provider)) return null;
+    const { keyName, modelField, defaultModel, modelPattern } = AI_PROVIDERS[provider];
+    const chosen = rest.join(':') || String(stored[modelField] || '').trim();
+    const model = modelPattern.test(chosen) ? chosen : defaultModel;
+    const apiKey = typeof source[keyName] === 'string' ? source[keyName].trim() : '';
+    const isSame = provider === primary.provider && model === primary.model;
+    return apiKey && !isSame ? { provider, apiKey, model } : null;
+  }
+
+  /** AI nhận bài khớp tên khác: tắt mặc định, khoá API chỉ nằm trong máy (không vào file sao lưu). */
   function readAiSettings(source) {
     const stored = source.auctionAi && typeof source.auctionAi === 'object' ? source.auctionAi : {};
-    const model = typeof stored.model === 'string' ? stored.model.trim() : '';
-    return {
+    const provider = Object.keys(AI_PROVIDERS).includes(stored.provider) ? stored.provider : 'gemini';
+    const { keyName, modelField, defaultModel, modelPattern } = AI_PROVIDERS[provider];
+    const model = typeof stored[modelField] === 'string' ? stored[modelField].trim() : '';
+    const settings = {
       enabled: stored.enabled === true,
-      apiKey: typeof source.auctionAiKey === 'string' ? source.auctionAiKey.trim() : '',
-      model: MODEL_PATTERN.test(model) ? model : DEFAULT_AI_MODEL,
+      provider,
+      apiKey: typeof source[keyName] === 'string' ? source[keyName].trim() : '',
+      model: modelPattern.test(model) ? model : defaultModel,
     };
+    const fallback = readAiFallback(source, stored, settings);
+    return fallback ? { ...settings, fallback } : settings;
   }
 
   function readAlertSettings(stored) {
@@ -430,6 +453,7 @@
     unreadNotifications,
     searchNotifications,
     DEFAULT_AI_MODEL,
+    AI_PROVIDERS,
     readAlertSettings,
     normalizeName: normalize,
     cleanKeywords,

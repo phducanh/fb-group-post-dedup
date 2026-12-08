@@ -31,6 +31,7 @@
     auctionWatch: isObjectMap,
     auctionHistory: isHistoryMap,
     auctionHiddenAuthors: isStringList,
+    auctionAiRules: (value) => typeof value === 'string' && value.length <= 8000,
     auctionMyBids: isObjectMap,
     auctionPriceLog: isArrayMap,
   };
