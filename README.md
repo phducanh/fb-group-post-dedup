@@ -93,6 +93,17 @@ Quét bài đấu giá trong các nhóm theo dõi (mặc định `31660530806094
 - Phần đọc chữ nằm ở `auction-core.js` (hạn, giá, tên món) và `auction-records.js` (quản lý bản ghi: hết hạn, gộp trùng, nhập tay); phần đọc DOM ở `auction.js`. Logic của các tính năng nhắc / theo dõi / lọc / lịch sử / sao lưu là hàm thuần ở `auction-alerts.js`, `auction-filter.js`, `auction-history.js`, `auction-backup.js`; `auction-monitor.js` (service worker) nối chúng với storage và thông báo; `auctions-extras.js` là phần giao diện tương ứng.
 - Khi gặp kiểu viết bài mới đọc sai, thêm mẫu vào `tests/fixtures/auction-posts.json` (kèm kết quả đúng) rồi sửa bộ đọc; `tests/auction-fixtures.test.js` sẽ báo ngay nếu một thay đổi làm đổi kết quả của các mẫu cũ. Các mẫu hiện có do tự soạn theo kiểu bài thường gặp, chưa phải bài thật.
 
+## Kèo giá hời (bài đăng bán giá cố định)
+
+Trang **Kèo giá hời** (thanh bên, cùng bảng điều khiển ở app và extension) gom các bài **bán giá cố định** trong những nhóm đang quét và nhờ AI đánh giá.
+
+- **Nguồn bài**: lượt quét nhóm giữ lại bài không phải đấu giá nhưng có từ bán (`bán`, `pass`, `thanh lý`, `fix`, `để lại`…) và ghi giá; bài tìm mua hoặc ghi đã bán ở đầu bài bị bỏ. Lưu ở `saleListings` (14 ngày, tối đa 500 bài). Cùng người đăng cùng nội dung ở nhiều nhóm chỉ tính một lần.
+- **AI phân tích** (cần bật AI trong Cài đặt; công tắc riêng *Phân tích bài đăng bán*, mặc định bật theo): mỗi phút tối đa 4 bài mới, trả về món gì, giá, tình trạng, đánh giá và lý do. Gửi 600 ký tự đầu của bài, ảnh đầu, tên các loại hàng trong Lịch sử giá và bộ quy tắc phân loại; **không gửi tên người bán**. Mỗi bài hỏi một lần, người bán đổi giá thì hỏi lại; nút **Phân tích lại** hỏi ngay một bài.
+- **Thế nào là hời**: khi AI xếp được món vào một loại đã có từ 3 giá trong Lịch sử giá thì app tự so: rẻ hơn giá giữa từ 20% (hoặc không quá mức 25% thấp nhất) là **Hời**, tới mức 75% là **Giá ổn**, cao hơn là **Đắt**; đồ hỏng không được tính là hời. Không đủ dữ liệu thì dùng đánh giá của AI và ghi **AI ước lượng** (nên tự kiểm tra lại). Bài bán nhiều món có giá riêng không được chấm.
+- Lịch sử giá là giá chốt **đấu giá**, thường thấp hơn giá bán cố định, nên ngưỡng "hời" khá chặt.
+- Bài **Hời** mới thấy trong 24 giờ được báo một lần (tối đa 5 thông báo mỗi lượt); bấm thông báo để mở bài.
+- Xoá ở Cài đặt → dọn dữ liệu → *Kèo giá hời*. Dữ liệu này không nằm trong file sao lưu và không đồng bộ.
+
 ## App macOS (thư mục `desktop/`)
 
 App Electron quét và quản lý bài đấu giá mà không cần mở Chrome. Dùng lại nguyên bộ đọc và logic nền của extension: `background.js` chạy trong tiến trình chính của app qua lớp tương thích `chrome.*` (`desktop/lib/chrome-shim.js`), còn `auction.js` được nạp vào cửa sổ quét Facebook của app như một content script. Không sửa file nào của extension.
