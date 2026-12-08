@@ -113,7 +113,7 @@ test('analysed posts are not asked again until the price changes', async () => {
 });
 
 test('a post the reply leaves out is recorded as unknown so it is not asked every minute', async () => {
-  const { pass } = await run({ listings: [listing('1:1'), listing('1:2', { firstSeenAt: NOW - 1 })] });
+  const { pass } = await run({ listings: [listing('1:1'), listing('1:2', { title: 'Đai Decade', text: 'Pass đai Decade 500k', firstSeenAt: NOW - 1 })] });
 
   assert.equal(pass.analyses['1:2'].verdict, 'unknown');
 });
@@ -159,4 +159,26 @@ test('one listing can be analysed again on request', async () => {
 
   assert.equal(found.analyses['1:1'].verdict, 'good');
   assert.equal(missing.reason, 'missing');
+});
+
+test('eight posts go in one call, wanted items first', async () => {
+  const listings = Array.from({ length: 10 }, (_unused, index) =>
+    listing(`1:${index}`, { title: `Món ${index}`, text: `Pass món số ${index} 500k`, firstSeenAt: NOW - index })
+  );
+
+  const waiting = saleAi.pendingListings(listings, {}, [{ keyword: 'số 9', maxPrice: 1, aliases: [] }]);
+  const { pass } = await run({ listings });
+
+  assert.equal(waiting[0].key, '1:9');
+  assert.equal(waiting[1].key, '1:0');
+  assert.equal(Object.keys(pass.analyses).length, 8);
+});
+
+test('automatic sale calls stay about a minute apart', async () => {
+  const soon = await run({ usage: { saleAt: NOW - 30 * 1000 } });
+  const later = await run({ usage: { saleAt: NOW - 60 * 1000 } });
+
+  assert.equal(soon.pass.reason, 'limit');
+  assert.equal(later.pass.called, true);
+  assert.equal(later.pass.usage.saleAt, NOW);
 });

@@ -9,12 +9,15 @@
   const group = isNode ? require('./auction-ai-group.js') : root.AuctionAiGroup;
   const priceHistory = isNode ? require('./auction-history.js') : root.AuctionHistory;
   const sale = isNode ? require('./auction-sale.js') : root.AuctionSale;
+  const alerts = isNode ? require('./auction-alerts.js') : root.AuctionAlerts;
   const { DEFAULT_RULES, MAX_RULES_LENGTH } = isNode ? require('./auction-ai-rules.js') : root.AuctionAiRules;
   const { canCall, recordCall, recordFailure, generateJson } = ai;
   const { imageUrlsOf, loadImage, fitToBudget } = group;
   const { groupStats, findSimilar, typeNameOf } = priceHistory;
 
-  const MAX_POSTS_PER_CALL = 4;
+  const MAX_POSTS_PER_CALL = 8;
+  // Giãn cách giữa hai lượt tự chạy cho bài bán (dưới 1 phút để không trượt nhịp báo thức mỗi phút).
+  const AUTO_GAP_MS = 50 * 1000;
   const POST_TEXT_LIMIT = 600;
   const MAX_KNOWN_TYPES = 150;
   const MAX_REFERENCES = 3;
@@ -54,15 +57,14 @@
   const squash = (text, limit) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, limit);
   const validPrice = (value) => (Number.isFinite(value) && value >= sale.MIN_PRICE && value <= sale.MAX_PRICE ? Math.round(value) : null);
 
-  /** Bài còn phải hỏi (chưa hỏi, hoặc người bán đã đổi giá), mới thấy trước. */
-  function pendingListings(listings, analyses) {
+  /** Bài còn phải hỏi (chưa hỏi, hoặc người bán đã đổi giá): món đang "Săn kèo rẻ" trước, rồi mới thấy trước. */
+  function pendingListings(listings, analyses, deals = []) {
+    const known = sale.carryAnalyses(listings, analyses);
+    const wanted = (item) => Number(deals.some((deal) => alerts.matchesDeal(item, deal)));
     return sale
       .uniqueListings(listings)
-      .filter((item) => {
-        const known = (analyses || {})[item.key];
-        return !known || known.listedPrice !== item.price;
-      })
-      .sort((a, b) => b.firstSeenAt - a.firstSeenAt);
+      .filter((item) => !known[item.key] || known[item.key].listedPrice !== item.price)
+      .sort((a, b) => wanted(b) - wanted(a) || b.firstSeenAt - a.firstSeenAt);
   }
 
   // Vài loại trong lịch sử có tên gần với bài, kèm giá thường gặp, để AI có mốc.
@@ -188,7 +190,7 @@
       timeoutMs: REQUEST_TIMEOUT_MS,
       fetchImpl,
     });
-    const used = recordCall(usage, now);
+    const used = { ...recordCall(usage, now), saleAt: now };
     const answers = reply.ok ? parseAnswers(reply.text, fitted.batch.length) : null;
     if (!answers) {
       const error = reply.error || 'AI trả lời sai định dạng';
@@ -201,11 +203,11 @@
   }
 
   /** Một lượt tự chạy: { called: false, reason } hoặc { called: true, analyses (chỉ phần mới), usage, status }. */
-  async function runPass({ listings, analyses, usage, now, settings, ignoreGap = false, ...rest }) {
-    const waiting = pendingListings(listings, analyses);
+  async function runPass({ listings, analyses, deals, usage, now, settings, ignoreGap = false, ...rest }) {
+    const waiting = pendingListings(listings, analyses, deals);
     if (waiting.length === 0) return { called: false, reason: 'done' };
     if (!settings.apiKey) return { called: false, reason: 'no-key' };
-    if (!ignoreGap && !canCall(usage, now)) return { called: false, reason: 'limit' };
+    if (!ignoreGap && (!canCall(usage, now) || now - (usage.saleAt || 0) < AUTO_GAP_MS)) return { called: false, reason: 'limit' };
     return ask({ ...rest, batch: waiting.slice(0, MAX_POSTS_PER_CALL), usage, now, settings });
   }
 

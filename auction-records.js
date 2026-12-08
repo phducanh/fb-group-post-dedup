@@ -7,6 +7,8 @@
 (function (root) {
   const core = typeof module !== 'undefined' && module.exports ? require('./auction-core.js') : root.AuctionCore;
   const {
+    MAX_POSTS_OPTIONS,
+    DEFAULT_MAX_POSTS,
     highestPrice,
     parseAuctionPost,
     productName,
@@ -79,14 +81,16 @@
     return bound < cutoff;
   }
 
-  const DEFAULT_SETTINGS = Object.freeze({ maxAgeDays: 5, skipLockedComments: true });
+  const DEFAULT_SETTINGS = Object.freeze({ maxAgeDays: 5, skipLockedComments: true, maxPosts: DEFAULT_MAX_POSTS });
 
   function readSettings(stored) {
     const days = Number(stored && stored.auctionMaxAgeDays);
     const skip = stored && stored.auctionSkipLocked;
+    const maxPosts = stored && stored.auctionMaxPosts;
     return {
       maxAgeDays: Number.isFinite(days) && days > 0 ? days : DEFAULT_SETTINGS.maxAgeDays,
       skipLockedComments: typeof skip === 'boolean' ? skip : DEFAULT_SETTINGS.skipLockedComments,
+      maxPosts: MAX_POSTS_OPTIONS.includes(maxPosts) ? maxPosts : DEFAULT_SETTINGS.maxPosts,
     };
   }
 

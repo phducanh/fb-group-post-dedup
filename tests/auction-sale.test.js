@@ -94,6 +94,14 @@ test('merging keeps only the newest listings', () => {
   assert.ok(merged['1:0']);
 });
 
+test('merging follows the chosen post limit', () => {
+  const batch = Array.from({ length: 8 }, (_unused, index) => listing(`1:${index}`, { firstSeenAt: NOW - index }));
+
+  const merged = sale.mergeListings({}, batch, NOW, 3);
+
+  assert.deepEqual(Object.keys(merged), ['1:0', '1:1', '1:2']);
+});
+
 test('the same seller posting the same text in two groups counts once', () => {
   const listings = [
     listing('2:7', { bodyKey: 'same', firstSeenAt: NOW }),
@@ -101,7 +109,7 @@ test('the same seller posting the same text in two groups counts once', () => {
     listing('1:6', { bodyKey: 'same', authorName: 'B' }),
   ];
 
-  assert.deepEqual(sale.uniqueListings(listings).map((item) => item.key).sort(), ['1:5', '1:6']);
+  assert.deepEqual(sale.uniqueListings(listings).map((item) => item.key).sort(), ['1:6', '2:7']);
 });
 
 test('only fresh good deals are announced, once, cheapest first and five at a time', () => {
@@ -149,4 +157,65 @@ test('rows hide non-sales and hidden sellers, put deals first and filter by verd
   assert.deepEqual(keys({ filter: 'worth' }), ['1:good', '1:waiting']);
   assert.deepEqual(keys({ filter: 'good' }), ['1:good']);
   assert.deepEqual(keys({ filter: 'all', query: 'dai decade' }), ['1:good']);
+});
+
+const BASE = 'Pass đai Decadriver like new, đủ thẻ, giá 450k';
+const posted = (postId, text, extra = {}) => ({
+  ...sale.buildListing({ group: '1', postId, text, authorName: 'A' }, NOW),
+  ...extra,
+});
+const keysOf = (items) => sale.uniqueListings(items).map((item) => item.key);
+
+test('a slightly edited or repriced copy from the same seller is one offer, the newest post kept', () => {
+  assert.deepEqual(keysOf([posted('100', BASE), posted('101', `${BASE}\nib em nhé`)]), ['1:101']);
+  assert.deepEqual(keysOf([posted('101', BASE.replace('450k', '400k')), posted('100', BASE)]), ['1:101']);
+});
+
+test('another item from the same template or the same text from another seller stays separate', () => {
+  const template = (name) => `Pass ${name}\nHàng nhà dùng giữ kỹ, bao check, ship toàn quốc, ai lấy ib em nhé cả nhà\nGiá 450k`;
+
+  assert.equal(keysOf([posted('100', template('đai Decade')), posted('101', template('đai Zero One'))]).length, 2);
+  assert.equal(keysOf([posted('100', BASE), posted('101', BASE, { authorName: 'B' })]).length, 2);
+});
+
+test('an analysis is shared with copies at the same price but not with a new price', () => {
+  const listings = [posted('100', BASE), posted('101', `${BASE}\nib em nhé`)];
+  const cheaper = [posted('100', BASE), posted('102', BASE.replace('450k', '400k'))];
+  const analyses = { '1:100': { listedPrice: 450000, verdict: 'good' } };
+
+  assert.equal(sale.carryAnalyses(listings, analyses)['1:101'].verdict, 'good');
+  assert.equal(sale.carryAnalyses(cheaper, analyses)['1:102'], undefined);
+  assert.deepEqual(Object.keys(analyses), ['1:100']);
+});
+
+test('an analysis follows a post from its temporary key to its real one', () => {
+  const temp = posted('', BASE);
+  const merged = sale.mergeListings({ [temp.key]: temp }, [posted('100', BASE)], NOW);
+
+  const carried = sale.carryAnalyses(Object.values(merged), { [temp.key]: { listedPrice: 450000, verdict: 'good' } });
+
+  assert.equal(carried['1:100'].verdict, 'good');
+});
+
+test('an edited price replaces the old one even when the text got shorter, a cut copy does not', () => {
+  const before = posted('100', 'Pass đai Decadriver, giá 1200k\nĐủ thẻ, bao check');
+  const edited = posted('100', 'Pass đai Decadriver, giá 900k\nĐủ thẻ, bao check');
+  const cut = posted('100', 'Pass đai Decadriver, giá 900k… Xem thêm');
+
+  const afterEdit = sale.mergeListings({ [before.key]: before }, [edited], NOW);
+  const afterCut = sale.mergeListings(afterEdit, [cut], NOW);
+
+  assert.equal(afterEdit['1:100'].price, 900000);
+  assert.match(afterCut['1:100'].text, /bao check/);
+});
+
+test('a repost of an announced deal is announced again only when it got cheaper', () => {
+  const good = (price) => ({ isSale: true, verdict: 'good', product: 'P', price, listedPrice: price });
+  const first = posted('100', BASE);
+  const sent = { '1:100': NOW };
+  const alertsFor = (next) =>
+    sale.saleDealAlerts({ listings: [first, next], analyses: { [next.key]: good(next.price) }, sent, now: NOW }).alerts.length;
+
+  assert.equal(alertsFor(posted('101', BASE)), 0);
+  assert.equal(alertsFor(posted('102', BASE.replace('450k', '400k'))), 1);
 });

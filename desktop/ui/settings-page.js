@@ -310,6 +310,12 @@
     return row(`Bài chưa đọc được: ${count}`, control, count ? 'Gồm toàn văn bài và các comment có số chưa hiểu, để gửi bổ sung kiểu viết.' : 'Mọi bài đã quét đều đọc được đủ thông tin.');
   }
 
+  function maxPostsRow({ state, store }) {
+    const options = root.AuctionCore.MAX_POSTS_OPTIONS.map((count) => [String(count), `${count.toLocaleString('vi-VN')} bài`]);
+    const picker = select(options, String(state.scanSettings.maxPosts), (value) => store.saveSetting('auctionMaxPosts', Number(value)), 'Số bài lưu tối đa');
+    return row('Lưu tối đa', picker, 'Tính riêng cho bài đấu giá và bài đăng bán, vượt quá thì bỏ bài cũ nhất ở lượt quét sau. Bài quá hạn vẫn tự xoá như trước. Lưu càng nhiều app càng nặng.');
+  }
+
   function render(container, ctx) {
     // Đang gõ quy tắc thì không vẽ lại, để không mất con trỏ khi lượt quét ghi dữ liệu.
     if (document.activeElement && document.activeElement.classList.contains('ai-rules')) return;
@@ -370,6 +376,7 @@
         group(
           'Dữ liệu',
           [
+            maxPostsRow(ctx),
             row('Sao lưu', h('button', { type: 'button', class: 'btn', onClick: async () => { if (await download(await store.exportBackupJson(), `dau-gia-sao-luu-${new Date().toISOString().slice(0, 10)}.json`)) sheets.toast('Đã tạo file sao lưu'); } }, 'Tải file…'), 'Danh sách bài, lịch sử giá, bài theo dõi, người bán đã ẩn và cài đặt.'),
             // Android sao lưu tự động nhưng không mở được thư mục: chỉ hiện trạng thái.
             ...(store.can('autoBackup') ? [row('Sao lưu tự động', store.can('backupFolder') ? h('button', { type: 'button', class: 'btn', onClick: () => root.desktopApp.openBackups() }, 'Mở thư mục') : null, app.lastBackupAt ? `Mỗi ngày một bản, giữ 7 bản. Gần nhất: ${root.AppFormat.formatAgo(Date.now() - app.lastBackupAt)}.` : 'Mỗi ngày một bản, giữ 7 bản. Chưa có bản nào.')] : []),

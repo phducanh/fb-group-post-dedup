@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
-const SCRIPTS = ['auction-core.js', 'auction-records.js', 'auction-alerts.js', 'auction-ai-match.js', 'auction-history.js', 'auction-ai-rules.js', 'auction-ai-group.js', 'auction-sale.js', 'auction-sale-ai.js', 'auction-monitor.js'];
+const SCRIPTS = ['core.js', 'auction-core.js', 'auction-records.js', 'auction-alerts.js', 'auction-ai-match.js', 'auction-history.js', 'auction-ai-rules.js', 'auction-ai-group.js', 'auction-sale.js', 'auction-sale-ai.js', 'auction-monitor.js'];
 const NOW = new Date(2024, 9, 31, 20, 0).getTime();
 const MIN = 60 * 1000;
 const DEAL = { keyword: 'gạo gấu', maxPrice: 300000, aliases: [] };
@@ -173,4 +173,25 @@ test('asking again about one sale post stores the new verdict', async () => {
 
   assert.deepEqual({ ...result }, { ok: true });
   assert.equal(env.local.saleAnalyses['1:9'].product, 'Decadriver');
+});
+
+test('new sale posts are analysed and announced without waiting for the next tick', async () => {
+  const env = saleSetup({ enabled: true });
+  env.local.saleListings = { [SALE.key]: { ...SALE, firstSeenAt: Date.now() } };
+
+  await env.context.AuctionMonitor.onStorageChanged({ saleListings: {} }, 'local');
+  await env.context.AuctionMonitor.onStorageChanged({ saleListings: {} }, 'local');
+
+  assert.equal(env.requests.length, 1);
+  assert.equal(env.notifications.length, 1);
+});
+
+test('a check saves the analysis of a post onto its copy so it survives the original', async () => {
+  const env = saleSetup({ enabled: false });
+  env.local.saleListings = { [SALE.key]: SALE, '2:8': { ...SALE, key: '2:8', groupKey: '2' } };
+  env.local.saleAnalyses = { [SALE.key]: { isSale: true, verdict: 'fair', listedPrice: SALE.price } };
+
+  await env.context.AuctionMonitor.check(NOW);
+
+  assert.equal(env.local.saleAnalyses['2:8'].verdict, 'fair');
 });

@@ -174,7 +174,7 @@
   function renderDetail(container, ctx) {
     const { swapIfChanged } = root.AppDom;
     // Đang chọn bài nào thì giữ bài đó kể cả khi đánh giá mới đưa nó ra khỏi bộ lọc.
-    const row = rowsOf(ctx.state, 'all', '').find((item) => item.listing.key === ctx.ui.saleKey) || null;
+    const row = rowsOf(ctx.state, 'all', '').find((item) => item.memberKeys.includes(ctx.ui.saleKey)) || null;
     container.parentElement.classList.toggle('has-detail', Boolean(row));
     if (!row) return;
     const scroller = container.querySelector('.detail-scroll');

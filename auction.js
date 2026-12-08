@@ -59,7 +59,6 @@
   const AUTO_SCROLL_INTERVAL_MS = 2000;
   const AUTO_SCROLL_MAX_STEPS = 60;
   const AUTO_SCROLL_MAX_IDLE_STEPS = 10;
-  const MAX_RECORDS = 500;
   const RECORD_TEXT_LIMIT = 1500;
   const KEEP_AFTER_DEADLINE_MS = 7 * 24 * 60 * 60 * 1000;
   const KEEP_UNDATED_MS = 4 * 24 * 60 * 60 * 1000;
@@ -83,7 +82,7 @@
   const MAX_EXPAND_ATTEMPTS = 3;
   const DIAGNOSE_MAX_POSTS = 15;
   const DIAGNOSE_PREVIEW = 60;
-  const SETTINGS_KEYS = ['auctionMaxAgeDays', 'auctionSkipLocked'];
+  const SETTINGS_KEYS = ['auctionMaxAgeDays', 'auctionSkipLocked', 'auctionMaxPosts'];
   const DAY_MS = 24 * 60 * 60 * 1000;
   // Nhãn thời gian nằm ở đầu bài: chỉ thử vài link đầu tiên.
   const MAX_TIME_LINKS = 12;
@@ -583,7 +582,7 @@
     const kept = Object.values(records)
       .filter((record) => isWorthKeeping(record, now))
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, MAX_RECORDS);
+      .slice(0, settings.maxPosts);
     return Object.fromEntries(kept.map((record) => [record.key, record]));
   }
 
@@ -635,7 +634,7 @@
     pendingSales.clear();
     chrome.storage.local.get(SALES_KEY, (stored) => {
       if (chrome.runtime.lastError) return onDone();
-      const merged = globalThis.AuctionSale.mergeListings(stored[SALES_KEY] || {}, batch, Date.now());
+      const merged = globalThis.AuctionSale.mergeListings(stored[SALES_KEY] || {}, batch, Date.now(), settings.maxPosts);
       chrome.storage.local.set({ [SALES_KEY]: merged }, () => {
         void chrome.runtime.lastError;
         onDone();

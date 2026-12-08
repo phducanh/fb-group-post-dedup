@@ -199,7 +199,7 @@ test('isExcluded applies locked comments and maximum age settings', () => {
   const now = REFERENCE;
   const day = 24 * 60 * 60 * 1000;
   const settings = readSettings({});
-  assert.deepEqual(settings, { maxAgeDays: 5, skipLockedComments: true });
+  assert.deepEqual(settings, { maxAgeDays: 5, skipLockedComments: true, maxPosts: 2000 });
 
   assert.equal(isExcluded({ postedAt: now - day, commentsLocked: true }, settings, now), true);
   assert.equal(isExcluded({ postedAt: now - day }, settings, now), false);
@@ -207,6 +207,13 @@ test('isExcluded applies locked comments and maximum age settings', () => {
 
   const relaxed = readSettings({ auctionMaxAgeDays: 10, auctionSkipLocked: false });
   assert.equal(isExcluded({ postedAt: now - 6 * day, commentsLocked: true }, relaxed, now), false);
+});
+
+test('the saved post limit only accepts the offered sizes', () => {
+  assert.equal(readSettings({ auctionMaxPosts: 5000 }).maxPosts, 5000);
+  assert.equal(readSettings({ auctionMaxPosts: 500 }).maxPosts, 500);
+  assert.equal(readSettings({ auctionMaxPosts: 7 }).maxPosts, 2000);
+  assert.equal(readSettings({ auctionMaxPosts: '5000' }).maxPosts, 2000);
 });
 
 const { isBuyoutComment, isEnded } = require('../auction-records.js');

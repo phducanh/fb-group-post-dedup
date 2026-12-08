@@ -6,12 +6,14 @@
 (function (root) {
   const isNode = typeof module !== 'undefined' && module.exports;
   const core = isNode ? require('./auction-core.js') : root.AuctionCore;
-  const { normalize, parseAmount, parseDeadline, isAuctionPost, productName, textKey, bodyKey } = core;
+  const { normalize, parseAmount, parseDeadline, isAuctionPost, productName, textKey, bodyKey, comparableText, compareNewest, DEFAULT_MAX_POSTS } = core;
+  // Cách so bài trùng của bảng tin (cụm 3 từ).
+  const { buildFingerprint, similarity } = isNode ? require('./core.js') : root.DedupCore;
 
   const DAY_MS = 24 * 60 * 60 * 1000;
   const KEEP_MS = 14 * DAY_MS;
   const ALERT_WINDOW_MS = DAY_MS;
-  const MAX_LISTINGS = 500;
+  const MAX_LISTINGS = DEFAULT_MAX_POSTS;
   const MAX_ALERTS = 5;
   const TEXT_LIMIT = 1500;
   const TITLE_LIMIT = 100;
@@ -21,6 +23,7 @@
   const MAX_PRICE = 500000000;
   const AMOUNT_WINDOW = 24;
   const CONTEXT_WINDOW = 12;
+  const SAME_OFFER_SIMILARITY = 0.85;
 
   // "bán" phải xét còn dấu: bỏ dấu thì trùng "bạn".
   const SELL_ACCENTED = /(?<!\p{L})bán(?!\p{L})/u;
@@ -94,10 +97,13 @@
     };
   }
 
-  // Đọc lại một bài: giữ lần thấy đầu, bản đầy đủ nhất của nội dung và ảnh đã có.
+  // Bản đọc bị cắt "Xem thêm" của chính nội dung đã có (khác với bài người bán vừa sửa cho ngắn lại).
+  const isCutCopy = (next, old) => next.length < old.length && comparableText(old).startsWith(comparableText(next));
+
+  // Đọc lại một bài: giữ lần thấy đầu, bản đầy đủ của nội dung (bài đã sửa thì lấy bản mới) và ảnh đã có.
   function combine(old, next) {
     if (!old) return next;
-    const fuller = next.text.length >= old.text.length ? next : old;
+    const fuller = isCutCopy(next.text, old.text) ? old : next;
     const images = next.imageUrls && next.imageUrls.length > 0 ? next : old;
     return {
       ...old,
@@ -115,32 +121,81 @@
   }
 
   /** Danh sách mới sau một lượt đọc: gộp theo khoá, bỏ bản tạm chưa có id, bỏ bài cũ quá 14 ngày. */
-  function mergeListings(stored, batch, now) {
+  function mergeListings(stored, batch, now, limit = MAX_LISTINGS) {
     const merged = new Map(Object.entries(stored || {}));
     batch.forEach((next) => {
       const tempKey = `${next.groupKey}:t${next.textKey}`;
       const temp = next.postId ? merged.get(tempKey) : undefined;
       if (temp) merged.delete(tempKey);
       const old = merged.get(next.key) || temp;
-      merged.set(next.key, { ...combine(old && { text: '', ...old }, { text: '', ...next }), key: next.key });
+      const combined = { ...combine(old && { text: '', ...old }, { text: '', ...next }), key: next.key };
+      // Nhớ khoá tạm để kết quả AI của bản đó đi theo bài (xem carryAnalyses).
+      merged.set(next.key, temp ? { ...combined, formerKey: tempKey } : combined);
     });
     const kept = [...merged.values()]
       .filter((item) => item.firstSeenAt > now - KEEP_MS)
       .sort((a, b) => b.firstSeenAt - a.firstSeenAt)
-      .slice(0, MAX_LISTINGS);
+      .slice(0, limit);
     return Object.fromEntries(kept.map((item) => [item.key, item]));
   }
 
-  /** Cùng người đăng cùng nội dung ở nhiều nhóm: chỉ giữ bản thấy đầu tiên. */
-  function uniqueListings(listings) {
-    const seen = new Map();
-    [...listings]
-      .sort((a, b) => a.firstSeenAt - b.firstSeenAt)
-      .forEach((item) => {
-        const id = item.authorName && item.bodyKey ? `${item.authorName}|${item.bodyKey}` : item.key;
-        if (!seen.has(id)) seen.set(id, item);
-      });
-    return [...seen.values()];
+  const withoutPrices = (text) => comparableText(normalize(text).replace(EXPLICIT_PRICE_PATTERN, ' '));
+
+  // Tính một lần cho mỗi bản ghi: giao diện vẽ lại thường xuyên.
+  const prints = new WeakMap();
+
+  function printOf(listing) {
+    if (!prints.has(listing)) {
+      prints.set(listing, { title: ` ${withoutPrices(listing.title || '')} `, body: buildFingerprint(withoutPrices(listing.text || '')), exact: listing.bodyKey });
+    }
+    return prints.get(listing);
+  }
+
+  // Cùng một món rao lại: y hệt, hoặc tên món trùng nhau (không kể giá) và nội dung giống từ 85%.
+  // Xét cả tên để bài viết theo mẫu của người bán nhiều món không bị gộp.
+  function isSameOffer(a, b) {
+    const left = printOf(a);
+    const right = printOf(b);
+    if (left.exact && left.exact === right.exact) return true;
+    const [shorter, longer] = left.title.length <= right.title.length ? [left, right] : [right, left];
+    return longer.title.startsWith(shorter.title) && similarity(left.body, right.body) >= SAME_OFFER_SIMILARITY;
+  }
+
+  /** Gom các bài cùng người đăng cùng món: [{ listing: bài mới nhất, members }]. */
+  function groupListings(listings) {
+    const byAuthor = new Map();
+    return [...listings].sort(compareNewest).reduce((groups, item) => {
+      const own = byAuthor.get(item.authorName) || [];
+      const group = item.authorName ? own.find((candidate) => isSameOffer(candidate.listing, item)) : undefined;
+      if (group) {
+        group.members.push(item);
+        return groups;
+      }
+      const created = { listing: item, members: [item] };
+      byAuthor.set(item.authorName, [...own, created]);
+      groups.push(created);
+      return groups;
+    }, []);
+  }
+
+  const uniqueListings = (listings) => groupListings(listings).map((group) => group.listing);
+
+  // Kết quả AI dùng lại được cho một bài: của chính nó, của khoá tạm trước đó, hoặc của bản rao cùng giá.
+  function sharedAnalysis(listing, members, analyses) {
+    const keys = [listing.key, listing.formerKey, ...members.flatMap((member) => [member.key, member.formerKey])];
+    return keys.map((key) => key && analyses[key]).find((analysis) => analysis && analysis.listedPrice === listing.price);
+  }
+
+  /** Bản mới của analyses, thêm kết quả cho các bản rao trùng cùng giá (không hỏi AI lại). */
+  function carryAnalyses(listings, analyses) {
+    const known = analyses || {};
+    const added = groupListings(listings).flatMap(({ members }) =>
+      members.flatMap((member) => {
+        const found = known[member.key] ? undefined : sharedAnalysis(member, members, known);
+        return found ? [[member.key, found]] : [];
+      })
+    );
+    return { ...known, ...Object.fromEntries(added) };
   }
 
   /** Giá so với giá tham khảo (0.7 = rẻ hơn 30%); null khi không có mốc. */
@@ -160,11 +215,12 @@
       return words.every((word) => haystack.includes(word));
     };
     const keeps = { good: (verdict) => verdict === 'good', worth: (verdict) => verdict !== 'high', all: () => true };
-    return uniqueListings(listings)
-      .filter((listing) => !hiddenAuthors.includes(listing.authorName))
-      .map((listing) => {
-        const analysis = (analyses || {})[listing.key] || null;
-        return { listing, analysis, verdict: analysis ? analysis.verdict : 'pending' };
+    const known = carryAnalyses(listings, analyses);
+    return groupListings(listings)
+      .filter(({ listing }) => !hiddenAuthors.includes(listing.authorName))
+      .map(({ listing, members }) => {
+        const analysis = known[listing.key] || null;
+        return { listing, memberKeys: members.map((member) => member.key), analysis, verdict: analysis ? analysis.verdict : 'pending' };
       })
       .filter((row) => !(row.analysis && row.analysis.isSale === false) && (keeps[filter] || keeps.worth)(row.verdict) && matches(row))
       .sort(
@@ -194,15 +250,19 @@
    * MAX_ALERTS, bài rẻ hơn mốc nhiều nhất báo trước. Trả về { alerts, sent } (sent là bản mới).
    */
   function saleDealAlerts({ listings, analyses, sent, now }) {
-    const hits = uniqueListings(listings)
-      .filter((listing) => {
-        const analysis = (analyses || {})[listing.key];
-        return analysis && analysis.isSale && analysis.verdict === 'good' && !(sent || {})[listing.key] && listing.firstSeenAt > now - ALERT_WINDOW_MS;
+    const known = carryAnalyses(listings, analyses);
+    // Đã báo bản rao này (hoặc bản trùng với giá không cao hơn) thì thôi; rao lại rẻ hơn thì báo tiếp.
+    const wasSent = ({ listing, members }) => members.some((member) => (sent || {})[member.key] && member.price <= listing.price);
+    const hits = groupListings(listings)
+      .filter((group) => {
+        const analysis = known[group.listing.key];
+        return analysis && analysis.isSale && analysis.verdict === 'good' && group.listing.firstSeenAt > now - ALERT_WINDOW_MS && !wasSent(group);
       })
-      .sort((a, b) => (priceRatio(analyses[a.key]) ?? 1) - (priceRatio(analyses[b.key]) ?? 1))
+      .map((group) => group.listing)
+      .sort((a, b) => (priceRatio(known[a.key]) ?? 1) - (priceRatio(known[b.key]) ?? 1))
       .slice(0, MAX_ALERTS);
     return {
-      alerts: hits.map((listing) => alertOf(listing, analyses[listing.key])),
+      alerts: hits.map((listing) => alertOf(listing, known[listing.key])),
       sent: { ...(sent || {}), ...Object.fromEntries(hits.map((listing) => [listing.key, now])) },
     };
   }
@@ -217,6 +277,7 @@
     buildListing,
     mergeListings,
     uniqueListings,
+    carryAnalyses,
     priceRatio,
     selectRows,
     saleDealAlerts,

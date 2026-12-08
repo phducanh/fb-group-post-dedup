@@ -204,8 +204,9 @@
       aiMatches: ai.cache,
     });
 
+    const saleAnalyses = root.AuctionSale ? root.AuctionSale.carryAnalyses(data.sales, data.saleAnalyses) : data.saleAnalyses;
     const saleDeals = root.AuctionSale
-      ? root.AuctionSale.saleDealAlerts({ listings: data.sales, analyses: data.saleAnalyses, sent: data.state.saleDeals, now })
+      ? root.AuctionSale.saleDealAlerts({ listings: data.sales, analyses: saleAnalyses, sent: data.state.saleDeals, now })
       : { alerts: [], sent: {} };
 
     const health = healthAlert(data.health, data.state);
@@ -240,6 +241,7 @@
         [AI_CACHE_KEY]: data.aiCache,
         [AI_USAGE_KEY]: data.aiUsage,
         [AI_STATUS_KEY]: data.aiStatus,
+        [SALE_ANALYSES_KEY]: data.saleAnalyses,
       },
       {
         [WATCH_KEY]: watch.next,
@@ -250,6 +252,7 @@
         [AI_CACHE_KEY]: AuctionAlerts.pruneByKeys(ai.cache, records),
         [AI_USAGE_KEY]: ai.usage,
         [AI_STATUS_KEY]: ai.status,
+        [SALE_ANALYSES_KEY]: saleAnalyses,
       }
     );
     return { notified: outgoing.length, data };
@@ -340,6 +343,7 @@
     const pass = await AuctionSaleAi[method]({
       listings: data.sales,
       analyses: data.saleAnalyses,
+      deals: data.settings.deals,
       history: data.history,
       usage: data.aiUsage,
       now,
@@ -351,10 +355,10 @@
     });
     if (!pass.called) return pass;
     const fresh = await chrome.storage.local.get([SALES_KEY, SALE_ANALYSES_KEY]);
-    const analyses = AuctionAlerts.pruneByKeys(
-      { ...(fresh[SALE_ANALYSES_KEY] || {}), ...pass.analyses },
-      Object.values(fresh[SALES_KEY] || {})
-    );
+    const listings = Object.values(fresh[SALES_KEY] || {});
+    // Chép sang bản trùng trước khi bỏ kết quả của bài không còn.
+    const carried = root.AuctionSale.carryAnalyses(listings, { ...(fresh[SALE_ANALYSES_KEY] || {}), ...pass.analyses });
+    const analyses = AuctionAlerts.pruneByKeys(carried, listings);
     await chrome.storage.local.set({ [SALE_ANALYSES_KEY]: analyses, [AI_USAGE_KEY]: pass.usage, [AI_STATUS_KEY]: pass.status });
     return pass;
   }
@@ -389,9 +393,21 @@
     return enqueue(() => tick());
   }
 
+  // Lượt quét vừa ghi bài bán mới: phân tích ngay (vẫn giữ giãn cách) và báo luôn nếu có kèo hời.
+  async function analyzeNewSales(now = Date.now()) {
+    const { enabled, sales } = (await readAll()).settings.ai;
+    if (!enabled || !sales) return;
+    const pass = await aiSalePass('runPass', now);
+    if (pass.called && pass.status.ok) await check(now);
+  }
+
   function onStorageChanged(changes, area) {
-    if (area !== 'local' || !changes[AUCTIONS_KEY]) return Promise.resolve();
-    return enqueue(() => check());
+    if (area !== 'local') return Promise.resolve();
+    const tasks = [
+      ...(changes[AUCTIONS_KEY] ? [enqueue(() => check())] : []),
+      ...(changes[SALES_KEY] ? [enqueue(() => analyzeNewSales())] : []),
+    ];
+    return Promise.all(tasks);
   }
 
   // Bấm thông báo: mở link bài (chỉ nhận link Facebook do chính extension đặt trong id).

@@ -43,6 +43,7 @@
     auctionDeals: isDealList,
     auctionMaxAgeDays: (value) => Number.isFinite(value) && value > 0,
     auctionSkipLocked: (value) => typeof value === 'boolean',
+    auctionMaxPosts: (value) => Number.isInteger(value) && value > 0,
     auctionReminders: (value) => ['off', 'watched', 'all'].includes(value),
     auctionBackgroundSweep: (value) => ['off', 'watched', 'all'].includes(value),
     auctionPace: (value) => ['fast', 'normal', 'careful'].includes(value),

@@ -62,6 +62,9 @@
   // Ô ảnh nhỏ trong lưới nhiều ảnh vẫn lớn hơn avatar (40px) nhiều.
   const GALLERY_MIN_SIDE = 80;
   const MAX_POST_IMAGES = 30;
+  // Số bài lưu tối đa (chọn ở Cài đặt), áp riêng cho bài đấu giá và bài đăng bán.
+  const MAX_POSTS_OPTIONS = Object.freeze([500, 1000, 2000, 5000]);
+  const DEFAULT_MAX_POSTS = 2000;
   const MORE_IMAGES_PATTERN = /^\+\s*(\d{1,3})$/;
 
   // "start", "step", "bước" đứng một mình còn là tên người hay chữ thường ngày: phải có số đi kèm.
@@ -955,6 +958,8 @@
   }
 
   const api = {
+    MAX_POSTS_OPTIONS,
+    DEFAULT_MAX_POSTS,
     ANIME_GROUPS,
     DEFAULT_GROUPS,
     isAnimeGroup,

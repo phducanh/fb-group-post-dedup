@@ -4,7 +4,7 @@
   "short_name": "Post Dedup",
   "version": "1.3.0",
   "description": "Thu gọn hoặc ẩn các bài trùng nội dung của cùng một người đăng ở nhiều nhóm trên bảng tin, để bạn không đọc lại.",
-  "permissions": ["storage", "alarms", "notifications"],
+  "permissions": ["storage", "unlimitedStorage", "alarms", "notifications"],
   "background": {
     "service_worker": "background.js"
   },
