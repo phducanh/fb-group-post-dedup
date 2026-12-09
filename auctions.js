@@ -701,7 +701,7 @@
 
   const timeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
-  const STEP_LABELS = { group: 'Nhóm', search: 'Tìm link', post: 'Bài' };
+  const STEP_LABELS = { group: 'Nhóm', search: 'Bổ sung link', post: 'Bài' };
 
   // Một dòng nhật ký: bước nào, dừng vì sao, thấy bao nhiêu bài trên trang / nhận được bao nhiêu bài đấu giá.
   function logLine(entry) {

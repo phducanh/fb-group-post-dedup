@@ -7,11 +7,11 @@
 
   // Cùng thứ tự các bước chạy trong auction-sweep.js.
   const STEPS = [
-    ['known', 'Cập nhật bài đã có', 'Mở lại link để lấy giá, hạn mới nhất'],
-    ['final', 'Quét giá chốt', 'Bài đã kết thúc mà chưa có giá cuối'],
-    ['search', 'Tìm link bài', 'Bài chưa có link thật'],
-    ['group', 'Tìm bài mới trong nhóm', 'Cuộn bảng tin của các nhóm đã chọn'],
-    ['new', 'Đọc bài mới', 'Mở từng bài vừa tìm thấy'],
+    ['known', 'Làm mới bài cũ', 'Mở lại link để lấy giá, hạn mới nhất'],
+    ['final', 'Lấy giá chốt', 'Bài đã kết thúc mà chưa có giá cuối'],
+    ['search', 'Bổ sung link thiếu', 'Bài chỉ có link tìm kiếm, chưa có link thật'],
+    ['group', 'Cuộn nhóm tìm bài mới', 'Cuộn bảng tin các nhóm đã chọn để thấy bài chưa có trong danh sách'],
+    ['new', 'Đọc chi tiết bài mới', 'Mở từng bài vừa thấy để đọc giá, hạn, bình luận'],
   ];
   const STEPS_KEY = 'scanMenuSteps';
 

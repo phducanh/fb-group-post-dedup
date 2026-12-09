@@ -689,7 +689,7 @@ test('automatic sweeps respect quiet hours and the hourly cap, and each one is l
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('a sweep status left "running" by a previous run is cleared when the app starts again', async () => {
-  const interrupted = { running: true, phase: 'Đang đọc bài mới 5/25', startedAt: 1000, updatedAt: 2000, log: [{ mode: 'group' }] };
+  const interrupted = { running: true, phase: 'Đang đọc chi tiết bài mới 5/25', startedAt: 1000, updatedAt: 2000, log: [{ mode: 'group' }] };
   const env = loadBackground({ local: { auctionSweepStatus: interrupted } });
   await settle();
 
@@ -701,7 +701,7 @@ test('a sweep status left "running" by a previous run is cleared when the app st
 });
 
 test('after an interrupted sweep a new sweep can start straight away', async () => {
-  const env = loadBackground({ local: { auctionSweepStatus: { running: true, phase: 'Đang đọc bài mới 5/25', updatedAt: Date.now() - 60 * 60 * 1000 } } });
+  const env = loadBackground({ local: { auctionSweepStatus: { running: true, phase: 'Đang đọc chi tiết bài mới 5/25', updatedAt: Date.now() - 60 * 60 * 1000 } } });
   await settle();
 
   assert.equal((await env.send({ type: 'startAuctionSweep' })).running, true);

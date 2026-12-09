@@ -255,7 +255,7 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   storage.area('local').set({
     auctionSweepStatus: {
       running: true,
-      phase: 'Đang tìm bài mới trong nhóm 1/2',
+      phase: 'Đang cuộn nhóm tìm bài mới 1/2',
       startedAt: now - 4 * MIN - 12000,
       updatedAt: now,
       progress: {
@@ -263,9 +263,9 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
         total: 6,
         current: { mode: 'group', kind: 'group', group: '316605308060947', postId: null, url: 'https://www.facebook.com/groups/316605308060947/' },
         byKind: [
-          { kind: 'known', label: 'Cập nhật bài đã có', done: 3, total: 3 },
-          { kind: 'group', label: 'Tìm bài mới trong nhóm', done: 0, total: 2 },
-          { kind: 'search', label: 'Tìm link bài', done: 0, total: 1 },
+          { kind: 'known', label: 'Làm mới bài cũ', done: 3, total: 3 },
+          { kind: 'group', label: 'Cuộn nhóm tìm bài mới', done: 0, total: 2 },
+          { kind: 'search', label: 'Bổ sung link thiếu', done: 0, total: 1 },
         ],
       },
       log: [

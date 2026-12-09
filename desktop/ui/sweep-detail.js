@@ -8,7 +8,7 @@
   const HOUR_MS = 60 * MINUTE_MS;
   const TICK_MS = SECOND_MS;
   const SWEEP_OUTCOMES = { done: 'Quét xong', stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
-  const STEP_LABELS = { group: 'Nhóm', search: 'Tìm link', post: 'Bài' };
+  const STEP_LABELS = { group: 'Nhóm', search: 'Bổ sung link', post: 'Bài' };
   const timeOnly = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   // "5 giây", "3 phút 5 giây", "1 giờ 5 phút".

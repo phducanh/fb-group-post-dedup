@@ -15,7 +15,7 @@ const groupName = (key) => names[key] || '';
 function runningSweep(overrides = {}) {
   return {
     running: true,
-    phase: 'Đang tìm bài mới trong nhóm 1/2',
+    phase: 'Đang cuộn nhóm tìm bài mới 1/2',
     startedAt: NOW - 3 * MIN - 5 * SEC,
     updatedAt: NOW - 10 * SEC,
     progress: {
@@ -23,8 +23,8 @@ function runningSweep(overrides = {}) {
       total: 5,
       current: { mode: 'group', kind: 'group', group: GROUP, postId: null, url: `https://www.facebook.com/groups/${GROUP}/` },
       byKind: [
-        { kind: 'known', label: 'Cập nhật bài đã có', done: 2, total: 3 },
-        { kind: 'group', label: 'Tìm bài mới trong nhóm', done: 0, total: 2 },
+        { kind: 'known', label: 'Làm mới bài cũ', done: 2, total: 3 },
+        { kind: 'group', label: 'Cuộn nhóm tìm bài mới', done: 0, total: 2 },
       ],
     },
     log: [{ mode: 'post', group: GROUP, postId: '111', reason: 'không mở được bài' }],
@@ -43,7 +43,7 @@ test('a running sweep shows the phase, overall step, what is open now and per-ki
   const detail = describeSweep(runningSweep(), { now: NOW, groupName });
 
   assert.equal(detail.title, 'Đang quét');
-  assert.equal(detail.phase, 'Đang tìm bài mới trong nhóm 1/2');
+  assert.equal(detail.phase, 'Đang cuộn nhóm tìm bài mới 1/2');
   assert.equal(detail.isRunning, true);
   const facts = Object.fromEntries(detail.facts);
   assert.equal(facts['Bước'], '3/5');
@@ -54,8 +54,8 @@ test('a running sweep shows the phase, overall step, what is open now and per-ki
   assert.deepEqual(
     detail.kinds.map(({ label, done, total }) => [label, done, total]),
     [
-      ['Cập nhật bài đã có', 2, 3],
-      ['Tìm bài mới trong nhóm', 0, 2],
+      ['Làm mới bài cũ', 2, 3],
+      ['Cuộn nhóm tìm bài mới', 0, 2],
     ]
   );
 });
@@ -117,7 +117,7 @@ test('an old status without progress still renders', () => {
 });
 
 test('logText marks a step without reason as done', () => {
-  assert.equal(logText({ mode: 'search', group: GROUP }, groupName), 'Tìm link Đồ cổ Hà Nội: xong');
+  assert.equal(logText({ mode: 'search', group: GROUP }, groupName), 'Bổ sung link Đồ cổ Hà Nội: xong');
 });
 
 test('a log line for a post shows how long it took and how many comments were read', () => {

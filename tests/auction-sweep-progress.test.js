@@ -25,7 +25,7 @@ test('a running sweep reports the current step and per-kind progress', async () 
   assert.equal(progress.current.mode, 'group');
   assert.equal(progress.current.group, GROUP_A);
   assert.match(progress.current.url, new RegExp(`/groups/${GROUP_A}/`));
-  assert.deepEqual(JSON.parse(JSON.stringify(progress.byKind)), [{ kind: 'group', label: 'Tìm bài mới trong nhóm', done: 0, total: 2 }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(progress.byKind)), [{ kind: 'group', label: 'Cuộn nhóm tìm bài mới', done: 0, total: 2 }]);
 });
 
 test('progress advances with each finished step', async () => {

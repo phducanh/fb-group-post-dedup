@@ -294,7 +294,7 @@
       'div',
       { class: 'history-tools' },
       h('div', { class: 'segmented', role: 'group', 'aria-label': 'Cách xem' }, segments),
-      button(finals ? `Quét giá chốt (${finals})` : 'Quét giá chốt', () => scanFinals(ctx), { disabled: finals === 0 || Boolean(ctx.state.sweep.running), title: 'Mở lại các bài đã kết thúc để lấy giá cuối' }),
+      button(finals ? `Quét giá chốt (${finals})` : 'Lấy giá chốt', () => scanFinals(ctx), { disabled: finals === 0 || Boolean(ctx.state.sweep.running), title: 'Mở lại các bài đã kết thúc để lấy giá cuối' }),
       button(groupLabel, () => groupNow(ctx), { disabled: isGrouping || pendingGroups === 0, title: 'Gửi tên món, mô tả và ảnh tới ' + root.AuctionAlerts.AI_PROVIDERS[ctx.state.alertSettings.ai.provider].name + ' để xếp loại; không gửi tên người bán' }),
       button('Gom lại từ đầu', () => regroup(ctx), { disabled: isGrouping || Object.keys(ctx.state.history).length === 0, title: 'Hỏi lại AI theo quy tắc hiện tại; món đã sửa bằng ghi chú được giữ' }),
       button('Xuất CSV…', () => exportCsv(ctx), { disabled: Object.keys(ctx.state.history).length === 0 })

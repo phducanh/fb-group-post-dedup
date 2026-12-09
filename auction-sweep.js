@@ -283,19 +283,19 @@
   }
 
   const PHASES = {
-    known: 'Đang cập nhật bài đã có',
-    final: 'Đang quét giá chốt',
-    search: 'Đang tìm link bài',
-    group: 'Đang tìm bài mới trong nhóm',
-    new: 'Đang đọc bài mới',
+    known: 'Đang làm mới bài cũ',
+    final: 'Đang lấy giá chốt',
+    search: 'Đang bổ sung link thiếu',
+    group: 'Đang cuộn nhóm tìm bài mới',
+    new: 'Đang đọc chi tiết bài mới',
   };
 
   const PROGRESS_LABELS = {
-    known: 'Cập nhật bài đã có',
-    final: 'Quét giá chốt',
-    search: 'Tìm link bài',
-    group: 'Tìm bài mới trong nhóm',
-    new: 'Đọc bài mới',
+    known: 'Làm mới bài cũ',
+    final: 'Lấy giá chốt',
+    search: 'Bổ sung link thiếu',
+    group: 'Cuộn nhóm tìm bài mới',
+    new: 'Đọc chi tiết bài mới',
   };
 
   const kindOf = (step) => (step.mode === 'group' ? 'group' : step.kind);
