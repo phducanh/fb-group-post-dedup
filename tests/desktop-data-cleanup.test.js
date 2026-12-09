@@ -66,6 +66,7 @@ test('planCleanup empties keys instead of dropping them and uses lists where sto
 
   assert.deepEqual(writes, {
     auctionHistory: {},
+    auctionLiveGroups: {},
     auctionPriceLog: {},
     auctionWatch: {},
     auctionMyBids: {},

@@ -364,3 +364,54 @@ test('a reply that sorts nothing counts as a failure', async () => {
   assert.equal(result.status.ok, false);
   assert.deepEqual(result.assigned, {});
 });
+
+const liveRecord = (key, overrides = {}) => record(key, { deadlineAt: NOW + DAY, deepScannedAt: NOW - MIN, ...overrides });
+
+test('only unfinished posts with a product name are offered as live entries', () => {
+  const records = [
+    liveRecord('open'),
+    liveRecord('bought', { boughtOut: true }),
+    liveRecord('gone', { unavailable: true }),
+    liveRecord('ended', { deadlineAt: ENDED }),
+    liveRecord('nameless', { product: ' ' }),
+    liveRecord('unknown-deadline', { deadlineAt: null, updatedAt: NOW - MIN }),
+  ];
+
+  const live = history.liveEntries(records, NOW);
+
+  assert.deepEqual(live.map((entry) => entry.key), ['open', 'unknown-deadline']);
+  assert.equal(live[0].endedAt, NOW + DAY);
+});
+
+test('live posts are classified after the history, reusing its type names, and stay out of the history', async () => {
+  const stored = { a: entry('a', 1, { model: 'DX Gao Tiger', group: 'DX Gao Tiger', category: 'Super Sentai' }) };
+  const live = history.liveEntries([liveRecord('x', { product: 'dx gao tiger' })], NOW);
+  const fetchImpl = reply(JSON.stringify([answerFor(0, 'dx gao tiger')]));
+
+  const result = await pass({ history: stored, live, liveGroups: {}, fetchImpl });
+  const liveGroups = aiGroup.applyLive({}, result.assigned, ['x']);
+
+  assert.equal(result.target, 'live');
+  assert.deepEqual(liveGroups.x, { model: 'DX Gao Tiger', group: 'DX Gao Tiger', category: 'Super Sentai', product: 'dx gao tiger' });
+  assert.equal(aiGroup.pendingLive(live, liveGroups).length, 0);
+  assert.equal(aiGroup.waitingEntries(stored, aiGroup.pendingLive(live, liveGroups)).length, 0);
+});
+
+test('history entries are asked about before live posts, and a done pass reports nothing to do', async () => {
+  const live = history.liveEntries([liveRecord('x')], NOW);
+
+  const first = await pass({ history: { b: entry('b', 2) }, live, liveGroups: {}, fetchImpl: reply(JSON.stringify([answerFor(0, 'Luffy')])) });
+  const done = await pass({ history: {}, live, liveGroups: { x: { model: 'Luffy', group: 'Luffy', category: 'One Piece', product: 'Figure Luffy Gear 5' } }, fetchImpl: reply('[]') });
+
+  assert.equal(first.target, undefined);
+  assert.deepEqual(Object.keys(first.assigned), ['b']);
+  assert.deepEqual([done.called, done.reason], [false, 'done']);
+});
+
+test('a live post whose product changed is asked again, and finished posts are dropped from the live groups', () => {
+  const live = history.liveEntries([liveRecord('x', { product: 'Mới' }), liveRecord('y')], NOW);
+  const liveGroups = { x: { model: 'Cũ', group: 'Cũ', category: '', product: 'Cũ' }, z: { model: 'Z', group: 'Z', category: '', product: 'Z' } };
+
+  assert.deepEqual(aiGroup.pendingLive(live, liveGroups).map((entry) => entry.key), ['x', 'y']);
+  assert.deepEqual(Object.keys(aiGroup.applyLive(liveGroups, {}, ['x', 'y'])), ['x']);
+});

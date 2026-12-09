@@ -82,6 +82,21 @@
     return [{ key: record.key, product, price, bidCount: record.bidCount || 0, ...sharedFields(record, now) }];
   }
 
+  /**
+   * Bài còn đấu được (chưa xong, còn tên món) dưới dạng mục cùng dạng lịch sử để AI xếp loại:
+   * { key, product, condition, endedAt = hạn dự kiến }. Không tính vào thống kê giá.
+   */
+  function liveEntries(records, now) {
+    return (records || [])
+      .filter((record) => !isFinished(record, now) && String(record.product || '').trim())
+      .map((record) => ({
+        key: record.key,
+        product: String(record.product).trim(),
+        condition: record.condition || '',
+        endedAt: record.deadlineAt || record.updatedAt || now,
+      }));
+  }
+
   const withoutGroup = ({ model, group, category, pinned, ...rest }) => rest;
 
   // Giữ mức giá cao nhất từng thấy. Nhóm hàng đã gán giữ nguyên trừ khi tên món đổi (phải gom lại).
@@ -215,7 +230,7 @@
       .sort((a, b) => b.count - a.count || a.group.localeCompare(b.group, 'vi'));
   }
 
-  const api = { tokensOf, isSimilar, recordKeyOf, entriesOf, mergeHistory, findSimilar, typeNameOf, groupStats, appendPricePoints, MAX_ENTRIES };
+  const api = { tokensOf, isSimilar, recordKeyOf, entriesOf, liveEntries, mergeHistory, findSimilar, typeNameOf, groupStats, appendPricePoints, MAX_ENTRIES };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

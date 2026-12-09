@@ -50,7 +50,7 @@
       label: 'Lịch sử giá',
       hint: 'Giá chốt các phiên cũ (dùng để gợi ý giá) và biểu đồ giá từng bài.',
       count: sizeOfKey('auctionHistory'),
-      writes: clearKeys(['auctionHistory', 'auctionPriceLog']),
+      writes: clearKeys(['auctionHistory', 'auctionLiveGroups', 'auctionPriceLog']),
     },
     {
       id: 'watch',
@@ -98,7 +98,7 @@
   ];
 
   // Khoá local cần đọc để đếm và tính phần ghi.
-  const KEYS = ['auctions', 'auctionSamples', 'auctionSkipped', 'auctionFinished', 'auctionSweepStatus', 'auctionHistory', 'auctionPriceLog', 'auctionWatch', 'auctionMyBids', 'auctionNotifications', 'auctionHiddenAuthors', 'auctionAiCache', 'saleListings', 'saleAnalyses', 'yahooAuctions', 'yahooMarket'];
+  const KEYS = ['auctions', 'auctionSamples', 'auctionSkipped', 'auctionFinished', 'auctionSweepStatus', 'auctionHistory', 'auctionLiveGroups', 'auctionPriceLog', 'auctionWatch', 'auctionMyBids', 'auctionNotifications', 'auctionHiddenAuthors', 'auctionAiCache', 'saleListings', 'saleAnalyses', 'yahooAuctions', 'yahooMarket'];
 
   /** Các nhóm hiện trên giao diện kèm số mục. features: { yahoo: boolean }. */
   function listCategories(local, now, features = {}) {

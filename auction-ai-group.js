@@ -5,6 +5,7 @@
 // bản, thật/fake); tên loại do app ghép từ các thuộc tính đó nên bộ phận lẻ hay hàng fake không thể lẫn vào
 // hàng nguyên. Kết quả ghi vào mục lịch sử (`model`, `group`, `category`) nên đi theo sao lưu và đồng bộ.
 // `model: ''` = đã hỏi nhưng không tìm được tên chuẩn (không hỏi lại; loại lấy theo tên ghi trên bài). Không gửi tên người bán.
+// Bài đang diễn ra cũng được xếp (sau khi lịch sử xong) vào `liveGroups` riêng, không lẫn vào lịch sử giá.
 // `pinned` = người dùng đã sửa bằng ghi chú: giữ khi gom lại từ đầu và làm ví dụ cho các món sau.
 (function (root) {
   const isNode = typeof module !== 'undefined' && module.exports;
@@ -97,8 +98,17 @@
       .sort((a, b) => b.endedAt - a.endedAt);
   }
 
-  /** Mọi mục còn phải hỏi AI. */
-  const waitingEntries = (history) => [...uncategorizedEntries(history), ...pendingEntries(history)];
+  /**
+   * Bài đang diễn ra (từ liveEntries) chưa được xếp loại, hoặc đã đổi tên món kể từ lần xếp trước.
+   * Loại của chúng nằm ở `liveGroups` { khoá: { model, group, category, product } }, tách khỏi lịch sử giá.
+   */
+  function pendingLive(live, liveGroups) {
+    const stored = liveGroups || {};
+    return (live || []).filter((entry) => !stored[entry.key] || stored[entry.key].product !== entry.product);
+  }
+
+  /** Mọi mục còn phải hỏi AI (live: kết quả của pendingLive). */
+  const waitingEntries = (history, live = []) => [...uncategorizedEntries(history), ...pendingEntries(history), ...live];
 
   /** Tên món đã có, nhiều mục nhất trước: [{ model, category }]. */
   function knownModels(history) {
@@ -275,6 +285,15 @@
     );
   }
 
+  /** Loại mới của bài đang diễn ra; bỏ bài không còn trong `liveKeys` (đã xong hoặc đã bị dọn). */
+  function applyLive(liveGroups, assigned, liveKeys) {
+    const merged = { ...(liveGroups || {}) };
+    Object.entries(assigned || {}).forEach(([key, answer]) => {
+      merged[key] = { model: answer.model, group: answer.group, category: answer.category, product: answer.product };
+    });
+    return Object.fromEntries(Object.entries(merged).filter(([key]) => liveKeys.includes(key)));
+  }
+
   /** Bỏ mọi loại đã gán để gom lại từ đầu, trừ món người dùng đã sửa. */
   function clearGroups(history) {
     return Object.fromEntries(
@@ -392,16 +411,21 @@
    * Một lượt gom: { called: false, reason } khi không gọi, hoặc { called: true, assigned, images, usage, status }
    * (images: số ảnh gửi kèm được).
    */
-  async function runPass({ history, usage, now, settings, ignoreGap = false, ...rest }) {
+  async function runPass({ history, live = [], liveGroups = {}, usage, now, settings, ignoreGap = false, ...rest }) {
     const unsorted = uncategorizedEntries(history);
     const pending = pendingEntries(history);
-    if (unsorted.length === 0 && pending.length === 0) return { called: false, reason: 'done' };
+    const livePending = pendingLive(live, liveGroups);
+    if (unsorted.length === 0 && pending.length === 0 && livePending.length === 0) return { called: false, reason: 'done' };
     if (!settings.apiKey) return { called: false, reason: 'no-key' };
     // Người dùng bấm gom (ignoreGap) thì chạy ngay, kể cả đang tạm nghỉ sau lỗi.
     if (!ignoreGap && !canCall(usage, now)) return { called: false, reason: 'limit' };
     if (unsorted.length > 0) return categorize({ ...rest, batch: unsorted.slice(0, MAX_NAMES_PER_CALL), usage, now, settings });
-    const batch = pending.slice(0, MAX_ITEMS_PER_CALL);
-    return ask({ ...rest, batch, known: knownModels(history), examples: correctedExamples(history), usage, now, settings });
+    // Lịch sử xếp xong mới tới bài đang diễn ra, để chúng dùng lại đúng tên loại của phiên đã xong.
+    const isLive = pending.length === 0;
+    const batch = (isLive ? livePending : pending).slice(0, MAX_ITEMS_PER_CALL);
+    const known = knownModels(isLive ? { ...liveGroups, ...history } : history);
+    const pass = await ask({ ...rest, batch, known, examples: correctedExamples(history), usage, now, settings });
+    return isLive ? { ...pass, target: 'live' } : pass;
   }
 
   function correctionNotes(entry, hint) {
@@ -438,7 +462,7 @@
     return { ...pass, assigned: { [key]: note && answer.model ? { ...answer, pinned: true } : answer } };
   }
 
-  const api = { MAX_ITEMS_PER_CALL, imageUrlsOf, loadImage, fitToBudget, pendingEntries, waitingEntries, BIG_GROUPS, knownModels, productDetails, buildPrompt, buildParts, groupName, parseGroups, applyGroups, clearGroups, runPass, runOne };
+  const api = { MAX_ITEMS_PER_CALL, imageUrlsOf, loadImage, fitToBudget, pendingEntries, pendingLive, waitingEntries, BIG_GROUPS, knownModels, productDetails, buildPrompt, buildParts, groupName, parseGroups, applyGroups, applyLive, clearGroups, runPass, runOne };
 
   if (isNode) {
     module.exports = api;

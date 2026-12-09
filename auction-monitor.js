@@ -12,6 +12,8 @@
   const AUCTIONS_KEY = 'auctions';
   const WATCH_KEY = 'auctionWatch';
   const HISTORY_KEY = 'auctionHistory';
+  // Loại của bài đang diễn ra (xếp cùng bộ loại với lịch sử giá, không tính vào thống kê giá).
+  const LIVE_GROUPS_KEY = 'auctionLiveGroups';
   const HEALTH_KEY = 'auctionHealth';
   const MYBIDS_KEY = 'auctionMyBids';
   const PRICE_LOG_KEY = 'auctionPriceLog';
@@ -82,6 +84,7 @@
       PRICE_LOG_KEY,
       AUTO_SWEEP_LOG_KEY,
       HISTORY_KEY,
+      LIVE_GROUPS_KEY,
       HEALTH_KEY,
       STATE_KEY,
       STATUS_KEY,
@@ -102,6 +105,7 @@
       priceLog: local[PRICE_LOG_KEY] || {},
       autoSweepLog: local[AUTO_SWEEP_LOG_KEY] || [],
       history: local[HISTORY_KEY] || {},
+      liveGroups: local[LIVE_GROUPS_KEY] || {},
       health: local[HEALTH_KEY] || [],
       state: local[STATE_KEY] || {},
       status: local[STATUS_KEY] || {},
@@ -286,8 +290,11 @@
     const { AuctionAiGroup } = root;
     if (!AuctionAiGroup || typeof fetch !== 'function') return { called: false, reason: 'unsupported' };
     const data = await readAll();
+    const live = root.AuctionHistory.liveEntries(data.records, now);
     const pass = await AuctionAiGroup[method]({
       history: data.history,
+      live,
+      liveGroups: data.liveGroups,
       records: data.records,
       usage: data.aiUsage,
       now,
@@ -298,10 +305,14 @@
       ...extra,
     });
     if (!pass.called) return pass;
-    const fresh = (await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY] || {};
-    const history = AuctionAiGroup.applyGroups(fresh, pass.assigned);
-    await chrome.storage.local.set({ [HISTORY_KEY]: history, [AI_USAGE_KEY]: pass.usage, [AI_STATUS_KEY]: pass.status });
-    return { ...pass, grouped: Object.keys(pass.assigned).length, remaining: AuctionAiGroup.waitingEntries(history).length };
+    const stored = await chrome.storage.local.get([HISTORY_KEY, LIVE_GROUPS_KEY]);
+    const isLivePass = pass.target === 'live';
+    const history = isLivePass ? stored[HISTORY_KEY] || {} : AuctionAiGroup.applyGroups(stored[HISTORY_KEY] || {}, pass.assigned);
+    const liveGroups = isLivePass ? AuctionAiGroup.applyLive(stored[LIVE_GROUPS_KEY], pass.assigned, live.map((entry) => entry.key)) : data.liveGroups;
+    const grouped = isLivePass ? { [LIVE_GROUPS_KEY]: liveGroups } : { [HISTORY_KEY]: history };
+    await chrome.storage.local.set({ ...grouped, [AI_USAGE_KEY]: pass.usage, [AI_STATUS_KEY]: pass.status });
+    const waiting = AuctionAiGroup.waitingEntries(history, AuctionAiGroup.pendingLive(live, liveGroups));
+    return { ...pass, grouped: Object.keys(pass.assigned).length, remaining: waiting.length };
   }
 
   const groupHistoryPass = (now, options) => aiHistoryPass('runPass', now, options);
@@ -325,7 +336,7 @@
     return enqueue(async () => {
       if (reset) {
         const stored = (await chrome.storage.local.get(HISTORY_KEY))[HISTORY_KEY] || {};
-        await chrome.storage.local.set({ [HISTORY_KEY]: root.AuctionAiGroup.clearGroups(stored) });
+        await chrome.storage.local.set({ [HISTORY_KEY]: root.AuctionAiGroup.clearGroups(stored), [LIVE_GROUPS_KEY]: {} });
       }
       const pass = await groupHistoryPass(Date.now(), { ignoreGap: true });
       if (!pass.called) return { ok: pass.reason === 'done', grouped: 0, images: 0, remaining: pass.reason === 'done' ? 0 : null, reason: pass.reason };

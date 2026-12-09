@@ -4,10 +4,10 @@
 // quyết định giá mua; lọc theo ô tìm kiếm trên đầu trang.
 (function (root) {
   const { h, icon, swapIfChanged } = root.AppDom;
-  const { formatMoney, formatDateTime } = root.AppFormat;
+  const { formatMoney, formatDateTime, formatRemaining } = root.AppFormat;
   const { filterRecords } = root.AuctionFilter;
-  const { groupStats, typeNameOf, recordKeyOf } = root.AuctionHistory;
-  const { needsFinalScan } = root.AuctionCore;
+  const { groupStats, typeNameOf, recordKeyOf, liveEntries } = root.AuctionHistory;
+  const { needsFinalScan, highestPrice, normalize } = root.AuctionCore;
   const FACEBOOK_URL = /^https:\/\/(?:www|web)\.facebook\.com\//;
   const SHOWN = 200;
   const MODES = [['sessions', 'Theo phiên'], ['groups', 'Theo loại hàng']];
@@ -160,7 +160,54 @@
     return h('span', { class: 'row-thumb', 'aria-hidden': 'true' }, icon('chart', 20), image);
   }
 
-  function groupDetail(ctx, stats) {
+  /**
+   * Bài đang diễn ra đã được AI xếp loại, theo tên loại: Map<tên chuẩn hoá, [{ record, name }]>, sắp hết hạn
+   * trước. Ô tìm kiếm lọc cả tên loại lẫn tên bài.
+   */
+  function liveByType(ctx) {
+    const liveKeys = new Set(liveEntries(ctx.state.records, ctx.now).map((entry) => entry.key));
+    const query = normalize(ctx.ui.historyQuery || '');
+    const byType = new Map();
+    ctx.state.records
+      .filter((record) => liveKeys.has(record.key) && ctx.state.liveGroups[record.key])
+      .sort((a, b) => (a.deadlineAt || Infinity) - (b.deadlineAt || Infinity))
+      .forEach((record) => {
+        const name = typeNameOf(ctx.state.liveGroups[record.key]);
+        if (!name || (query && !normalize(`${name} ${record.product}`).includes(query))) return;
+        const id = normalize(name);
+        byType.set(id, [...(byType.get(id) || []), { record, name }]);
+      });
+    return byType;
+  }
+
+  // Giá đang trả so với giá giữa của loại (phiên đã chốt): "+12%" là đắt hơn mặt bằng.
+  function versusMedian(price, stats) {
+    if (!price || !stats) return '';
+    const percent = Math.round((price / stats.median - 1) * 100);
+    return `${percent > 0 ? '+' : percent < 0 ? '−' : ''}${Math.abs(percent)}% so với giá giữa`;
+  }
+
+  function liveRow(ctx, { record, name }, stats) {
+    const price = highestPrice(record);
+    const remaining = record.deadlineAt ? formatRemaining(record.deadlineAt - ctx.now) : 'Chưa rõ hạn';
+    const notes = [name === record.product ? '' : record.product, record.groupName, price ? versusMedian(price, stats) : 'Chưa ai trả giá'];
+    return h(
+      'li',
+      { class: 'row history-row clickable', onClick: () => ctx.select(record.key), title: 'Xem chi tiết', 'aria-selected': String(ctx.ui.selectedKey === record.key), 'data-key': record.key },
+      h('span', { class: 'row-dot live', 'aria-hidden': 'true' }),
+      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: name })), h('div', { class: 'row-sub', text: notes.filter(Boolean).join(' · ') })),
+      h('div', { class: 'row-side' }, h('div', { class: 'row-price', text: price ? formatMoney(price) : '' }), h('div', { class: 'row-time', text: remaining }))
+    );
+  }
+
+  function liveSection(ctx, items, stats) {
+    return [
+      h('p', { class: 'secondary small', text: `Đang diễn ra (${items.length})` }),
+      h('ul', { class: 'rows' }, items.slice(0, SHOWN).map((item) => liveRow(ctx, item, stats))),
+    ];
+  }
+
+  function groupDetail(ctx, stats, live = []) {
     const facts = [
       `Thấp nhất ${formatMoney(stats.min)} · cao nhất ${formatMoney(stats.max)}`,
       `Gần nhất ${formatMoney(stats.last.price)} (${formatDateTime(stats.last.endedAt)})`,
@@ -170,22 +217,24 @@
     return h(
       'li',
       { class: 'group-detail' },
+      ...(live.length > 0 ? liveSection(ctx, live, stats) : []),
       h('p', { class: 'secondary small', text: facts.filter(Boolean).join(' · ') }),
       h('ul', { class: 'rows' }, stats.entries.slice(0, SHOWN).map((entry) => row(ctx, entry)))
     );
   }
 
-  function groupRows(ctx, stats) {
+  function groupRows(ctx, stats, liveMap) {
     const isOpen = ctx.ui.historyGroup === stats.group;
+    const live = liveMap.get(normalize(stats.group)) || [];
     const range = stats.basisCount > 1 ? `thường ${formatMoney(stats.low)} – ${formatMoney(stats.high)}` : '';
     const header = h(
       'li',
       { class: 'row history-row group-row clickable', onClick: () => ctx.patch({ historyGroup: isOpen ? '' : stats.group }), 'aria-expanded': String(isOpen), 'data-key': stats.group },
       groupPhoto(ctx, stats),
-      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: stats.group })), h('div', { class: 'row-sub', text: [`${stats.count} phiên`, range].filter(Boolean).join(' · ') })),
+      h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: stats.group })), h('div', { class: 'row-sub', text: [`${stats.count} phiên`, live.length ? `${live.length} đang diễn ra` : '', range].filter(Boolean).join(' · ') })),
       h('div', { class: 'row-side' }, h('div', { class: 'row-price', text: formatMoney(stats.median) }), h('div', { class: 'row-time ended', text: 'giá giữa' }))
     );
-    return isOpen ? [header, groupDetail(ctx, stats)] : [header];
+    return isOpen ? [header, groupDetail(ctx, stats, live)] : [header];
   }
 
   const UNSORTED = 'Chưa vào nhóm';
@@ -206,7 +255,7 @@
 
   const photoOwner = (big) => ({ group: `nhóm lớn:${big.name}`, entries: big.entries });
 
-  function bigRows(ctx, big) {
+  function bigRows(ctx, big, liveMap) {
     const isOpen = isBigOpen(ctx, big);
     const header = h(
       'li',
@@ -216,7 +265,7 @@
       h('div', { class: 'row-side' }, h('div', { class: 'row-price', text: String(big.entries.length) }), h('div', { class: 'row-time ended', text: 'phiên' }))
     );
     if (!isOpen) return [header];
-    return [header, h('li', { class: 'group-detail' }, h('ul', { class: 'rows' }, big.types.slice(0, SHOWN).flatMap((stats) => groupRows(ctx, stats))))];
+    return [header, h('li', { class: 'group-detail' }, h('ul', { class: 'rows' }, big.types.slice(0, SHOWN).flatMap((stats) => groupRows(ctx, stats, liveMap))))];
   }
 
   // Ô tìm kiếm khớp cả tên món lẫn tên loại.
@@ -294,7 +343,7 @@
       'div',
       { class: 'history-tools' },
       h('div', { class: 'segmented', role: 'group', 'aria-label': 'Cách xem' }, segments),
-      button(finals ? `Quét giá chốt (${finals})` : 'Lấy giá chốt', () => scanFinals(ctx), { disabled: finals === 0 || Boolean(ctx.state.sweep.running), title: 'Mở lại các bài đã kết thúc để lấy giá cuối' }),
+      button(finals ? `Lấy giá chốt (${finals})` : 'Lấy giá chốt', () => scanFinals(ctx), { disabled: finals === 0 || Boolean(ctx.state.sweep.running), title: 'Mở lại các bài đã kết thúc để lấy giá cuối' }),
       button(groupLabel, () => groupNow(ctx), { disabled: isGrouping || pendingGroups === 0, title: 'Gửi tên món, mô tả và ảnh tới ' + root.AuctionAlerts.AI_PROVIDERS[ctx.state.alertSettings.ai.provider].name + ' để xếp loại; không gửi tên người bán' }),
       button('Gom lại từ đầu', () => regroup(ctx), { disabled: isGrouping || Object.keys(ctx.state.history).length === 0, title: 'Hỏi lại AI theo quy tắc hiện tại; món đã sửa bằng ghi chú được giữ' }),
       button('Xuất CSV…', () => exportCsv(ctx), { disabled: Object.keys(ctx.state.history).length === 0 })
@@ -312,9 +361,17 @@
     return h('ul', { class: 'rows' }, entries.slice(0, SHOWN).map((entry) => row(ctx, entry)));
   }
 
+  // Bài đang diễn ra thuộc loại chưa có phiên nào đã xong (chưa có giá để so): xếp riêng ở cuối.
+  function unmatchedLive(liveMap, bigs) {
+    const known = new Set(bigs.flatMap((big) => big.types.map((stats) => normalize(stats.group))));
+    return [...liveMap.entries()].filter(([id]) => !known.has(id)).flatMap(([, items]) => items);
+  }
+
   function groupList(ctx, entries) {
     const bigs = bigGroupsOf(ctx, entries);
-    if (bigs.length === 0) {
+    const liveMap = liveByType(ctx);
+    const unmatched = unmatchedLive(liveMap, bigs);
+    if (bigs.length === 0 && unmatched.length === 0) {
       return empty(ctx.ui.historyQuery ? 'Không có loại khớp' : 'Chưa xếp loại phiên nào', 'Bấm "Gom nhóm AI" để xếp các món giống nhau vào một loại và xem mặt bằng giá.');
     }
     loadPhotos(ctx, [...bigs.map(photoOwner), ...bigs.filter((big) => isBigOpen(ctx, big)).flatMap((big) => big.types.slice(0, SHOWN))]);
@@ -322,7 +379,8 @@
     return h(
       'div',
       {},
-      h('ul', { class: 'rows' }, bigs.flatMap((big) => bigRows(ctx, big))),
+      h('ul', { class: 'rows' }, bigs.flatMap((big) => bigRows(ctx, big, liveMap))),
+      unmatched.length > 0 ? h('div', { class: 'group-detail' }, ...liveSection(ctx, unmatched, null), h('p', { class: 'secondary small', text: 'Loại này chưa có phiên nào đã xong để so giá.' })) : null,
       loose ? h('div', { class: 'history-tools' }, h('span', { class: 'secondary small', text: `${loose} phiên chưa có loại` })) : null
     );
   }
@@ -331,7 +389,8 @@
     const entries = filtered(ctx.state, ctx.ui.historyQuery);
     const search = h('input', { type: 'search', class: 'search-input', placeholder: 'Tìm trong lịch sử', 'aria-label': 'Tìm trong lịch sử', autocomplete: 'off', value: ctx.ui.historyQuery });
     search.addEventListener('input', () => ctx.patch({ historyQuery: search.value }, { keepFocus: true }));
-    const pendingGroups = root.AuctionAiGroup.waitingEntries(ctx.state.history).length;
+    const waitingLive = root.AuctionAiGroup.pendingLive(liveEntries(ctx.state.records, ctx.now), ctx.state.liveGroups);
+    const pendingGroups = root.AuctionAiGroup.waitingEntries(ctx.state.history, waitingLive).length;
     const body = ctx.ui.historyMode === 'groups' ? groupList(ctx, entries) : sessionList(ctx, entries);
     const scroller = container.querySelector('.list-scroll');
     const scrollTop = scroller ? scroller.scrollTop : 0;

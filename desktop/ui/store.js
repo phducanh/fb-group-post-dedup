@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'saleListings', 'saleAnalyses'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionLiveGroups', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'saleListings', 'saleAnalyses'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionMaxPosts', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const { DEFAULT_GROUPS } = root.AuctionCore;
   const NOTIFY_DELAY_MS = 40;
@@ -25,6 +25,7 @@
     priceLog: {},
     session: null,
     history: {},
+    liveGroups: {},
     // Bài đăng bán thấy khi quét và đánh giá của AI cho từng bài (trang "Kèo giá hời").
     sales: [],
     saleAnalyses: {},
@@ -65,6 +66,7 @@
     state.priceLog = raw.local.auctionPriceLog || {};
     state.session = raw.local.desktopSession || null;
     state.history = raw.local.auctionHistory || {};
+    state.liveGroups = raw.local.auctionLiveGroups || {};
     state.sales = Object.values(raw.local.saleListings || {});
     state.saleAnalyses = raw.local.saleAnalyses || {};
     state.notifications = Array.isArray(raw.local.auctionNotifications) ? raw.local.auctionNotifications : [];
