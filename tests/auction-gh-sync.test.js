@@ -74,7 +74,7 @@ function createDevice(github, { local = {}, sync = {}, config = { enabled: true,
   };
   const context = vm.createContext({ chrome, console, URL, setTimeout, clearTimeout, AbortSignal, TextEncoder, TextDecoder, atob, btoa, fetch: github.fetchImpl });
   SCRIPTS.forEach((file) => vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), context, { filename: file }));
-  return { buckets, alarms, sync: () => context.AuctionGhSync.runSync({ now: NOW }), api: context.AuctionGhSync, status: () => buckets.local.auctionGhSyncStatus };
+  return { buckets, alarms, sync: () => context.AuctionGhSync.runSync({ now: NOW }), pull: () => context.AuctionGhSync.runPull({ now: NOW }), api: context.AuctionGhSync, status: () => buckets.local.auctionGhSyncStatus };
 }
 
 test('the first sync creates the file on GitHub as a valid backup, authorised with the token', async () => {
@@ -94,15 +94,15 @@ test('the first sync creates the file on GitHub as a valid backup, authorised wi
   assert.equal(device.status().lastError, '');
 });
 
-test('the token and the sync settings never end up in the pushed file', async () => {
+test('the token and API keys never end up in the pushed file, the repo settings do', async () => {
   const github = createGitHub();
-  const device = createDevice(github, { local: { auctions: { 1: post('1') } }, sync: { auctionAiKey: 'GEMINI_SECRET' } });
+  const device = createDevice(github, { local: { auctions: { 1: post('1') }, auctionAiKey: 'GEMINI_SECRET' }, sync: { auctionAiKey: 'GEMINI_SECRET' } });
 
   await device.sync();
 
   assert.ok(!github.state.file.text.includes(TOKEN));
   assert.ok(!github.state.file.text.includes('GEMINI_SECRET'));
-  assert.ok(!github.state.file.text.includes('auctionGhSync'));
+  assert.equal(JSON.parse(github.state.file.text).sync.auctionGhSync.repo, 'me/data');
 });
 
 test('a second sync with nothing new does not write a commit', async () => {
@@ -293,4 +293,179 @@ test('a token in storage.local alone is enough, and is kept when an old sync tok
 
   assert.equal(device.buckets.local.auctionGhToken, 'NEW_TOKEN');
   assert.equal('auctionGhToken' in device.buckets.sync, false);
+});
+
+const sale = (key) => ({ key, url: `${URL_BASE}${key}/`, text: `Bán ${key}`, firstSeenAt: NOW });
+const note = (at, url) => ({ id: `${at}:0`, at, kind: 'other', title: 't', message: 'm', ...(url ? { url } : {}) });
+
+test('sale posts, caches and the notification log reach the other machine', async () => {
+  const github = createGitHub();
+  const first = createDevice(github, {
+    local: {
+      saleListings: { a: sale('a') },
+      saleAnalyses: { a: { price: 1 } },
+      auctionAiCache: { x: { match: true } },
+      auctionNotifications: [note(NOW, `${URL_BASE}a/`)],
+      auctionAlertState: { saleDeals: { a: NOW } },
+    },
+  });
+  const second = createDevice(github, { local: { saleListings: { b: sale('b') }, auctionNotifications: [note(NOW + 1)], auctionAlertState: { saleDeals: { b: NOW } } } });
+
+  await first.sync();
+  await second.sync();
+
+  assert.deepEqual(Object.keys(second.buckets.local.saleListings).sort(), ['a', 'b']);
+  assert.deepEqual(second.buckets.local.saleAnalyses, { a: { price: 1 } });
+  assert.deepEqual(second.buckets.local.auctionAiCache, { x: { match: true } });
+  assert.deepEqual(second.buckets.local.auctionNotifications.map((entry) => entry.at), [NOW + 1, NOW]);
+  assert.deepEqual(Object.keys(second.buckets.local.auctionAlertState.saleDeals).sort(), ['a', 'b']);
+});
+
+test('this machine keeps its own sync switch whatever the file says', async () => {
+  const github = createGitHub();
+  const first = createDevice(github, { local: { auctions: { 1: post('1') } } });
+  const second = createDevice(github, { config: { enabled: false, repo: 'me/data' } });
+  await first.sync();
+
+  await second.pull();
+
+  assert.equal(second.buckets.sync.auctionGhSync.enabled, false);
+});
+
+test('a file written by an older app does not remove the newer data or the repo settings', async () => {
+  const github = createGitHub();
+  const device = createDevice(github, { local: { auctions: { 1: post('1') }, auctionAlertState: { reminders: { 1: NOW } } } });
+  await device.sync();
+  const older = JSON.parse(github.state.file.text);
+  delete older.local.auctionAlertState;
+  delete older.sync.auctionGhSync;
+  github.store(JSON.stringify(older));
+
+  await device.sync();
+
+  assert.deepEqual(device.buckets.local.auctionAlertState, { reminders: { 1: NOW } });
+  assert.equal(device.buckets.sync.auctionGhSync.repo, 'me/data');
+});
+
+test('pulling brings remote data down without writing to GitHub, even with auto sync off', async () => {
+  const github = createGitHub();
+  await createDevice(github, { local: { auctions: { 1: post('1') } } }).sync();
+  const device = createDevice(github, { local: { auctions: { 2: post('2') } }, config: { enabled: false, repo: 'me/data' } });
+  const writes = github.puts().length;
+
+  const result = await device.pull();
+
+  assert.equal(result.ok, true);
+  assert.equal(result.pushed, false);
+  assert.equal(github.puts().length, writes);
+  assert.deepEqual(Object.keys(device.buckets.local.auctions).sort(), ['1', '2']);
+  assert.equal(device.status().lastBlobSha, github.state.file.sha);
+});
+
+test('the next sync after a pull still pushes what only this machine has', async () => {
+  const github = createGitHub();
+  await createDevice(github, { local: { auctions: { 1: post('1') } } }).sync();
+  const device = createDevice(github, { local: { auctions: { 2: post('2') } } });
+
+  await device.pull();
+  await device.sync();
+
+  assert.deepEqual(Object.keys(JSON.parse(github.state.file.text).local.auctions).sort(), ['1', '2']);
+});
+
+test('pulling when GitHub has no file yet reports it and writes nothing', async () => {
+  const github = createGitHub();
+  const device = createDevice(github, { local: { auctions: { 1: post('1') } } });
+
+  const result = await device.pull();
+
+  assert.equal(result.ok, false);
+  assert.match(result.error, /chưa có dữ liệu/i);
+  assert.equal(github.puts().length, 0);
+});
+
+const seen = (identity, seenAt) => ({ identity, seenAt });
+
+test('dedup data and settings are shared, and clearing the remembered posts reaches the other machine', async () => {
+  const github = createGitHub();
+  const first = createDevice(github, {
+    local: { seenPosts: [seen('a', 1)], dedupDaily: { date: '2024-10-31', hidden: 5 }, blockedLog: [{ name: 'A', at: 1 }] },
+    sync: { mode: 'hide', authorAllowlist: ['x'] },
+  });
+  const second = createDevice(github, {
+    local: { seenPosts: [seen('b', 2)], dedupDaily: { date: '2024-10-31', hidden: 2 }, blockedLog: [{ name: 'B', at: 2 }] },
+  });
+
+  await first.sync();
+  await second.sync();
+
+  assert.deepEqual(second.buckets.local.seenPosts.map((entry) => entry.identity), ['a', 'b']);
+  assert.deepEqual(second.buckets.local.blockedLog.map((entry) => entry.name), ['B', 'A']);
+  assert.equal(second.buckets.local.dedupDaily.hidden, 5);
+  assert.equal(second.buckets.sync.mode, 'hide');
+  assert.deepEqual(second.buckets.sync.authorAllowlist, ['x']);
+
+  second.buckets.local.seenPosts = [];
+  await second.sync();
+  await first.sync();
+
+  assert.deepEqual(first.buckets.local.seenPosts, []);
+});
+
+const lot = (id) => ({ id, title: `ロボ ${id}`, url: `https://auctions.yahoo.co.jp/jp/auction/${id}` });
+
+test('Yahoo items, market prices, fees and AI settings reach the other machine without the API key', async () => {
+  const github = createGitHub();
+  const first = createDevice(github, {
+    local: { yahooAuctions: { a: lot('a') }, yahooMarket: { samples: { s1: { id: 's1' } }, fetchedAt: { q: 5 } }, auctionAiKey: 'GEMINI_SECRET' },
+    sync: { auctionAi: { enabled: true, provider: 'gemini' }, yahooFees: { rate: 170 } },
+  });
+  const second = createDevice(github, { local: { yahooAuctions: { b: lot('b') }, yahooMarket: { samples: { s2: { id: 's2' } }, fetchedAt: { q: 9 } } } });
+
+  await first.sync();
+  await second.sync();
+
+  assert.deepEqual(Object.keys(second.buckets.local.yahooAuctions).sort(), ['a', 'b']);
+  assert.deepEqual(Object.keys(second.buckets.local.yahooMarket.samples).sort(), ['s1', 's2']);
+  assert.equal(second.buckets.local.yahooMarket.fetchedAt.q, 9);
+  assert.equal(second.buckets.sync.auctionAi.provider, 'gemini');
+  assert.equal(second.buckets.sync.yahooFees.rate, 170);
+  assert.ok(!github.state.file.text.includes('GEMINI_SECRET'));
+});
+
+test('clearing Yahoo data reaches the other machine', async () => {
+  const github = createGitHub();
+  const first = createDevice(github, { local: { yahooAuctions: { a: lot('a') }, yahooMarket: { samples: { s1: { id: 's1' } }, fetchedAt: { q: 5 } } } });
+  const second = createDevice(github);
+  await first.sync();
+  await second.sync();
+
+  second.buckets.local.yahooAuctions = {};
+  second.buckets.local.yahooMarket = {};
+  await second.sync();
+  await first.sync();
+
+  assert.deepEqual(first.buckets.local.yahooAuctions, {});
+  assert.deepEqual(first.buckets.local.yahooMarket, { samples: {}, fetchedAt: {} });
+});
+
+test('sync waits while a Yahoo scan is running, so the scan cannot overwrite pulled data', async () => {
+  const github = createGitHub();
+  await createDevice(github, { local: { yahooAuctions: { a: lot('a') } } }).sync();
+  const device = createDevice(github, { local: { yahooScanStatus: { running: true, updatedAt: NOW } } });
+  const writes = github.puts().length;
+
+  const result = await device.sync();
+
+  assert.equal(result.ok, false);
+  assert.match(result.error, /đang quét Yahoo/i);
+  assert.equal(device.buckets.local.yahooAuctions, undefined);
+  assert.equal(github.puts().length, writes);
+});
+
+test('a scan status left over from a crash does not block sync', async () => {
+  const github = createGitHub();
+  const device = createDevice(github, { local: { auctions: { 1: post('1') }, yahooScanStatus: { running: true, updatedAt: NOW - 60 * 60 * 1000 } } });
+
+  assert.equal((await device.sync()).ok, true);
 });

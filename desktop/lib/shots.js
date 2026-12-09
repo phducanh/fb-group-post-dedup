@@ -183,7 +183,7 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('2d-more-menu');
   await page("document.getElementById('morePopover').hidePopover()");
   await click('[popovertarget=groupScanPopover]');
-  await page("document.querySelector('#groupScanPopover input').click()");
+  await page("document.querySelector('#groupScanPopover .group-scan-list input').click()");
   await shot('2d2-group-scan-menu');
   await page("document.getElementById('groupScanPopover').hidePopover()");
   await page("[...document.querySelectorAll('.row')].find((row) => row.textContent.includes('Máy ảnh mirrorless')).click()");

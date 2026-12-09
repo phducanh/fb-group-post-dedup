@@ -151,7 +151,7 @@
     return undefined;
   }
 
-  // Menu chọn nhóm để quét riêng; đang xem một nhóm thì nhóm đó được tick sẵn.
+  // Menu quét tuỳ chọn (bước, nhóm); đang xem một nhóm thì nhóm đó được tick sẵn.
   function fillGroupScan(popover) {
     root.AppGroupScanMenu.fill(popover, {
       store,

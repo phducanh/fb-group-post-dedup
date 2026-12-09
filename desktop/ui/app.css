@@ -435,10 +435,12 @@ input[aria-invalid='true'] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dang
 .cleanup-text { display: flex; flex-direction: column; gap: 2px; }
 .cleanup-label { font-weight: 500; }
 .btn.group-scan { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-#groupScanPopover { width: 280px; }
+#groupScanPopover { width: 300px; max-height: calc(100vh - 90px); overflow-y: auto; }
 #groupScanPopover .btn.primary { width: 100%; margin-top: 10px; }
-.group-scan-tools { display: flex; gap: 8px; margin-bottom: 8px; }
-.group-scan-list { max-height: min(320px, 50vh); overflow-y: auto; }
+.group-scan-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.group-scan-tools h3 { margin: 0 auto 0 0; }
+.scan-step-list { margin-bottom: 12px; }
+.group-scan-list { max-height: min(200px, 30vh); overflow-y: auto; }
 
 .toast {
   position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px;

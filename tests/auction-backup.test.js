@@ -9,7 +9,7 @@ const local = {
   auctions: { 'a:1': { key: 'a:1', groupKey: 'a' } },
   auctionFinished: { 'a:2': NOW },
   auctionWatch: { 'a:1': { lastPrice: 5 } },
-  auctionSamples: { huge: 'not exported' },
+  auctionGhToken: 'never exported',
 };
 const sync = {
   auctionGroups: ['1', '2'],

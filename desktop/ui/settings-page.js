@@ -228,20 +228,26 @@
     };
     tokenInput.addEventListener('keydown', (event) => event.key === 'Enter' && saveToken());
     const isRunning = Boolean(status.runningSince) && Date.now() - status.runningSince < SYNC_STALE_MS;
-    const syncNow = async (button) => {
+    const runGh = async (button, action, done) => {
       button.disabled = true;
-      const result = await store.syncNow();
-      sheets.toast(result && result.ok ? 'Đã đồng bộ' : (result && result.error) || 'Đồng bộ không thành công');
+      const result = await action();
+      if (result && result.skipped) sheets.toast('Chưa bật đồng bộ giữa các máy');
+      else sheets.toast(result && result.ok ? done : (result && result.error) || 'Đồng bộ không thành công');
+      button.disabled = false;
     };
     const statusText = isRunning ? 'Đang đồng bộ…' : status.lastError ? `Lỗi: ${status.lastError}` : status.lastSyncAt ? `Gần nhất: ${root.AppFormat.formatAgo(Date.now() - status.lastSyncAt)} trước.` : 'Chưa đồng bộ lần nào.';
-    const syncButton = h('button', { type: 'button', class: 'btn', disabled: isRunning, onClick: (event) => syncNow(event.currentTarget) }, 'Đồng bộ ngay');
+    const ghButton = (label, action, done) =>
+      h('button', { type: 'button', class: 'btn', disabled: isRunning, onClick: (event) => runGh(event.currentTarget, action, done) }, label);
+    const syncButton = ghButton('Đồng bộ ngay', store.syncNow, 'Đã đồng bộ');
+    const pullButton = ghButton('Chỉ lấy về', store.pullNow, 'Đã lấy dữ liệu về');
     return group(
       'Đồng bộ GitHub',
       [
-        row('Đồng bộ giữa các máy', toggle(ghSync.enabled, async (enabled) => { await store.saveGhSync({ enabled }); if (enabled) store.syncNow(); }, 'Đồng bộ giữa các máy'), 'Giữ danh sách bài, theo dõi, lịch sử giá và cài đặt giống nhau giữa máy tính và điện thoại. Tự đồng bộ khi mở app và mỗi 15 phút.'),
+        row('Đồng bộ giữa các máy', toggle(ghSync.enabled, async (enabled) => { await store.saveGhSync({ enabled }); if (enabled) store.syncNow(); }, 'Đồng bộ giữa các máy'), 'Giữ danh sách bài, bài sale, Yahoo Auction, theo dõi, lịch sử giá, thông báo và cài đặt giống nhau giữa máy tính và điện thoại. Tự đồng bộ khi mở app và mỗi 15 phút.'),
         row('Repo', repoInput, 'Một repo private trống của bạn, vd. ten-ban/dau-gia-data. Đừng dùng repo chứa code.'),
         row('Token', h('span', { class: 'inline' }, tokenInput, h('button', { type: 'button', class: 'btn', onClick: saveToken }, 'Lưu'), ghSync.hasToken ? h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveGhToken('') }, 'Xoá') : null), 'Tạo Fine-grained token ở GitHub → Settings → Developer settings, chỉ cấp cho đúng repo trên, quyền Contents: Read and write. Token chỉ lưu trong máy này và không nằm trong file sao lưu.'),
-        row('Trạng thái', h('span', { class: 'inline' }, syncButton), statusText),
+        row('Trạng thái', h('span', { class: 'inline' }, syncButton, pullButton), statusText),
+        row('Chỉ lấy về', h('span', { class: 'secondary small', text: 'Gộp dữ liệu trên GitHub vào máy này, không đẩy gì lên.' }), 'Dùng được cả khi đã tắt đồng bộ. Nếu đang bật, lần tự đồng bộ sau vẫn đẩy dữ liệu máy này lên.'),
       ],
       'Cùng một repo và token trên mọi máy. Xoá bài, bỏ theo dõi hay đổi cài đặt ở máy này sẽ áp sang máy kia ở lần đồng bộ sau; lịch sử commit của repo là bản sao lưu.'
     );

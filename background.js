@@ -107,6 +107,7 @@ async function handleMessage(message, sender) {
         force: Boolean(message.force),
         watchedOnly: Boolean(message.watchedOnly),
         groups: Array.isArray(message.groups) ? message.groups.map(String) : null,
+        kinds: Array.isArray(message.kinds) ? message.kinds.map(String) : null,
       });
     case 'startFinalScan':
       return AuctionSweep.startFinal();
@@ -124,6 +125,8 @@ async function handleMessage(message, sender) {
       return AuctionMonitor.listAiModels();
     case 'ghSyncNow':
       return AuctionGhSync.runSync();
+    case 'ghPullNow':
+      return AuctionGhSync.runPull();
     case 'stopAuctionSweep':
       return AuctionSweep.stop();
     case 'auctionSweepStepDone':

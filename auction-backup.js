@@ -23,6 +23,23 @@
   const isDealList = (value) =>
     Array.isArray(value) && value.every((item) => isObject(item) && typeof item.keyword === 'string' && Number.isFinite(item.maxPrice));
   const isTime = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value));
+  // Bài sale, mẫu và bài bỏ qua có thể chưa có link; có link thì phải là Facebook.
+  const isLinkedMap = (value) => isObject(value) && Object.values(value).every((item) => isObject(item) && (!item.url || isFacebookUrl(item.url)));
+  // Thông báo có thể trỏ tới Facebook hoặc Yahoo Auction.
+  const isNotificationUrl = (value) => !value || /^https:\/\/(?:[a-z0-9-]+\.)*(?:facebook\.com|yahoo\.co\.jp)\//.test(String(value));
+  const isNotificationList = (value) => Array.isArray(value) && value.every((item) => isObject(item) && Number.isFinite(item.at) && isNotificationUrl(item.url));
+  const isBoolean = (value) => typeof value === 'boolean';
+  const isEntryList = (value) => Array.isArray(value) && value.every(isObject);
+  const isBlockedList = (value) => isEntryList(value) && value.every((item) => !item.profileUrl || isFacebookUrl(item.profileUrl));
+  // Món từ Yahoo Auction và các chợ khác: link phải là https.
+  const isShopMap = (value) => isObject(value) && Object.values(value).every((item) => isObject(item) && (!item.url || /^https:\/\//.test(String(item.url))));
+  const isMarket = (value) =>
+    isObject(value) && (value.samples === undefined || isShopMap(value.samples)) && (value.fetchedAt === undefined || isNumberMap(value.fetchedAt));
+  // Khoá API không được phép lọt vào file qua cài đặt AI.
+  const isAiSettings = (value) => isObject(value) && Object.keys(value).every((field) => !/key|token/i.test(field));
+  // Chỉ nhận đúng các trường này: token không được phép lọt vào file qua cấu hình đồng bộ.
+  const GH_SYNC_FIELDS = ['enabled', 'repo', 'branch', 'path'];
+  const isGhSyncConfig = (value) => isObject(value) && Object.keys(value).every((field) => GH_SYNC_FIELDS.includes(field));
 
   // Khoá trong chrome.storage.local và cách kiểm tra từng khoá.
   const LOCAL_VALIDATORS = {
@@ -34,6 +51,26 @@
     auctionAiRules: (value) => typeof value === 'string' && value.length <= 8000,
     auctionMyBids: isObjectMap,
     auctionPriceLog: isArrayMap,
+    saleListings: isLinkedMap,
+    saleAnalyses: isObjectMap,
+    auctionSamples: isLinkedMap,
+    auctionSkipped: isLinkedMap,
+    auctionAiCache: isObject,
+    auctionAiUsage: isObject,
+    auctionAiStatus: isObject,
+    auctionAlertState: isObject,
+    auctionNotifications: isNotificationList,
+    auctionHealth: Array.isArray,
+    auctionAutoSweepLog: Array.isArray,
+    auctionsHideEnded: isBoolean,
+    auctionsSort: (value) => typeof value === 'string',
+    auctionsAutoSweep: isBoolean,
+    // Lọc bài trùng và chặn comment (extension Chrome).
+    seenPosts: isEntryList,
+    dedupDaily: isObject,
+    blockedLog: isBlockedList,
+    yahooAuctions: isShopMap,
+    yahooMarket: isMarket,
   };
   // Khoá trong chrome.storage.sync.
   const SYNC_VALIDATORS = {
@@ -48,6 +85,18 @@
     auctionBackgroundSweep: (value) => ['off', 'watched', 'all'].includes(value),
     auctionPace: (value) => ['fast', 'normal', 'careful'].includes(value),
     auctionQuietHours: (value) => isObject(value) && typeof value.enabled === 'boolean' && isTime(value.from) && isTime(value.to),
+    auctionGhSync: isGhSyncConfig,
+    enabled: isBoolean,
+    mode: (value) => ['collapse', 'hide'].includes(value),
+    threshold: Number.isFinite,
+    sameAuthorOnly: isBoolean,
+    rememberSeen: isBoolean,
+    showBlockButton: isBoolean,
+    blockWithoutConfirm: isBoolean,
+    logBlocked: isBoolean,
+    authorAllowlist: isStringList,
+    auctionAi: isAiSettings,
+    yahooFees: isObject,
   };
 
   const LOCAL_KEYS = Object.keys(LOCAL_VALIDATORS);
@@ -108,7 +157,7 @@
     return { ok: true, local, sync, problems };
   }
 
-  const api = { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS };
+  const api = { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS, MAX_BACKUP_CHARS };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

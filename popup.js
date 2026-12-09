@@ -179,7 +179,7 @@
   }
 
   function clearSeen() {
-    chrome.storage.local.remove(SEEN_STORAGE_KEY, () => {
+    chrome.storage.local.set({ [SEEN_STORAGE_KEY]: [] }, () => {
       statsNode.textContent = 'Đã xóa dữ liệu đã nhớ. Reload trang Facebook để quét lại.';
     });
   }
@@ -190,7 +190,7 @@
   });
   document.getElementById('clearSeen').addEventListener('click', clearSeen);
   document.getElementById('clearBlocked').addEventListener('click', () => {
-    chrome.storage.local.remove(BLOCKED_LOG_KEY, () => renderBlocked([]));
+    chrome.storage.local.set({ [BLOCKED_LOG_KEY]: [] }, () => renderBlocked([]));
   });
 
   chrome.storage.sync.get(DEFAULTS, (stored) => {

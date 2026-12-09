@@ -66,7 +66,7 @@
     );
     placePopover(morePopover, moreButton);
 
-    const groupButton = h('button', { type: 'button', class: 'btn group-scan', popovertarget: 'groupScanPopover', 'aria-label': 'Quét nhóm đã chọn', title: 'Quét nhóm đã chọn' }, icon('group', 15), h('span', { text: 'Chọn nhóm' }));
+    const groupButton = h('button', { type: 'button', class: 'btn group-scan', popovertarget: 'groupScanPopover', 'aria-label': 'Quét tuỳ chọn', title: 'Chọn bước và nhóm cần quét' }, icon('group', 15), h('span', { text: 'Tuỳ chọn' }));
     const groupPopover = h('div', { id: 'groupScanPopover', popover: 'auto', class: 'popover' });
     placePopover(groupPopover, groupButton);
     groupPopover.addEventListener('beforetoggle', (event) => {
@@ -147,7 +147,7 @@
       nodes.scanButton.dataset.running = String(running);
       nodes.scanButton.classList.toggle('primary', !running);
       nodes.scanButton.replaceChildren(icon(running ? 'stop' : 'refresh', 14), running ? 'Dừng' : 'Quét');
-      nodes.scanButton.title = running ? 'Dừng quét' : 'Quét ngay (⌘R)';
+      nodes.scanButton.title = running ? 'Dừng quét' : 'Quét đầy đủ (⌘R)';
     }
   }
 

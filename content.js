@@ -484,8 +484,15 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     // Popup bấm "Xóa dữ liệu đã nhớ": bỏ luôn bản đang giữ trong bộ nhớ.
     const seenChange = changes[SEEN_STORAGE_KEY];
-    if (area === 'local' && seenChange && seenChange.newValue === undefined) {
-      resetAndRescan();
+    if (area === 'local' && seenChange) {
+      const saved = seenChange.newValue;
+      if (!saved || saved.length === 0) {
+        isReady = false; // không ghi bản trong bộ nhớ đè lại thứ vừa xoá
+        resetAndRescan();
+      } else {
+        // Bài đồng bộ từ máy khác: nhận vào bộ nhớ để lần ghi sau không làm mất.
+        registry.restore(saved);
+      }
       return;
     }
     if (area !== 'sync') return;

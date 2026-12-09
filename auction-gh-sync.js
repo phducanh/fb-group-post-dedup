@@ -18,6 +18,8 @@
   const MAX_ATTEMPTS = 3;
   const REQUEST_TIMEOUT_MS = 30000;
   const BASE64_CHUNK = 0x8000;
+  // Lượt quét Yahoo cập nhật trạng thái liên tục; quá lâu không đổi nghĩa là nó đã chết dở.
+  const SCAN_STALE_MS = 10 * 60 * 1000;
   const REPO_PATTERN = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
   const BRANCH_PATTERN = /^(?!.*\.\.)[A-Za-z0-9._/-]{1,100}$/;
   const PATH_PATTERN = /^(?!\/)(?!.*\.\.)[A-Za-z0-9_.\-/]{1,200}$/;
@@ -160,6 +162,14 @@
     return { local: backup.local, sync: backup.sync };
   }
 
+  // Bộ quét Yahoo giữ danh sách trong bộ nhớ rồi ghi đè: lấy dữ liệu về giữa chừng sẽ mất, và lần sau bị coi là đã xoá.
+  async function assertNoYahooScan(now) {
+    const { yahooScanStatus: scan } = await chrome.storage.local.get('yahooScanStatus');
+    if (scan && scan.running && now - scan.updatedAt < SCAN_STALE_MS) {
+      throw new SyncError('Đang quét Yahoo Auction, hãy đồng bộ lại khi quét xong.');
+    }
+  }
+
   /** Ghi vào storage đúng những khoá mà bản gộp khác bản đang có. */
   async function applyMerged(before, after) {
     const { sameValue } = root.AuctionSyncMerge;
@@ -198,11 +208,15 @@
     return parsed.ok ? { local: parsed.local, sync: parsed.sync } : null;
   }
 
-  /** Một vòng đồng bộ -> { sha, pushed }. Ném SyncError (conflict = true nếu thua cuộc đua với máy khác). */
-  async function attempt(config, fetchImpl, now) {
+  /**
+   * Một vòng đồng bộ -> { sha, pushed }; pullOnly thì dừng sau khi ghi bản gộp vào máy, không đẩy lên.
+   * Ném SyncError (conflict = true nếu thua cuộc đua với máy khác).
+   */
+  async function attempt(config, fetchImpl, now, pullOnly) {
     const api = github(config, fetchImpl);
     const { mergeBackups, sameData } = root.AuctionSyncMerge;
     const remote = await api.readFile();
+    if (!remote && pullOnly) throw new SyncError('Trên GitHub chưa có dữ liệu để lấy về.');
     const status = (await chrome.storage.local.get(STATUS_KEY))[STATUS_KEY] || {};
     const lastSha = SHA_PATTERN.test(status.lastBlobSha || '') ? status.lastBlobSha : '';
 
@@ -213,15 +227,20 @@
 
     // Đọc storage rồi ghi bản gộp liền nhau (sau mọi lần chờ mạng) để không đè lên lần quét đang ghi dở.
     const merged = await exclusive(async () => {
+      await assertNoYahooScan(now);
       const localData = await readLocalData(now);
       const result = remoteData ? mergeBackups(base, localData, remoteData) : localData;
       await applyMerged(localData, result);
       return result;
     });
 
+    // Bản vừa lấy thành "bản gốc": phần chỉ máy này có vẫn được đẩy ở lần đồng bộ sau.
+    if (pullOnly) return { sha: remote.sha, pushed: false };
     if (remoteData && sameData(merged, remoteData)) return { sha: remote.sha, pushed: false };
     if (!hasData(merged)) return { sha: lastSha, pushed: false };
     const content = JSON.stringify(root.AuctionBackup.buildBackup(merged.local, merged.sync, now), null, 2);
+    // File lớn quá giới hạn thì lần sau không đọc lại được: dừng trước khi đẩy.
+    if (content.length > root.AuctionBackup.MAX_BACKUP_CHARS) throw new SyncError('Dữ liệu quá lớn để đồng bộ. Dọn bớt dữ liệu cũ rồi thử lại.');
     const sha = await api.writeFile({ content, sha: remote ? remote.sha : undefined, message: `sync: ${new Date(now).toISOString()}` });
     return { sha: SHA_PATTERN.test(sha || '') ? sha : '', pushed: true };
   }
@@ -235,11 +254,12 @@
     await chrome.storage.sync.remove(TOKEN_KEY);
   }
 
-  async function execute({ fetchImpl = (...args) => root.fetch(...args), now = Date.now() } = {}) {
+  async function execute({ fetchImpl = (...args) => root.fetch(...args), now = Date.now(), pullOnly = false } = {}) {
     await moveTokenToLocal();
     const [stored, local] = await Promise.all([chrome.storage.sync.get(CONFIG_KEY), chrome.storage.local.get(TOKEN_KEY)]);
     const config = readConfig({ ...stored, [TOKEN_KEY]: local[TOKEN_KEY] });
-    if (!config.enabled) return { ok: true, skipped: true };
+    // Bấm lấy về là việc chủ động, chạy được cả khi đã tắt tự đồng bộ.
+    if (!config.enabled && !pullOnly) return { ok: true, skipped: true };
     if (config.problem) {
       await setStatus({ lastError: config.problem, runningSince: 0 });
       return { ok: false, error: config.problem };
@@ -249,7 +269,7 @@
       let outcome;
       for (let tries = 1; !outcome; tries += 1) {
         try {
-          outcome = await attempt(config, fetchImpl, now);
+          outcome = await attempt(config, fetchImpl, now, pullOnly);
         } catch (error) {
           if (!(error instanceof SyncError && error.conflict) || tries >= MAX_ATTEMPTS) throw error;
         }
@@ -264,6 +284,7 @@
   }
 
   const runSync = (options) => enqueue(() => execute(options));
+  const runPull = (options) => enqueue(() => execute({ ...options, pullOnly: true }));
 
   function ensureAlarm() {
     return chrome.alarms.get(ALARM).then((alarm) => {
@@ -276,5 +297,5 @@
     return alarm.name === ALARM ? runSync() : Promise.resolve();
   }
 
-  root.AuctionGhSync = { runSync, ensureAlarm, onAlarm, readConfig, ALARM };
+  root.AuctionGhSync = { runSync, runPull, ensureAlarm, onAlarm, readConfig, ALARM };
 })(globalThis);

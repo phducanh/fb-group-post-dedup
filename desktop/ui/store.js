@@ -199,6 +199,7 @@
       await chrome.storage.sync.remove(['auctionGhToken']);
     },
     syncNow: () => send({ type: 'ghSyncNow' }),
+    pullNow: () => send({ type: 'ghPullNow' }),
     listAiModels: () => send({ type: 'listAiModels' }),
     saveDeals: (deals) => setSync({ auctionDeals: root.AuctionAlerts.cleanDeals(deals) }),
     startSweep: (options) => send({ type: 'startAuctionSweep', ...options }),

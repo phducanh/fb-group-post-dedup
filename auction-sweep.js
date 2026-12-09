@@ -207,7 +207,7 @@
 
   // kind: 'known' = bài đã có trong danh sách, mở link để cập nhật trạng thái mới nhất;
   // 'new' = bài vừa tìm thấy khi quét nhóm. skipKeys: bài đã mở trong lượt quét này.
-  async function postSteps(groups, now, kind, skipKeys = [], { onlyKeys = null, freshMs } = {}) {
+  async function postSteps(groups, now, kind, skipKeys = [], { onlyKeys = null, freshMs, unreadOnly = false } = {}) {
     const settings = root.AuctionCore.readSettings(await chrome.storage.sync.get(SETTINGS_KEYS));
     const records = Object.values(await readRecords());
     const finished = await readFinished();
@@ -217,6 +217,7 @@
           !skipKeys.includes(record.key) &&
           !finished[record.key] &&
           (!onlyKeys || onlyKeys.includes(record.key)) &&
+          !(unreadOnly && record.deepScannedAt) &&
           isWorthOpening(record, groups, settings, now, records, freshMs)
       )
       .sort((a, b) => {
@@ -327,23 +328,38 @@
     return Object.keys(watch);
   }
 
+  // Loại bước người dùng chọn chạy được; kinds = null là chạy đủ mọi loại.
+  const wants = (kinds, kind) => !kinds || kinds.includes(kind);
+
+  // Chọn đủ mọi loại bước thì là lượt quét thường (null).
+  function pickKinds(requested) {
+    const picked = Object.keys(PHASES).filter((kind) => requested.includes(kind));
+    return picked.length === Object.keys(PHASES).length ? null : picked;
+  }
+
   // Các bước của một lượt quét. watchedOnly: chỉ mở lại bài đang theo dõi (nhanh, dùng khi
   // sắp hết hạn); ngược lại cập nhật bài đã có, lấy giá chốt bài vừa xong, tìm link, rồi quét nhóm.
-  async function buildSteps(groups, watchedOnly) {
+  async function buildSteps(groups, watchedOnly, kinds) {
     const now = Date.now();
     if (watchedOnly) {
       return postSteps(groups, now, 'known', [], { onlyKeys: await readWatchedKeys(), freshMs: WATCHED_FRESH_MS });
     }
     // Cập nhật bài đã có qua link trước, rồi mới quét nhóm để tìm bài mới.
-    const known = await postSteps(groups, now, 'known');
-    const finals = await finalSteps(groups, now, { skipKeys: known.map((step) => step.key) });
-    const searches = await searchSteps(groups, now);
-    return [...known, ...finals, ...searches, ...(await groupSteps(groups))];
+    const known = wants(kinds, 'known') ? await postSteps(groups, now, 'known') : [];
+    const finals = wants(kinds, 'final') ? await finalSteps(groups, now, { skipKeys: known.map((step) => step.key) }) : [];
+    const searches = wants(kinds, 'search') ? await searchSteps(groups, now) : [];
+    const feeds = wants(kinds, 'group') ? await groupSteps(groups) : [];
+    return [...known, ...finals, ...searches, ...feeds];
+  }
+
+  // Bài mới cần đọc kỹ. Không chọn cập nhật bài đã có thì chỉ đọc bài chưa mở lần nào.
+  function newSteps(groups, now, skipKeys, kinds) {
+    return postSteps(groups, now, 'new', skipKeys, { unreadOnly: !wants(kinds, 'known') });
   }
 
   // Mở cửa sổ quét và bắt đầu chạy các bước. watchedOnly: lượt quét riêng vài bài, không có bước
   // tìm bài mới sau đó. single: người dùng tải lại đúng một bài. partial: chỉ quét các nhóm trong `groups`
-  // (người dùng chọn) hoặc chỉ lấy giá chốt. Cả single lẫn partial đều không tính là một lượt quét đủ.
+  // hoặc các loại bước trong `kinds` (người dùng chọn), hoặc chỉ lấy giá chốt. Cả single lẫn partial đều không tính là một lượt quét đủ.
   const canZoom = () => Boolean(chrome.tabs && chrome.tabs.setZoom && chrome.tabs.setZoomSettings);
 
   // Zoom theo tab (không đổi zoom facebook.com ở các tab khác của người dùng). Zoom theo tab bị Chrome đặt
@@ -358,7 +374,7 @@
     }
   }
 
-  async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null, finalOnly = false } = {}) {
+  async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null, kinds = null, finalOnly = false, postsAdded = watchedOnly } = {}) {
     const win = await chrome.windows.create({
       url: steps[0].url,
       type: 'popup',
@@ -374,9 +390,10 @@
       index: 0,
       watchedOnly,
       single,
-      partial: Boolean(groups) || finalOnly,
+      partial: Boolean(groups) || Boolean(kinds) || finalOnly,
       groups,
-      postsAdded: watchedOnly,
+      kinds,
+      postsAdded,
       stepStarted: false,
       startedAt: Date.now(),
       log: [],
@@ -395,9 +412,10 @@
 
   // auto: do extension tự bắt đầu (quét nền) nên không giành focus của người dùng.
   // groups: chỉ quét các nhóm này; không truyền thì quét mọi nhóm theo dõi.
-  async function start({ force = false, auto = false, watchedOnly = false, groups: requested = null } = {}) {
+  // kinds: chỉ chạy các loại bước này (xem PHASES); không truyền thì chạy đủ.
+  async function start({ force = false, auto = false, watchedOnly = false, groups: requested = null, kinds: requestedKinds = null } = {}) {
     const current = await readState();
-    if (current && current.running) return requested ? { ok: false, reason: 'busy' } : { ok: true, running: true };
+    if (current && current.running) return requested || requestedKinds ? { ok: false, reason: 'busy' } : { ok: true, running: true };
     const status = await readStatus();
     const isFresh = status.result !== 'offline' && status.finishedAt > Date.now() - FRESH_MS;
     if (!force && !status.single && !status.partial && isFresh) return { ok: true, skipped: true };
@@ -407,9 +425,16 @@
     const tracked = await readGroups();
     const chosen = requested ? pickGroups(tracked, requested) : null;
     if (chosen && chosen.length === 0) return { ok: false, reason: 'no-group' };
-    const steps = await buildSteps(chosen || tracked, watchedOnly);
+    const kinds = requestedKinds && !watchedOnly ? pickKinds(requestedKinds) : null;
+    if (kinds && kinds.length === 0) return { ok: false, reason: 'no-step' };
+    const groups = chosen || tracked;
+    const planned = await buildSteps(groups, watchedOnly, kinds);
+    // Không có bước nào chạy trước thì đọc bài mới ngay; còn không advance() thêm ở cuối lượt.
+    const readNow = planned.length === 0 && !watchedOnly && wants(kinds, 'new');
+    const steps = readNow ? await newSteps(groups, Date.now(), [], kinds) : planned;
     if (steps.length === 0) return { ok: true, skipped: true };
-    return launch(steps, { auto, watchedOnly, groups: chosen });
+    const postsAdded = watchedOnly || readNow || !wants(kinds, 'new');
+    return launch(steps, { auto, watchedOnly, groups: chosen, kinds, postsAdded });
   }
 
   // Tải lại đúng một bài theo yêu cầu của người dùng: mở link bài và đọc lại giá, hạn, bình luận.
@@ -607,7 +632,7 @@
     // Quét xong các nhóm mới biết bài mới nào cần đọc kỹ; bài đã mở ở đầu lượt thì bỏ qua.
     if (index >= steps.length && !postsAdded) {
       const opened = steps.filter((step) => step.mode === 'post').map((step) => step.key);
-      steps.push(...(await postSteps(state.groups || (await readGroups()), Date.now(), 'new', opened)));
+      steps.push(...(await newSteps(state.groups || (await readGroups()), Date.now(), opened, state.kinds)));
       postsAdded = true;
     }
     if (index >= steps.length) return finish('done');
