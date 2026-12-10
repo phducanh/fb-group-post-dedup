@@ -84,3 +84,43 @@ html[data-theme='pixel'] .side-count::before { content: '×'; color: #8592ab; }
 html[data-theme='pixel'] .side-status { background: #1a1c2c; box-shadow: 0 0 0 2px #f4f4f4, 0 0 0 4px #000; }
 @keyframes side-bob { 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { html[data-theme] .side-brand i, html[data-theme] .side-item::before { animation: none !important; } }
+
+/* ---------- Tủ trưng bày: chữ thưa, mục đang chọn có vạch vàng ---------- */
+html[data-theme='showcase'] .sidebar { border-right: 1px solid #25242a; }
+html[data-theme='showcase'] .side-brand { font: 200 17px var(--font-display); letter-spacing: 0.3em; color: #f6e7c1; }
+html[data-theme='showcase'] .side-brand i { width: 7px; height: 7px; background: #d9b25f; transform: rotate(45deg); }
+html[data-theme='showcase'] .side-heading { color: #d9b25f; font-weight: 500; letter-spacing: 0.2em; }
+html[data-theme='showcase'] .side-heading::after { content: ''; flex: 1; height: 1px; background: #2c2b30; }
+html[data-theme='showcase'] .side-item .icon { color: #8d897f; }
+html[data-theme='showcase'] .side-item:hover { background: #1c1b20; }
+html[data-theme='showcase'] .side-item[aria-current='page'] { background: #23211d; color: #f6e7c1; box-shadow: inset 2px 0 0 #d9b25f; }
+html[data-theme='showcase'] .side-item[aria-current='page'] .icon { color: #d9b25f; }
+html[data-theme='showcase'] .side-count { color: #b4afa4; font-weight: 300; }
+html[data-theme='showcase'] .side-status { border: 1px solid #2c2b30; border-radius: 2px; }
+
+/* ---------- Hộp DX: lối đi cửa hàng đỏ, biển tên vàng, mục đang chọn là nhãn trắng xiên ---------- */
+html[data-theme='dxbox'] .sidebar { border-right: 5px solid #ffd23f; }
+html[data-theme='dxbox'] .side-brand { font: italic 800 25px var(--font-display); color: #ffd23f; text-shadow: 2px 2px 0 #111827; }
+html[data-theme='dxbox'] .side-brand i { width: 14px; height: 14px; background: #ffd23f; box-shadow: 2px 2px 0 #111827; }
+html[data-theme='dxbox'] .side-heading { width: max-content; max-width: 100%; margin: 0 0 3px 4px; padding: 0 9px; background: #ffd23f; color: #111827; font: italic 800 13px var(--font-display); transform: skewX(-10deg); }
+html[data-theme='dxbox'] .side-item { border-radius: 0; color: #fff; font: italic 800 15px var(--font-display); text-transform: uppercase; }
+html[data-theme='dxbox'] .side-item .icon { color: #ffd23f; }
+html[data-theme='dxbox'] .side-item:hover { background: rgba(0, 0, 0, 0.18); }
+html[data-theme='dxbox'] .side-item[aria-current='page'] { background: #fff; color: #9b0f14; box-shadow: 4px 4px 0 #111827; transform: skewX(-6deg); }
+html[data-theme='dxbox'] .side-item[aria-current='page'] .icon { color: #c4161c; }
+html[data-theme='dxbox'] .side-count { color: inherit; font: italic 800 15px var(--font-display); }
+html[data-theme='dxbox'] .side-status { border: 3px solid #111827; border-radius: 0; background: #fff; color: #111827; box-shadow: 4px 4px 0 #111827; }
+html[data-theme='dxbox'] .side-status :is(.secondary, small) { color: #3b4256; }
+
+/* ---------- Thẻ chiến: mục bo tròn, số trong ô đá quý màu theo mục ---------- */
+html[data-theme='cards'] .sidebar { border-right: 1px solid #232a4a; }
+html[data-theme='cards'] .side-brand { font: italic 800 20px var(--font-display); color: #ffd45c; }
+html[data-theme='cards'] .side-brand i { width: 13px; height: 18px; border-radius: 3px; background: conic-gradient(#ffe58a, #ff8fcf, #8fe9ff, #ffe58a); transform: rotate(9deg); }
+html[data-theme='cards'] .side-heading { color: #aab3cc; font-style: italic; font-weight: 800; }
+html[data-theme='cards'] .side-item { margin-bottom: 1px; border-radius: 10px; }
+html[data-theme='cards'] .side-item .icon { color: var(--ranger); }
+html[data-theme='cards'] .side-item:hover { background: #1c2240; }
+html[data-theme='cards'] .side-item[aria-current='page'] { background: #2a2f55; color: #fff; box-shadow: inset 3px 0 0 var(--ranger); }
+html[data-theme='cards'] .side-count { min-width: 24px; border-radius: 6px; background: #232a4a; color: #eef1fb; text-align: center; font-weight: 800; }
+html[data-theme='cards'] .side-item[aria-current='page'] .side-count { background: var(--ranger); color: #0c0f1d; }
+html[data-theme='cards'] .side-status { border: 1px solid #2b3358; border-radius: 12px; }

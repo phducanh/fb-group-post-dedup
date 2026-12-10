@@ -370,7 +370,7 @@
         'div',
         { class: 'page-inner' },
         group('Giao diện', [
-          row('Kiểu giao diện', select(root.AppThemeModel.THEMES, ctx.ui.theme, (value) => ctx.patch({ theme: value }), 'Kiểu giao diện'), 'Chỉ huy, Poster, Buồng lái theo phong cách super sentai; Pixel theo kiểu game 8-bit. Đổi lúc nào cũng được.'),
+          row('Kiểu giao diện', select(root.AppThemeModel.THEMES, ctx.ui.theme, (value) => ctx.patch({ theme: value }), 'Kiểu giao diện'), 'Chỉ huy, Poster, Buồng lái theo phong cách super sentai; Pixel theo kiểu game 8-bit; Tủ trưng bày, Hộp DX, Thẻ chiến xếp món thành lưới ảnh lớn. Đổi lúc nào cũng được.'),
         ]),
         // Extension dùng phiên Facebook của Chrome nên không có mục đăng nhập riêng.
         !store.can('facebookLogin') ? null : group('Tài khoản Facebook', [

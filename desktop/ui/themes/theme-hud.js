@@ -4,11 +4,12 @@
 // từng giây và cảnh biến hình khi bắt đầu quét. Màu và hình khối nằm trong themes/*.css.
 (function (root) {
   const { h, swapIfChanged, activate, reducedMotion } = root.AppDom;
-  const { formatClock, pickTargets, normalizeTheme, energyLevel } = root.AppThemeModel;
+  const { formatClock, pickTargets, pickDuel, normalizeTheme, isGridTheme, energyLevel } = root.AppThemeModel;
 
   const TICK_MS = 1000;
   const HENSHIN_MS = 1900;
-  const HENSHIN_TEXT = { command: 'XUẤT KÍCH!', poster: 'BIẾN HÌNH!', cockpit: 'XUẤT KÍCH!', pixel: 'START!' };
+  const HENSHIN_TEXT = { command: 'XUẤT KÍCH!', poster: 'BIẾN HÌNH!', cockpit: 'XUẤT KÍCH!', pixel: 'START!', showcase: 'MỞ TỦ!', dxbox: 'MỞ HỘP!', cards: 'RÚT THẺ!' };
+  const DUEL_LABELS = { leading: 'Đang dẫn', outbid: 'Bị vượt giá', 'over-limit': 'Vượt giới hạn', watching: 'Đang theo dõi' };
 
   let theme = '';
   let wasRunning = null;
@@ -17,6 +18,8 @@
     theme = normalizeTheme(id);
     if (theme) document.documentElement.dataset.theme = theme;
     else delete document.documentElement.dataset.theme;
+    if (isGridTheme(theme)) document.documentElement.dataset.layout = 'grid';
+    else delete document.documentElement.dataset.layout;
   }
 
   function henshin() {
@@ -50,6 +53,10 @@
 
   const priceOf = (record) => root.AppList.priceParts(record).main;
   const nameOf = (record) => root.AppList.titleOf(record);
+  const bylineOf = (record) => [record.authorName, record.groupName || record.groupKey].filter(Boolean).join(' · ');
+  const photoOf = (record) => root.AuctionCore.postImagesOf(record)[0];
+  // Ảnh Facebook có hạn: tải lỗi thì bỏ thẻ ảnh, còn biểu tượng bên dưới.
+  const picture = (src) => (src ? h('img', { src, alt: '', referrerpolicy: 'no-referrer', onError: (event) => event.target.remove() }) : null);
 
   function facebookButton(record, label) {
     return h('button', { type: 'button', class: 'hero-action', disabled: !record.url, onClick: () => root.desktopApp.openExternal(record.url) }, label);
@@ -96,7 +103,7 @@
           { class: 'poster-copy' },
           h('p', { class: 'hero-alert', text: alertText(locked, ctx) }),
           h('h2', { class: 'hero-name', text: nameOf(record) }),
-          h('p', { class: 'hero-by', text: [record.authorName, record.groupName || record.groupKey].filter(Boolean).join(' · ') }),
+          h('p', { class: 'hero-by', text: bylineOf(record) }),
           clock(locked, ctx.now, 'hero-clock'),
           h('div', { class: 'hero-row' }, h('span', { class: 'hero-price', text: priceOf(record) }), facebookButton(record, 'Phản công trên Facebook'), detailButton(record, ctx))
         ),
@@ -158,7 +165,70 @@
     );
   }
 
-  const HEROES = { command: commandHero, poster: posterHero, cockpit: cockpitHero, pixel: pixelHero };
+  // Tủ trưng bày: phiên đang chọn (hoặc gấp nhất) đứng trên bục, kèm số liệu của phiên.
+  function showcaseHero({ locked }, ctx) {
+    const { record } = locked;
+    const { formatMoney } = root.AppFormat;
+    const facts = [
+      ['Khởi điểm', record.startPrice != null ? formatMoney(record.startPrice) : ''],
+      ['Bước giá', record.stepPrice ? formatMoney(record.stepPrice) : ''],
+      ['Lượt bid', record.bidCount ? String(record.bidCount) : ''],
+      ['Người dẫn', record.highestBidder ? record.highestBidder.name : ''],
+    ].filter(([, value]) => value);
+    return h(
+      'section',
+      { class: `hero hero-showcase kind-${locked.kind}${isDanger(locked, ctx) ? ' danger' : ''}`, 'aria-label': 'Món trên bục' },
+      h('div', { class: 'stage-beam', 'aria-hidden': 'true' }),
+      h(
+        'div',
+        { class: 'stage-copy' },
+        h('p', { class: 'hero-alert', text: alertText(locked, ctx) }),
+        h('h2', { class: 'hero-name', text: nameOf(record) }),
+        h('p', { class: 'hero-by', text: bylineOf(record) }),
+        h('p', { class: 'hero-price', text: priceOf(record) }),
+        clock(locked, ctx.now, 'hero-clock'),
+        h('div', { class: 'hero-row' }, facebookButton(record, 'Ra giá trên Facebook'), detailButton(record, ctx))
+      ),
+      h('div', { class: 'stage-exhibit' }, h('div', { class: 'exhibit' }, root.AppDom.icon('tray', 40), picture(photoOf(record))), h('div', { class: 'plinth', 'aria-hidden': 'true' })),
+      h('dl', { class: 'stage-facts' }, facts.map(([label, value]) => h('div', {}, h('dt', { text: label }), h('dd', { text: value }))))
+    );
+  }
+
+  function duelCard(entry, ctx) {
+    const { record, state } = entry;
+    return h(
+      'button',
+      { type: 'button', class: `duel-card state-${state}`, ...activate(() => ctx.select(record.key)) },
+      h('span', { class: 'duel-photo', 'aria-hidden': 'true' }, root.AppDom.icon('tray', 18), picture(photoOf(record))),
+      h('span', { class: 'duel-name', text: nameOf(record) }),
+      h('span', { class: 'duel-state', text: DUEL_LABELS[state] }),
+      h('span', { class: 'duel-meta' }, h('span', { text: priceOf(record) }), clock(entry, ctx.now, 'duel-clock'))
+    );
+  }
+
+  // Thẻ chiến: các phiên mình đang đấu hoặc theo dõi, lấy từ mọi bài chứ không theo bộ lọc đang xem.
+  function duelHero(_targets, ctx) {
+    const records = ctx.state.records.filter((record) => !ctx.state.hiddenAuthors.includes(record.authorName));
+    const entries = pickDuel(records, ctx.state.myBids, ctx.state.watch, ctx.now);
+    if (entries.length === 0) return null;
+    return h(
+      'section',
+      { class: 'hero hero-duel', 'aria-label': 'Đội hình đang đấu' },
+      h('h2', { class: 'duel-title', text: 'Đội hình đang đấu' }),
+      h('div', { class: 'duel-list' }, entries.map((entry) => duelCard(entry, ctx)))
+    );
+  }
+
+  // Các khối cần một phiên đang chạy để hiện; không có thì thôi.
+  const withTarget = (build) => (targets, ctx) => (targets.locked ? build(targets, ctx) : null);
+  const HEROES = {
+    command: withTarget(commandHero),
+    poster: withTarget(posterHero),
+    cockpit: withTarget(cockpitHero),
+    pixel: withTarget(pixelHero),
+    showcase: withTarget(showcaseHero),
+    cards: duelHero,
+  };
 
   // Khối đầu danh sách nằm trong vùng cuộn, nên cuộn xuống là nó trôi đi và danh sách xem được trọn.
   function updateHero(listPane, ctx) {
@@ -170,8 +240,7 @@
       scroller.prepend(slot);
     }
     const build = HEROES[theme];
-    const targets = build ? pickTargets(ctx.items, ctx.ui.selectedKey, ctx.now) : null;
-    const hero = targets && targets.locked ? build(targets, ctx) : null;
+    const hero = build ? build(pickTargets(ctx.items, ctx.ui.selectedKey, ctx.now), ctx) : null;
     swapIfChanged(slot, hero ? [hero] : []);
   }
 

@@ -330,6 +330,14 @@
     if (row) row.scrollIntoView({ block: 'nearest' });
   }
 
+  // Phím mũi tên đi mấy món. Danh sách dạng lưới: lên/xuống đi theo hàng, trái/phải đi từng món.
+  function arrowStep(key) {
+    if (document.documentElement.dataset.layout !== 'grid') return { ArrowUp: -1, ArrowDown: 1 }[key] || 0;
+    const rows = [...contentEl.querySelectorAll('.photo-rows > .row')];
+    const columns = rows.filter((row) => row.offsetTop === rows[0].offsetTop).length || 1;
+    return { ArrowUp: -columns, ArrowDown: columns, ArrowLeft: -1, ArrowRight: 1 }[key] || 0;
+  }
+
   function isEditable(node) {
     return Boolean(node) && (['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName) || node.isContentEditable);
   }
@@ -362,9 +370,9 @@
     } else if (event.key === 'Escape') {
       if (ui.query && document.activeElement === document.querySelector('.search-input')) patch({ query: '' });
       else if (ui.selectedKey || ui.peekKey) select(null);
-    } else if (!isEditable(event.target) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    } else if (!isEditable(event.target) && arrowStep(event.key) !== 0) {
       event.preventDefault();
-      moveSelection(event.key === 'ArrowDown' ? 1 : -1);
+      moveSelection(arrowStep(event.key));
     }
   });
 

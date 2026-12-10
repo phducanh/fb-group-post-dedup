@@ -72,6 +72,13 @@
     if (handlers[id]) await handlers[id]();
   }
 
+  // Giao diện ảnh lớn đọc thêm: hạng thẻ, tem thời gian và tên nhóm ở đầu hộp.
+  function cardData(record, status) {
+    const left = status.kind === 'ended' ? undefined : status.remainingMs;
+    const sticker = root.AppThemeModel.shortLeft(left);
+    return { rank: root.AppThemeModel.rankOf(left), label: record.groupName || record.groupKey || '', ...(sticker ? { sticker } : {}) };
+  }
+
   function renderRow(record, ctx) {
     const status = statusOf(record, ctx.now);
     const selected = ctx.ui.selectedKey === record.key;
@@ -125,7 +132,7 @@
         role: 'option',
         'aria-selected': String(selected),
         // data-kind, data-energy: giao diện super sentai vẽ dải màu và thanh năng lượng theo đây.
-        dataset: { key: record.key, kind: status.kind, energy: String(energy) },
+        dataset: { key: record.key, kind: status.kind, energy: String(energy), ...cardData(record, status) },
         // Chuột phải: chọn dòng rồi hiện menu native của macOS.
         onContextmenu: (event) => {
           event.preventDefault();
@@ -189,7 +196,7 @@
   }
 
   function mount() {
-    return h('div', { class: 'list-scroll' }, h('ul', { class: 'rows', role: 'listbox', tabindex: '0', 'aria-label': 'Bài đấu giá' }), h('div', { class: 'empty-slot' }));
+    return h('div', { class: 'list-scroll' }, h('ul', { class: 'rows photo-rows', role: 'listbox', tabindex: '0', 'aria-label': 'Bài đấu giá' }), h('div', { class: 'empty-slot' }));
   }
 
   root.AppList = { mount, update, titleOf, priceParts };

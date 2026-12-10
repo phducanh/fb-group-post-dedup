@@ -19,3 +19,9 @@ html[data-theme='cockpit'] :is(.side-item, .art-chip):hover { filter: brightness
 html[data-theme='pixel'] :is(.row, .side-item, .art-chip, .art-pic img, .filter-chip, .segment) { transition-duration: 90ms; }
 html[data-theme='pixel'] .row:hover { transform: translateX(8px); }
 html[data-theme='pixel'] .art-chip { border-radius: 0; }
+
+html[data-theme='showcase'] .art-chip:hover { transform: translateY(-4px); }
+html[data-theme='dxbox'] .side-item:hover:not([aria-current='page']) { transform: translateX(4px); }
+html[data-theme='dxbox'] .art-chip:hover { transform: translate(-2px, -3px) rotate(-2deg); }
+html[data-theme='cards'] .side-item:hover { transform: translateX(4px); }
+html[data-theme='cards'] .art-chip:hover { transform: translateY(-4px) rotate(-2deg); }

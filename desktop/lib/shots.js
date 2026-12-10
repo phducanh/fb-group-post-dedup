@@ -20,7 +20,7 @@ function demoPhoto(hue, label) {
 function demoData(now) {
   const make = (id, overrides) => {
     const key = `316605308060947:${id}`;
-    return [key, { key, groupKey: '316605308060947', groupName: 'Hội máy ảnh cũ', postId: String(id), url: `https://www.facebook.com/groups/316605308060947/posts/${id}/`, authorName: 'Nguyễn Văn An', firstSeenAt: now - 2 * HOUR, updatedAt: now, deepScannedAt: now - 4 * MIN, ...overrides }];
+    return [key, { key, imageUrl: demoPhoto((id * 47) % 360, `Ảnh ${id}`), groupKey: '316605308060947', groupName: 'Hội máy ảnh cũ', postId: String(id), url: `https://www.facebook.com/groups/316605308060947/posts/${id}/`, authorName: 'Nguyễn Văn An', firstSeenAt: now - 2 * HOUR, updatedAt: now, deepScannedAt: now - 4 * MIN, ...overrides }];
   };
   const records = Object.fromEntries([
     make(101, { imageUrls: [demoPhoto(210, 'Ảnh 1'), demoPhoto(150, 'Ảnh 2'), demoPhoto(20, 'Ảnh 3')], moreImageCount: 4, product: 'Sony A7 III body', condition: '99%, full box', deadlineAt: now + 12 * MIN, highestBid: 21000000, bidCount: 6, startPrice: 15000000, buyNowPrice: 26000000, stepPrice: 200000, highestBidder: { name: 'Lê Hoàng Nam', profileUrl: 'https://www.facebook.com/profile.php?id=111', amount: 21000000 }, postedAt: now - 6 * HOUR, text: 'Bid Sony A7 III body\nTình trạng: 99%, full box\nGiá khởi điểm 15tr, bước 200k\nKết thúc 21h30 tối nay' }),
@@ -292,7 +292,7 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
 
   // Các giao diện thay thế: đổi ngay trong Cài đặt rồi chụp các màn hình chính.
   nativeTheme.themeSource = 'light';
-  for (const theme of ['command', 'poster', 'cockpit', 'pixel']) {
+  for (const theme of ['command', 'poster', 'cockpit', 'pixel', 'showcase', 'dxbox', 'cards']) {
     await click('[data-focus-id="page-settings"]');
     await page(`(() => { const select = document.querySelector('select[aria-label="Kiểu giao diện"]'); select.value = '${theme}'; select.dispatchEvent(new Event('change')); })()`);
     await shot(`11-${theme}-settings`);

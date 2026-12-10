@@ -70,6 +70,12 @@
     return h('div', { class: `chip ${verdict.tone}`, text: [verdict.label, difference(row.analysis)].filter(Boolean).join(' · ') });
   }
 
+  // Giao diện ảnh lớn đọc thêm: hạng thẻ theo mức hời, tem giảm giá và tên nhóm.
+  function cardData(row) {
+    const cheaper = difference(row.analysis);
+    return { rank: { good: 'SSR', fair: 'SR' }[row.verdict] || 'R', label: row.listing.groupName || '', ...(cheaper.startsWith('−') ? { sticker: cheaper } : {}) };
+  }
+
   function listRow(ctx, row) {
     const { h, icon } = root.AppDom;
     const { listing, analysis } = row;
@@ -83,7 +89,7 @@
     const image = listing.imageUrl ? h('img', { src: listing.imageUrl, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (event) => event.target.remove() }) : null;
     return h(
       'li',
-      { class: 'row history-row group-row clickable', onClick: () => ctx.patch({ saleKey: listing.key }), 'aria-selected': String(ctx.ui.saleKey === listing.key), 'data-key': listing.key },
+      { class: 'row history-row group-row clickable', onClick: () => ctx.patch({ saleKey: listing.key }), 'aria-selected': String(ctx.ui.saleKey === listing.key), 'data-key': listing.key, dataset: cardData(row) },
       h('span', { class: 'row-thumb', 'aria-hidden': 'true' }, icon('tag', 20), image),
       h('div', { class: 'row-main' }, h('div', { class: 'row-title' }, h('span', { class: 'row-name', text: nameOf(row) })), h('div', { class: 'row-sub', text: notes.filter(Boolean).join(' · ') })),
       h('div', { class: 'row-side' }, h('div', { class: 'row-price', text: root.AppFormat.formatMoney(priceOf(row)) }), chip(row))
@@ -121,7 +127,7 @@
     );
     const { ai } = ctx.state.alertSettings;
     const notice = ai.enabled && ai.apiKey && ai.sales ? null : h('div', { class: 'history-tools' }, h('p', { class: 'notice', text: waitingReason(ai) }));
-    const body = rows.length > 0 ? h('ul', { class: 'rows' }, rows.slice(0, SHOWN).map((row) => listRow(ctx, row))) : emptyState(ctx);
+    const body = rows.length > 0 ? h('ul', { class: 'rows photo-rows' }, rows.slice(0, SHOWN).map((row) => listRow(ctx, row))) : emptyState(ctx);
     const scroller = container.querySelector('.list-scroll');
     const scrollTop = scroller ? scroller.scrollTop : 0;
     const swapped = swapIfChanged(container, [

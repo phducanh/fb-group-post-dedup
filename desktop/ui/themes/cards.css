@@ -1,0 +1,41 @@
+/* Kiểu "Thẻ chiến": mỗi bài là một thẻ bài, càng sắp hết giờ hạng càng cao (SSR, SR, R). */
+html[data-theme='cards'] {
+  color-scheme: dark; --accent: #ffd45c !important; --on-accent: #241a05 !important;
+  --font: 'Kanit', -apple-system, sans-serif; --font-display: 'Kanit', var(--font); --font-number: 'Kanit', var(--font);
+  --bg: #0c0f1d; --bg-grouped: #090b16; --bg-card: #171c33; --sidebar-solid: #121629; --control-bg: #1f2644;
+  --text: #eef1fb; --text-2: #b9c2d6; --text-3: #8d97b3; --separator: #2b3358; --fill: #1f2644; --fill-hover: #171c33;
+  --danger: #ff7a70; --warning: #ffd45c; --success: #4ee39a;
+  --hero-red: #ff5c7a; --hero-yellow: #ffd45c; --hero-blue: #4b7dff; --hero-green: #4ee39a; --hero-pink: #c9a7ff;
+}
+html[data-theme='cards'] .title { font: italic 800 25px var(--font-display); }
+html[data-theme='cards'] :is(.btn, .segment, .row-name, .detail-title) { font-weight: 600; }
+html[data-theme='cards'] .btn { border-radius: 10px; }
+
+html[data-theme='cards'] .photo-rows > .row { --foil: linear-gradient(150deg, #e8eef7, #59657a 45%, #c7d2e3 80%, #59657a); --ink: #151b27; --tone: #c7d2e3; --burst: rgba(200, 215, 255, 0.18); gap: 7px; padding: 36px 8px 8px; border: 4px solid transparent; border-radius: 16px; background: linear-gradient(var(--ink), var(--ink)) padding-box, var(--foil) border-box; color: var(--text); transition: transform 280ms var(--ease-out), box-shadow 280ms var(--ease-out); }
+html[data-theme='cards'] .photo-rows > .row[data-rank='SR'] { --foil: linear-gradient(150deg, #c9a7ff, #4b3aa8 45%, #8fe0ff 80%, #4b3aa8); --ink: #1d1238; --tone: #c9a7ff; --burst: rgba(170, 130, 255, 0.28); }
+html[data-theme='cards'] .photo-rows > .row[data-rank='SSR'] { --foil: conic-gradient(from 20deg, #ffe58a, #ff8fcf, #8fe9ff, #ffe58a, #b88a1e, #ffe58a); --ink: #241a05; --tone: #ffd45c; --burst: rgba(255, 196, 60, 0.3); box-shadow: 0 0 28px rgba(255, 196, 60, 0.55); }
+html[data-theme='cards'] .photo-rows > .row[aria-selected='true'] { background: linear-gradient(var(--ink), var(--ink)) padding-box, var(--foil) border-box; color: var(--text); --row-bg: var(--ink); box-shadow: 0 0 0 3px #fff; }
+html[data-theme='cards'] .photo-rows > .row:hover { transform: perspective(900px) rotateX(6deg) rotateY(-8deg) translateY(-6px) scale(1.035); }
+html[data-theme='cards'] .photo-rows > .row.row::before { content: attr(data-rank); display: block; position: absolute; top: 4px; left: 10px; right: auto; border: 0; color: var(--tone); font: italic 800 23px/30px var(--font-display); }
+/* Ánh holographic quét qua thẻ. */
+html[data-theme='cards'] .photo-rows > .row::after { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 12px; pointer-events: none; opacity: 0; mix-blend-mode: color-dodge; background: linear-gradient(115deg, transparent 20%, rgba(255, 60, 200, 0.45) 38%, rgba(60, 220, 255, 0.45) 52%, rgba(255, 230, 60, 0.4) 64%, transparent 80%) 100% 100% / 260% 260%; transition: opacity 300ms var(--ease-out), background-position 800ms var(--ease-out); }
+html[data-theme='cards'] .photo-rows > .row:hover::after { opacity: 1; background-position: 0 0; }
+html[data-theme='cards'] .photo-rows .row-thumb { border-radius: 8px; background: repeating-conic-gradient(from 0deg at 50% 55%, var(--burst) 0 9deg, transparent 9deg 18deg), #0b0e18; box-shadow: none; }
+html[data-theme='cards'] .photo-rows .row-thumb img { inset: 7px; width: calc(100% - 14px); height: calc(100% - 14px); border-radius: 5px; }
+html[data-theme='cards'] .photo-rows .row-name { font: italic 800 15px var(--font-display); text-transform: uppercase; }
+html[data-theme='cards'] .photo-rows .row-price { color: var(--tone); font: 800 19px var(--font-number); }
+html[data-theme='cards'] .photo-rows .row-side::after { flex-basis: 100%; width: 100%; margin: 3px 0 0; }
+
+/* Dải "Đội hình đang đấu" đầu danh sách. */
+html[data-theme='cards'] .hero-duel { padding: 14px 18px 4px; }
+html[data-theme='cards'] .duel-title { margin: 0 0 9px; font: italic 800 17px var(--font-display); text-transform: uppercase; }
+html[data-theme='cards'] .duel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 10px; }
+html[data-theme='cards'] .duel-card { --tone: #8fd8ff; display: grid; grid-template-columns: 54px minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: 10px; align-items: center; padding: 9px; border: 1px solid var(--separator); border-left: 4px solid var(--tone); border-radius: 12px; background: var(--bg-card); color: var(--text); text-align: left; cursor: pointer; transition: transform 200ms var(--ease-out); }
+html[data-theme='cards'] .duel-card:hover { transform: translateY(-3px); }
+html[data-theme='cards'] .duel-card.state-leading { --tone: #4ee39a; }
+html[data-theme='cards'] .duel-card:is(.state-outbid, .state-over-limit) { --tone: #ff7a70; }
+html[data-theme='cards'] .duel-photo { position: relative; grid-row: 1 / 4; display: grid; place-items: center; width: 54px; height: 66px; border-radius: 6px; background: #0b0e18; color: var(--text-3); }
+html[data-theme='cards'] .duel-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+html[data-theme='cards'] .duel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+html[data-theme='cards'] .duel-state { color: var(--tone); font-size: 12px; font-weight: 800; text-transform: uppercase; }
+html[data-theme='cards'] .duel-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: 12px; }

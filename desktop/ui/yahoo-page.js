@@ -300,6 +300,19 @@
     return h('span', { class: `tag deal ${tag.level}`, text: tag.text, title });
   }
 
+  // Giao diện ảnh lớn đọc thêm: hạng thẻ, tem (mức rẻ hoặc thời gian còn lại) và series để tô màu hộp.
+  function cardData(item, status, deal) {
+    const { rankOf, shortLeft } = root.AppThemeModel;
+    const cheap = isDeal(deal);
+    const sticker = cheap ? `−${Math.abs(deal.percent)}%` : shortLeft(status.left);
+    return {
+      series: item.series || '',
+      label: SERIES_SHORT[item.series] || SOURCE_LABELS[sourceOf(item)],
+      rank: status.left ? rankOf(status.left) : cheap ? 'SR' : 'R',
+      ...(sticker ? { sticker } : {}),
+    };
+  }
+
   function renderRow({ item, info, cost, deal, market }, ctx) {
     const status = timeStatus(item, ctx.now);
     const selected = ctx.ui.yahooSelectedId === item.id;
@@ -313,7 +326,7 @@
         class: `row has-thumb${status.kind === 'ended' ? ' is-ended' : ''}`,
         role: 'option',
         'aria-selected': String(selected),
-        dataset: { key: item.id },
+        dataset: { key: item.id, ...cardData(item, status, deal) },
         onContextmenu: (event) => {
           event.preventDefault();
           select();
@@ -380,7 +393,7 @@
       { class: 'yh-list' },
       h('div', { class: 'yh-filter-slot' }),
       h('div', { class: 'yh-source-slot' }),
-      h('div', { class: 'list-scroll' }, h('ul', { class: 'rows', role: 'listbox', tabindex: '0', 'aria-label': 'Món Yahoo Auction' }), h('div', { class: 'empty-slot' }))
+      h('div', { class: 'list-scroll' }, h('ul', { class: 'rows photo-rows', role: 'listbox', tabindex: '0', 'aria-label': 'Món Yahoo Auction' }), h('div', { class: 'empty-slot' }))
     );
   }
 

@@ -43,6 +43,24 @@
       block: { from: { opacity: 0, transform: 'translateY(-26px)' }, duration: 240, stagger: 50, easing: SNAP },
       detail: { from: { opacity: 0, transform: 'translateX(28px)' }, duration: 200, stagger: 28, easing: SNAP },
     },
+    // Tủ trưng bày: đèn bật dần lên từng ô tủ.
+    showcase: {
+      row: { from: { opacity: 0, transform: 'translateY(20px)', filter: 'brightness(0.25)' }, duration: 420, stagger: 40, easing: SMOOTH },
+      block: { from: { opacity: 0, filter: 'brightness(0.15)' }, duration: 620, stagger: 80, easing: SMOOTH },
+      detail: { from: { opacity: 0, transform: 'translateX(20px)', filter: 'brightness(0.4)' }, duration: 380, stagger: 40, easing: SMOOTH },
+    },
+    // Hộp DX: hộp rơi xuống kệ rồi nảy.
+    dxbox: {
+      row: { from: { opacity: 0, transform: 'translateY(-32px) rotate(-3deg)' }, duration: 380, stagger: 34, easing: BOUNCE },
+      block: { from: { opacity: 0, transform: 'scale(0.9)' }, duration: 380, stagger: 60, easing: BOUNCE },
+      detail: { from: { opacity: 0, transform: 'translateX(36px) rotate(2deg)' }, duration: 360, stagger: 36, easing: BOUNCE },
+    },
+    // Thẻ chiến: lật thẻ.
+    cards: {
+      row: { from: { opacity: 0, transform: 'perspective(900px) rotateY(85deg)' }, duration: 380, stagger: 36, easing: SMOOTH },
+      block: { from: { opacity: 0, transform: 'translateX(-30px)' }, duration: 360, stagger: 60, easing: SMOOTH },
+      detail: { from: { opacity: 0, transform: 'perspective(900px) rotateX(-35deg)' }, duration: 340, stagger: 36, easing: SMOOTH },
+    },
   };
 
   const presetFor = (theme) => PRESETS[theme] || PRESETS[''];

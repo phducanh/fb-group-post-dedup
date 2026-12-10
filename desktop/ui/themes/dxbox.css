@@ -1,0 +1,54 @@
+/* Kiểu "Hộp DX": mỗi bài là một hộp đồ chơi trên kệ cửa hàng, có cửa sổ nhìn đồ và tem dán giá. */
+html[data-theme='dxbox'] {
+  color-scheme: dark; --accent: #ffd23f !important; --on-accent: #111827 !important;
+  --font: 'Be Vietnam Pro', -apple-system, sans-serif; --font-display: 'Barlow Condensed', var(--font); --font-number: 'Barlow Condensed', var(--font);
+  --bg: #14306b; --bg-grouped: #0f2656; --bg-card: #1d3f86; --sidebar-solid: #c4161c; --control-bg: #0f2656;
+  --text: #ffffff; --text-2: #d6def2; --text-3: #aab8dc; --separator: rgba(255, 255, 255, 0.24); --fill: rgba(255, 255, 255, 0.12); --fill-hover: rgba(255, 255, 255, 0.08);
+  --danger: #ffb4a8; --warning: #ffd23f; --success: #7dffb0;
+  --hero-red: #c4161c; --hero-yellow: #ffd23f; --hero-blue: #1b4fb8; --hero-green: #12734a; --hero-pink: #ff6fb5;
+}
+html[data-theme='dxbox'] .title { font: italic 800 28px var(--font-display); letter-spacing: 0.02em; }
+html[data-theme='dxbox'] :is(.btn, .segment, .row-name, .detail-title) { font: italic 800 15px var(--font-display); text-transform: uppercase; }
+html[data-theme='dxbox'] .detail-title { font-size: 24px; }
+html[data-theme='dxbox'] .btn { border-radius: 0; box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.35); }
+html[data-theme='dxbox'] .content > .toolbar { background: #c4161c; border-bottom: 5px solid #ffd23f; }
+html[data-theme='dxbox'] .toolbar .subtitle { color: #fff; }
+html[data-theme='dxbox'] .toolbar input::placeholder { color: #ffe0dc; opacity: 1; }
+html[data-theme='dxbox'] .toolbar input { color: #fff; }
+/* Tường đục lỗ của kệ hàng. */
+html[data-theme='dxbox'] .list-scroll { background: radial-gradient(#0a1f4d 3.5px, transparent 4px) 0 0 / 28px 28px; }
+
+html[data-theme='dxbox'] .photo-rows { gap: 24px 26px; padding: 20px 24px; }
+html[data-theme='dxbox'] .photo-rows > .row { --box: #c4161c; --window: #8fd3f4; gap: 0; padding: 36px 8px 0; border: 3px solid #111827; border-radius: 0; background: var(--box); color: #fff; box-shadow: 7px 7px 0 rgba(0, 0, 0, 0.35); transform-origin: 50% 100%; transition: transform 320ms cubic-bezier(0.2, 1.5, 0.4, 1), box-shadow 180ms var(--ease-out); }
+html[data-theme='dxbox'] .photo-rows > .row[data-kind='soon'], html[data-theme='dxbox'] .photo-rows > .row[data-kind='grace'] { --box: #9a5b00; --window: #ffe08a; }
+html[data-theme='dxbox'] .photo-rows > .row[data-kind='live'], html[data-theme='dxbox'] .photo-rows > .row[data-series='hurricaneger'] { --box: #1b4fb8; --window: #ffe08a; }
+html[data-theme='dxbox'] .photo-rows > .row[data-series='gaoranger'] { --box: #c4161c; --window: #8fd3f4; }
+html[data-theme='dxbox'] .photo-rows > .row[data-series='abaranger'] { --box: #232733; --window: #ffb199; }
+html[data-theme='dxbox'] .photo-rows > .row[data-series='dekaranger'] { --box: #2d4a7a; --window: #d7e3f4; }
+html[data-theme='dxbox'] .photo-rows > .row[data-series='boukenger'] { --box: #12734a; --window: #b9ecc9; }
+html[data-theme='dxbox'] .photo-rows > .row[data-kind='unknown'] { --box: #232733; --window: #d7e3f4; }
+html[data-theme='dxbox'] .photo-rows > .row.is-ended { --box: #4b5266; --window: #c9ceda; }
+html[data-theme='dxbox'] .photo-rows > .row:hover { transform: perspective(900px) rotateY(-8deg) translateY(-7px) scale(1.025); }
+html[data-theme='dxbox'] .photo-rows > .row[aria-selected='true'] { background: var(--box); color: #fff; --row-bg: var(--box); box-shadow: 0 0 0 4px #ffd23f, 9px 9px 0 4px rgba(0, 0, 0, 0.4); }
+/* Đầu hộp: tên nhóm hoặc series, nhãn DX. */
+html[data-theme='dxbox'] .photo-rows > .row.row::before { content: attr(data-label); display: block; position: absolute; top: 8px; left: 10px; right: 48px; overflow: hidden; border: 0; white-space: nowrap; text-overflow: ellipsis; font: italic 800 16px/20px var(--font-display); text-transform: uppercase; color: #fff; }
+html[data-theme='dxbox'] .photo-rows .row-thumb { border: 3px solid #fff; border-radius: 40px 40px 6px 6px; background: var(--window); color: #14306b; box-shadow: none; }
+html[data-theme='dxbox'] .photo-rows .row-thumb img { border-radius: 36px 36px 3px 3px; }
+html[data-theme='dxbox'] .photo-rows .row-thumb::before { content: 'DX'; position: absolute; top: -31px; right: -1px; padding: 0 7px; background: #ffd23f; color: #111827; font: italic 800 17px/22px var(--font-display); }
+/* Vệt bóng nilon quét qua khi rê chuột. */
+html[data-theme='dxbox'] .photo-rows .row-thumb::after { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, 0.55) 46%, transparent 54%) 120% 0 / 300% 100%; transition: background-position 600ms var(--ease-out); }
+html[data-theme='dxbox'] .photo-rows > .row:hover .row-thumb::after { background-position: -20% 0; }
+/* Nửa dưới hộp: dải giấy trắng ghi tên và giá. */
+html[data-theme='dxbox'] .photo-rows .row-main { flex: 1; margin: 8px -8px 0; padding: 7px 10px 2px; background: #fff; color: #111827; }
+html[data-theme='dxbox'] .photo-rows .row-side { --danger: #c4161c; --warning: #8a4b00; --success: #0b6b2f; margin: 0 -8px; padding: 2px 10px 8px; background: #fff; color: #111827; }
+html[data-theme='dxbox'] .photo-rows .row-price { color: #c4161c; font: 800 23px var(--font-display); }
+html[data-theme='dxbox'] .photo-rows > .row .row-time { color: #3b4256; }
+html[data-theme='dxbox'] .photo-rows > .row .row-time:is(.critical, .soon, .grace) { color: var(--danger); font-weight: 600; }
+html[data-theme='dxbox'] .photo-rows > .row .row-name { color: #111827; }
+html[data-theme='dxbox'] .photo-rows > .row .tag { background: #e8ecf5; color: #111827; }
+html[data-theme='dxbox'] .photo-rows > .row .tag.bad { background: #c4161c; color: #fff; }
+html[data-theme='dxbox'] .photo-rows > .row .tag.deal { background: #0b6b2f; color: #fff; }
+html[data-theme='dxbox'] .photo-rows .row-side::after { content: none; }
+html[data-theme='dxbox'] .photo-rows .row-actions { top: 44px; right: auto; left: 18px; }
+/* Tem dán: còn bao lâu, hoặc rẻ hơn bao nhiêu. */
+html[data-theme='dxbox'] .photo-rows > .row[data-sticker]::after { content: attr(data-sticker); position: absolute; z-index: 3; top: 40px; right: -14px; display: grid; place-items: center; width: 62px; height: 62px; background: #ffd23f; color: #9b0f14; font: italic 800 18px var(--font-display); pointer-events: none; clip-path: polygon(50% 0, 61% 14%, 79% 9%, 81% 27%, 98% 32%, 89% 48%, 100% 63%, 83% 70%, 82% 89%, 64% 86%, 50% 100%, 36% 86%, 18% 89%, 17% 70%, 0 63%, 11% 48%, 2% 32%, 19% 27%, 21% 9%, 39% 14%); }

@@ -1,0 +1,28 @@
+/* Phần chung của ba giao diện ảnh lớn (Tủ trưng bày, Hộp DX, Thẻ chiến): danh sách thành lưới, ảnh trên, giá dưới.
+   Dùng :where() để độ ưu tiên thấp hơn file của từng giao diện, nên file đó ghi đè được. */
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(172px, 100%), 1fr)); align-content: start; gap: 20px 18px; padding: 18px; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) > .row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; padding: 10px; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) > .row::before { display: none; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-thumb { flex: none; width: 100%; height: auto; aspect-ratio: 1; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-thumb .icon { width: 44px; height: 44px; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-title { flex-wrap: wrap; gap: 3px 6px; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-name { width: 100%; white-space: normal; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-side { display: flex; flex-wrap: wrap; align-content: flex-end; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-top: auto; text-align: left; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-side .chip { align-self: center; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-actions { position: absolute; z-index: 2; top: 16px; right: 16px; padding: 2px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); opacity: 0; transition: opacity var(--t-fast) var(--ease-out); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row:is(:hover, [aria-selected='true'], :focus-within) .row-actions, html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-actions:has(.row-star.on) { opacity: 1; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-actions .row-reload { color: #fff; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row-actions .row-star:not(.on) { color: #fff; }
+/* Ô đang chọn trong lưới không đổi nền sang màu nhấn, nên chấm, sao và nhãn giữ màu thường. */
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .row-time.critical { color: var(--danger); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .row-time.soon, html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .row-time.grace { color: var(--warning); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .row-dot.critical { background: var(--danger); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .row-dot.soon, html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .row-dot.grace { background: var(--warning); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .row-dot.live { background: var(--success); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .row-star.on { color: #ffb02e; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .tag { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .tag.ok { background: color-mix(in srgb, var(--success) 20%, transparent); color: var(--success); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .tag.bad { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .tag.subtle { background: var(--fill); color: var(--text-2); }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .tag.deal.great { background: var(--success); color: #fff; }
+html[data-theme]:where([data-layout='grid']) :where(.photo-rows) .row[aria-selected='true'] .tag.deal.good { background: color-mix(in srgb, var(--success) 20%, transparent); color: var(--success); }
