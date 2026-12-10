@@ -147,3 +147,8 @@
   .filter-chip, .yh-shot, .yh-breakdown summary::before { transition: none; }
   .yh-breakdown[open] > :not(summary) { animation: none; }
 }
+
+/* Theo dõi kèo */
+.yh-watch { display: grid; gap: 4px; }
+.yh-watch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.yh-watch-bar .btn.active { color: var(--accent); font-weight: 600; }

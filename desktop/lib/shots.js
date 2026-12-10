@@ -115,6 +115,13 @@ function demoYahoo(now) {
 }
 
 // Giá đã bán mẫu để trang Yahoo chấm được kèo.
+/** Một kèo đang theo dõi đã có lịch sử giá và AI phân tích (món đầu của demoYahoo). */
+function demoWatch(now) {
+  const item = demoYahoo(now).h1244812435;
+  const ai = { at: now - 10 * MIN, photos: 6, verdict: 'cân nhắc', conditionScore: 3, summary: 'Đủ thân chính, hộp rách góc, khớp Gaorilla cứng.', observed: ['Xước nhẹ ở ngực', 'Sticker vai bong mép'], missing: ['Chưa thấy kiếm'], risks: ['Người bán không nhận trả hàng'], advice: 'Đáng mua nếu giá dưới mức app đề nghị.', questions: ['Có đủ kiếm không?'] };
+  return { [item.id]: { item, addedAt: now - HOUR, history: [{ at: now - HOUR, price: 52000, bids: 9 }, { at: now - 5 * MIN, price: item.price, bids: item.bids }], ai } };
+}
+
 function demoYahooMarket(now) {
   const { classifyTitle } = require('../yahoo/yahoo-assess.js');
   const { sampleOf } = require('../yahoo/yahoo-market.js');
@@ -135,7 +142,7 @@ function demoYahooMarket(now) {
 async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   fs.mkdirSync(dir, { recursive: true });
   const data = demoData(Date.now());
-  storage.area('local').set({ ...data.local, yahooAuctions: demoYahoo(Date.now()), yahooMarket: demoYahooMarket(Date.now()), yahooScanStatus: { running: false, outcome: 'done', finishedAt: Date.now() - 3 * MIN, count: 4 } });
+  storage.area('local').set({ ...data.local, yahooAuctions: demoYahoo(Date.now()), yahooMarket: demoYahooMarket(Date.now()), robotWatch: demoWatch(Date.now()), yahooScanStatus: { running: false, outcome: 'done', finishedAt: Date.now() - 3 * MIN, count: 4 } });
   storage.area('sync').set(data.sync);
 
   nativeTheme.themeSource = 'light';

@@ -9,7 +9,7 @@
   const { estimate, readFees, packageFor, LIMITS, PACKAGE_LIMITS, AIR_ECONOMY, AIR_EXPRESS } = root.YahooFees;
   const { KINDS } = root.YahooAssess;
   const { spanDays, MIN_SAMPLES } = root.YahooMarket;
-  const { timeStatus, formatYen, formatPrice, SERIES_SHORT, SOURCE_LABELS, sourceOf, isShop } = root.AppYahoo;
+  const { timeStatus, formatYen, formatPrice, SERIES_SHORT, SOURCE_LABELS, sourceOf, isShop, isFixedShop } = root.AppYahoo;
   const { REGIONS } = root.YahooFees;
 
   const LEVEL_CLASS = { bad: 'critical', warn: 'soon', info: '', good: 'live' };
@@ -88,8 +88,8 @@
       const cost = estimate(item, fees, Number.isFinite(bid) && bid > 0 ? bid : undefined, parcel);
       big.textContent = `≈ ${formatMoney(cost.totalVnd)}`;
       const money = (value) => formatPrice(value, item.currency);
-      if (Number.isFinite(bid) && bid > 0) caption.textContent = isShop(item) ? `Nếu mua với ${money(bid)}.` : `Nếu thắng với ${money(bid)}.`;
-      else caption.textContent = isShop(item) ? `Theo giá bán ${money(item.price)}.` : `Theo giá hiện tại ${money(item.price)}. Giá chốt thường cao hơn.`;
+      if (Number.isFinite(bid) && bid > 0) caption.textContent = isFixedShop(item) ? `Nếu mua với ${money(bid)}.` : `Nếu thắng với ${money(bid)}.`;
+      else caption.textContent = isFixedShop(item) ? `Theo giá bán ${money(item.price)}.` : `Theo giá hiện tại ${money(item.price)}. Giá chốt thường cao hơn.`;
       const { ship } = cost;
       const origin = parcel ? 'Kiện bạn nhập' : cost.parcelFromSeller ? `Kiện ước theo người bán (${hintText(item.parcelHint)})` : 'Kiện ước theo loại món';
       parcelNote.textContent = `${origin}: ${ship.actualKg} kg thực, ${ship.volumeKg} kg thể tích${ship.bulky ? ' → hàng cồng kềnh' : ''}.`;
@@ -97,7 +97,7 @@
       body.replaceChildren(...costRows(cost));
       drafts.set(item.id, draft);
     };
-    const tryLabel = isShop(item) ? 'Thử với giá khác' : 'Thử với giá bid';
+    const tryLabel = isFixedShop(item) ? 'Thử với giá khác' : 'Thử với giá bid';
     const bidInput = numberInput(draft.bid, String(item.price), tryLabel, (input) => {
       draft.bid = input.value;
       recompute();
@@ -116,7 +116,7 @@
       recompute();
       enter(big, { y: -4, duration: 200 });
     };
-    const bids = isShop(item) ? `${SOURCE_LABELS[sourceOf(item)]} · giá cố định` : item.isFixedPrice ? 'Giá cố định' : `${item.bids} lượt bid`;
+    const bids = isFixedShop(item) ? `${SOURCE_LABELS[sourceOf(item)]} · giá cố định` : item.isFixedPrice ? 'Giá cố định' : `${item.bids} lượt bid`;
     const facts = [bids, item.buyNow ? `Mua ngay ${formatYen(item.buyNow)}` : ''].filter(Boolean).join(' · ');
     const node = h(
       'section',
@@ -214,7 +214,7 @@
       h(
         'div',
         { class: 'yh-target' },
-        h('div', {}, h('div', { class: 'small', text: `${isShop(item) ? 'Nên trả tối đa' : 'Nên bid tối đa'} ${targetText}` }), h('div', { class: 'secondary small', text: `≈ ${formatMoney(target)} về tới nhà` })),
+        h('div', {}, h('div', { class: 'small', text: `${isFixedShop(item) ? 'Nên trả tối đa' : 'Nên bid tối đa'} ${targetText}` }), h('div', { class: 'secondary small', text: `≈ ${formatMoney(target)} về tới nhà` })),
         h('button', { type: 'button', class: 'btn small', onClick: () => setBid(targetLocal), title: 'Tính tổng tiền với giá này ở thẻ trên' }, 'Thử giá này')
       ),
       h('details', { class: 'yh-breakdown' }, h('summary', { text: `${market.recent.length} món đã bán gần nhất` }), soldList(market))
@@ -253,6 +253,13 @@
     );
   }
 
+  /** Số liệu app đã tính, gửi kèm để AI nhận xét giá có đáng không. */
+  function aiContext({ item, cost, deal, market }, fees) {
+    const price = `Giá đang hỏi ${formatPrice(item.price, item.currency)}, tổng về Việt Nam khoảng ${formatMoney(cost.totalVnd)}.`;
+    if (!market) return price;
+    return `${price} Món tương tự đã bán thường ${formatYen(market.median)} (${market.count} món); app đề nghị trả tối đa ${formatYen(deal.targetBid)}; tỷ giá ${fees.rateVndPerJpy} ₫/¥.`;
+  }
+
   function renderDetail(container, ctx) {
     const row = ctx.yahooSelected;
     if (!row) {
@@ -270,11 +277,13 @@
       { class: 'detail-scroll' },
       h('button', { type: 'button', class: 'detail-close', 'aria-label': 'Đóng chi tiết (Esc)', title: 'Đóng (Esc)', ...activate(() => ctx.patch({ yahooSelectedId: null })) }, icon('close', 13)),
       gallery(item),
-      h('div', { class: 'yh-chips' }, h('span', { class: `chip ${status.kind}`, text: isShop(item) ? `${SOURCE_LABELS[sourceOf(item)]} · ${status.text}` : status.kind === 'ended' || status.kind === 'unknown' ? TIME_LABEL[status.kind] : `${TIME_LABEL[status.kind]} · còn ${status.text}` }), h('span', { class: 'chip', text: SERIES_SHORT[item.series] || '' }), h('span', { class: 'chip', text: info.heading.kind })),
+      root.AppWatch.bar(item, ctx),
+      h('div', { class: 'yh-chips' }, h('span', { class: `chip ${status.kind}`, text: isFixedShop(item) ? `${SOURCE_LABELS[sourceOf(item)]} · ${status.text}` : status.kind === 'ended' || status.kind === 'unknown' ? TIME_LABEL[status.kind] : `${TIME_LABEL[status.kind]} · còn ${status.text}` }), h('span', { class: 'chip', text: SERIES_SHORT[item.series] || '' }), h('span', { class: 'chip', text: info.heading.kind })),
       h('h2', { class: 'detail-title', text: info.heading.name }),
       h('p', { class: 'secondary small yh-jp', text: item.title }),
       item.detailAt || isShop(item) ? null : h('p', { class: 'notice', text: 'Chưa đọc trang chi tiết của món này (số đánh giá người bán, mô tả, ship). Lần quét sau sẽ bổ sung.' }),
       cost.node,
+      ...root.AppWatch.cards(item, ctx, aiContext(row, ctx.state.yahoo.fees)),
       marketCard(row, ctx, cost.setBid),
       noteCard('Tình trạng sản phẩm', [{ label: info.condition.label, level: info.condition.level }, ...info.notes]),
       sellerCard(item, info),
@@ -282,6 +291,7 @@
       item.description ? h('details', { class: 'card yh-desc' }, h('summary', { class: 'card-label', text: 'Mô tả gốc của người bán' }), h('p', { text: item.description })) : null,
       actions(item, ctx)
     );
+    root.AppWatch.autoLoad(item, ctx);
     const swapped = swapIfChanged(container, [content]);
     const next = container.querySelector('.detail-scroll');
     if (swapped && scrollTop) next.scrollTop = scrollTop;

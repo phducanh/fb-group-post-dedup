@@ -26,7 +26,7 @@ val stageWebAssets by tasks.registering(Sync::class) {
     // Săn robo: danh mục/định giá (giao diện nạp ../yahoo/) và bộ quét chạy trong engine (engine-services.js).
     from(File(repoRoot, "desktop/yahoo")) { into("web/yahoo") }
     from(File(repoRoot, "desktop/lib")) {
-        include("yahoo-scanner.js", "yahoo-parse.js", "shop-sources.js", "shop-parse.js")
+        include("yahoo-scanner.js", "yahoo-parse.js", "shop-sources.js", "shop-parse.js", "item-reader.js", "item-parse.js")
         into("web/lib")
     }
     from(File(repoRoot, "desktop/lib/renderer-chrome.js")) { into("web/android") }

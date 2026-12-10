@@ -33,11 +33,14 @@
     ['offmall', 'Off-Mall', 'Nhật'],
     ['daangn', 'Daangn', 'Hàn'],
     ['ruten', 'Ruten', 'Đài Loan'],
+    ['ytw', 'Yahoo Đài Loan', 'Đài Loan'],
     ['carousell', 'Carousell', 'Hồng Kông'],
   ];
   const SOURCE_LABELS = Object.fromEntries(SOURCES.map(([id, label]) => [id, label]));
   const sourceOf = (item) => item.source || 'yahoo';
   const isShop = (item) => sourceOf(item) !== 'yahoo';
+  // Chợ giá cố định (không đếm ngược, không bid). Yahoo Đài Loan là chợ ngoài nhưng đấu giá.
+  const isFixedShop = (item) => isShop(item) && item.isFixedPrice !== false;
 
   const KIND_CHIPS = [
     ['robo', 'Robo hợp thể'],
@@ -56,7 +59,7 @@
   const isEnded = (item, now) => Boolean(item.ended || (item.endTime && item.endTime <= now));
 
   function timeStatus(item, now) {
-    if (isShop(item)) return item.ended ? { kind: 'ended', text: 'Đã bán / gỡ' } : { kind: 'live', text: 'Đang bán' };
+    if (isFixedShop(item)) return item.ended ? { kind: 'ended', text: 'Đã bán / gỡ' } : { kind: 'live', text: 'Đang bán' };
     if (isEnded(item, now)) return { kind: 'ended', text: 'Đã kết thúc' };
     if (!item.endTime) return { kind: 'unknown', text: 'Chưa rõ hạn' };
     const left = item.endTime - now;
@@ -101,6 +104,8 @@
   function passes(item, ui, now, skip = '', index = null, fees = null) {
     const query = String(ui.yahooQuery || '').trim().toLowerCase();
     if (skip !== 'source' && ui.yahooSource && sourceOf(item) !== ui.yahooSource) return false;
+    // Danh sách theo dõi hiện cả món đã kết thúc, không theo bộ lọc loại / kèo ngon.
+    if (ui.yahooWatchedOnly) return Boolean(item.watched) && (skip === 'series' || !ui.yahooSeries || item.series === ui.yahooSeries) && matchesQuery(item, query);
     if (skip !== 'deal' && ui.yahooDealsOnly && index && fees && !isDeal(dealFor(item, index, now, fees).deal)) return false;
     if (skip !== 'series' && ui.yahooSeries && item.series !== ui.yahooSeries) return false;
     if (skip !== 'kind' && !kindsOf(ui).includes(item.kind)) return false;
@@ -222,9 +227,20 @@
       patch({ yahooKinds: next.length > 0 ? next : [kind], yahooSelectedId: null });
     };
     const ended = items.filter((item) => isEnded(item, now)).length;
+    const watched = items.filter((item) => item.watched).length;
+    const refreshWatched = async () => {
+      const result = await root.AppWatch.act(ctx, 'refresh', () => ctx.store.watchRefresh());
+      if (!result || !result.ok) return ctx.sheets.toast((result && result.error) || 'Không cập nhật được');
+      const parts = [`Đã cập nhật ${result.updated} món`, result.unsupported ? `${result.unsupported} món chợ chặn đọc` : '', result.failed ? `${result.failed} món lỗi` : ''];
+      return ctx.sheets.toast(parts.filter(Boolean).join(' · '));
+    };
     return h(
       'div',
       { class: 'yh-filters', role: 'toolbar', 'aria-label': 'Lọc' },
+      watched > 0 || ui.yahooWatchedOnly
+        ? chip({ label: '★ Theo dõi', count: watched, pressed: Boolean(ui.yahooWatchedOnly), onClick: () => patch({ yahooWatchedOnly: !ui.yahooWatchedOnly, yahooSelectedId: null }) })
+        : null,
+      ui.yahooWatchedOnly ? chip({ label: 'Cập nhật giá', pressed: false, onClick: refreshWatched, title: 'Đọc lại trang các món đang theo dõi' }) : null,
       index.size > 0
         ? chip({ label: 'Kèo ngon', count: deals, pressed: Boolean(ui.yahooDealsOnly), onClick: () => patch({ yahooDealsOnly: !ui.yahooDealsOnly, yahooSelectedId: null }), title: 'Chỉ hiện món rẻ hơn giá chốt thường trên Yahoo' })
         : null,
@@ -341,7 +357,7 @@
         h(
           'div',
           { class: 'row-title' },
-          h('span', { class: 'row-name', text: info.heading.name }),
+          h('span', { class: 'row-name', text: `${item.watched ? '★ ' : ''}${info.heading.name}` }),
           dealBadge(deal, market),
           h('span', { class: 'tag subtle', text: SERIES_SHORT[item.series] || '' }),
           info.risky > 0 ? h('span', { class: 'tag bad', text: info.risky > 1 ? `${info.risky} rủi ro` : 'Rủi ro', title: info.notes.filter((note) => note.level === 'bad').map((note) => note.label).join('\n') }) : null
@@ -352,14 +368,14 @@
         'div',
         { class: 'row-side' },
         h('div', { class: 'row-price', title: `Giá ${shownPrice} — tổng ước tính về tới nhà`, text: `≈ ${formatMoney(cost.totalVnd)}` }),
-        h('div', { class: `row-time ${status.kind}`, text: isShop(item) && status.kind === 'live' ? shownPrice : `${shownPrice} · ${status.text}` })
+        h('div', { class: `row-time ${status.kind}`, text: isFixedShop(item) && status.kind === 'live' ? shownPrice : `${shownPrice} · ${status.text}` })
       )
     );
   }
 
   // Mercari và Surugaya cần cửa sổ trình duyệt thật (chỉ app máy tính có); Android bỏ qua hai chợ này.
   function shopNames(store, afterYahoo = false) {
-    const names = [...(store && !store.can('browserShops') ? [] : ['Mercari', ...(afterYahoo ? ['Surugaya'] : [])]), 'Off-Mall', 'Daangn', 'Ruten', 'Carousell'];
+    const names = [...(store && !store.can('browserShops') ? [] : ['Mercari', ...(afterYahoo ? ['Surugaya'] : [])]), 'Off-Mall', 'Daangn', 'Ruten', 'Yahoo Đài Loan', 'Carousell'];
     return (afterYahoo ? names : ['Yahoo', ...names]).join(', ');
   }
 
@@ -376,7 +392,7 @@
         running ? null : h('button', { type: 'button', class: 'btn primary', onClick: () => toggleScan(ctx) }, icon('refresh', 14), 'Quét')
       );
     }
-    const reset = () => ctx.patch({ yahooQuery: '', yahooSeries: '', yahooKinds: DEFAULT_KINDS, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '' });
+    const reset = () => ctx.patch({ yahooQuery: '', yahooSeries: '', yahooKinds: DEFAULT_KINDS, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '', yahooWatchedOnly: false });
     return h(
       'div',
       { class: 'empty' },
@@ -410,5 +426,5 @@
     swapIfChanged(container.querySelector('.empty-slot'), ctx.items.length === 0 ? [emptyState(ctx)] : []);
   }
 
-  root.AppYahoo = { rowsFor, mountToolbar, mountList, updateList, subtitle, timeStatus, toggleScan, formatYen, formatPrice, SERIES_SHORT, DEFAULT_KINDS, SOURCE_LABELS, sourceOf, isShop };
+  root.AppYahoo = { rowsFor, mountToolbar, mountList, updateList, subtitle, timeStatus, toggleScan, formatYen, formatPrice, SERIES_SHORT, DEFAULT_KINDS, SOURCE_LABELS, sourceOf, isShop, isFixedShop };
 })(globalThis);

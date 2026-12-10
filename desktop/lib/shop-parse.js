@@ -4,6 +4,7 @@
 // món đã chuẩn hoá cùng dạng với món Yahoo (id có tiền tố nguồn, giá theo tiền của chợ). Không mạng, không DOM.
 // - Nhật: Mercari (HTML đã vẽ trong cửa sổ trình duyệt, giá hiển thị theo tiền địa phương), Surugaya, Off-Mall.
 // - Hàn: Daangn (JSON-LD). Đài Loan: Ruten (API tìm kiếm công khai). Hồng Kông: Carousell (initialState).
+const { yahooTwData } = require('./item-parse.js');
 const MAX_TITLE = 200;
 
 const decode = (text) =>
@@ -238,6 +239,7 @@ function parseCarousell(html) {
         title,
         description: paragraphs.filter((text) => text !== conditionText).join('\n').slice(0, 2000),
         image: httpsOnly((card.photoUrls || [])[0]),
+        images: (card.photoUrls || []).map(httpsOnly).filter(Boolean),
         price,
         currency: 'HKD',
         condition: conditionText ? CAROUSELL_CONDITIONS[conditionText] : null,
@@ -281,6 +283,36 @@ function parseRutenDetails(text) {
     .filter(Boolean);
 }
 
+// --- Yahoo Đài Loan (đấu giá) ---
+
+// Tin giá cố định đặt hạn rất xa; phiên đấu giá thật kết thúc trong vài tuần.
+const AUCTION_WINDOW_MS = 40 * 24 * 60 * 60 * 1000;
+
+function parseYahooTwSearch(html, now) {
+  const data = yahooTwData(html);
+  const hits = (data.search && data.search.ecsearch && data.search.ecsearch.hits) || [];
+  return hits
+    .map((hit) => {
+      const endTime = Number(hit.ec_endtime) * 1000;
+      const price = digits(String(hit.ec_price || '').replace(/\.\d+$/, ''));
+      const rawId = String(hit.ec_productid || '');
+      if (!/^[A-Za-z0-9]+$/.test(rawId) || !price || !(endTime > now && endTime - now <= AUCTION_WINDOW_MS)) return null;
+      return item('ytw', rawId, {
+        url: `https://tw.bid.yahoo.com/item/${rawId}`,
+        title: String(hit.ec_title || ''),
+        description: String(hit.ec_description || '').slice(0, 2000),
+        image: httpsOnly(hit.ec_image),
+        price,
+        currency: 'TWD',
+        isFixedPrice: false,
+        endTime,
+        bids: Number(hit.ec_numbids) || 0,
+        seller: { name: String(hit.ec_seller || '') },
+      });
+    })
+    .filter(Boolean);
+}
+
 const q = (query) => encodeURIComponent(query);
 const URLS = {
   mercariSearch: (query, sold = false) => `https://jp.mercari.com/search?keyword=${q(query)}&status=${sold ? 'sold_out' : 'on_sale'}&sort=created_time&order=desc`,
@@ -288,6 +320,7 @@ const URLS = {
   offmall: (query) => `https://netmall.hardoff.co.jp/search/?q=${q(query)}`,
   daangn: (query) => `https://www.daangn.com/kr/buy-sell/?search=${q(query)}`,
   carousell: (query) => `https://www.carousell.com.hk/search/${q(query)}`,
+  yahooTw: (query) => `https://tw.bid.yahoo.com/search/auction/product?p=${q(query)}&sort=curp&ost=bid`,
   rutenSearch: (query) => `https://rtapi.ruten.com.tw/api/search/v3/index.php/core/prod?q=${q(query)}&type=direct&sort=new%2Fdc&offset=1&limit=40`,
   rutenDetails: (ids) => `https://rtapi.ruten.com.tw/api/prod/v2/index.php/prod?id=${ids.join(',')}`,
 };
@@ -302,6 +335,7 @@ module.exports = {
   parseCarousell,
   parseRutenSearch,
   parseRutenDetails,
+  parseYahooTwSearch,
   URLS,
   HARDOFF_RANKS,
 };

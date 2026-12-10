@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionLiveGroups', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'auctionAnonGroups', 'auctionAccountLock', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'saleListings', 'saleAnalyses'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionLiveGroups', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'auctionAnonGroups', 'auctionAccountLock', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'robotWatch', 'saleListings', 'saleAnalyses'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionMaxPosts', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const { DEFAULT_GROUPS } = root.AuctionCore;
   const NOTIFY_DELAY_MS = 40;
@@ -46,7 +46,7 @@
     // Quét bị khoá vì Facebook cảnh báo: { until, warning }.
     accountLock: null,
     // Chế độ Yahoo Auction (chỉ app desktop): món đã quét, tiến độ quét, cài đặt phí về VN.
-    yahoo: { items: [], status: {}, fees: null },
+    yahoo: { items: [], watch: {}, status: {}, fees: null },
     scanSettings: readSettings({}),
     alertSettings: readAlertSettings({}),
     app: { loggedIn: false, accent: '', openAtLogin: false, showSweepWindow: false, dataFile: '', lastBackupAt: null, backupDir: '' },
@@ -93,8 +93,12 @@
     state.alertSettings = readAlertSettings({ ...raw.sync, auctionAiKey: raw.local.auctionAiKey || raw.sync.auctionAiKey, auctionVilaoKey: raw.local.auctionVilaoKey });
     state.aiFallback = String((raw.sync.auctionAi || {}).fallback || '');
     state.aiKeys = { gemini: Boolean(raw.local.auctionAiKey || raw.sync.auctionAiKey), vilao: Boolean(raw.local.auctionVilaoKey) };
+    // Món đang theo dõi vẫn hiện dù đã rời danh sách quét.
+    const watch = raw.local.robotWatch || {};
+    const snapshots = Object.fromEntries(Object.entries(watch).map(([id, entry]) => [id, entry.item]));
     state.yahoo = {
-      items: Object.values(raw.local.yahooAuctions || {}),
+      watch,
+      items: Object.values({ ...snapshots, ...(raw.local.yahooAuctions || {}) }).map((item) => (watch[item.id] ? { ...item, watched: true } : item)),
       status: raw.local.yahooScanStatus || {},
       market: raw.local.yahooMarket || {},
       fees: root.YahooFees ? root.YahooFees.readFees(raw.sync.yahooFees) : null,
@@ -236,6 +240,10 @@
     resetYahooFees: () => chrome.storage.sync.remove(['yahooFees']),
     yahooScan: () => (root.desktopApp.yahooScan ? root.desktopApp.yahooScan() : Promise.resolve({ ok: false, reason: 'unsupported' })),
     yahooStop: () => (root.desktopApp.yahooStop ? root.desktopApp.yahooStop() : Promise.resolve({ ok: false })),
+    watchToggle: (id) => root.desktopApp.watchToggle(id),
+    watchRefresh: () => root.desktopApp.watchRefresh(),
+    watchAnalyze: (id, context) => root.desktopApp.watchAnalyze({ id, context }),
+    itemLoad: (id) => root.desktopApp.itemLoad(id),
     clearNotifications: () => setLocal({ auctionNotifications: [] }),
     clearSamples: () => setLocal({ auctionSamples: {} }),
     // Đọc thẳng từ storage (không dùng bản đã gộp trùng) để xoá đúng từng bản ghi đang lưu.

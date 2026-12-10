@@ -13,6 +13,8 @@ const EngineServices = (function () {
     '../lib/yahoo-parse.js',
     '../lib/shop-sources.js',
     '../lib/shop-parse.js',
+    '../lib/item-reader.js',
+    '../lib/item-parse.js',
     '../yahoo/yahoo-catalog.js',
     '../yahoo/yahoo-assess.js',
     '../yahoo/yahoo-market.js',

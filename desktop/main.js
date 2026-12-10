@@ -24,6 +24,10 @@ const { trayInfo, deriveRecords } = require('./lib/tray-info.js');
 const { DEV_DATA_DIR, seedDevData, blockAutoSweep } = require('./lib/dev-mode.js');
 const { createYahooScanner } = require('./lib/yahoo-scanner.js');
 const { createShopBrowser } = require('./lib/shop-browser.js');
+const { createItemReader } = require('./lib/item-reader.js');
+const { createWatchService } = require('./lib/watch-service.js');
+const { createWatchAnalyzer } = require('./lib/watch-ai.js');
+const { requireExt } = require('./lib/ext.js');
 
 const { app, BrowserWindow, ipcMain, Menu, shell, webContents } = electron;
 const MAX_MENU_ITEMS = 16;
@@ -46,6 +50,9 @@ const BACKUP_CHECK_MS = 60 * 60 * 1000;
 const BACKUP_FIRST_DELAY_MS = 5000;
 const TRAY_REFRESH_MS = 30 * 1000;
 const THUMB_SAVE_MS = 60 * 1000;
+const WATCH_TICK_MS = 60 * 1000;
+// Ảnh gửi AI xem tình trạng cần rõ hơn ảnh dùng để so giống.
+const WATCH_PHOTO_SIZE = { maxEdge: 768 };
 // Ảnh lưu để so sau này: đủ nhận ra món mà một yêu cầu chứa được vài chục ảnh.
 const THUMB_SIZE = { maxEdge: 320, quality: 70 };
 const TRAY_KEYS = ['auctions', 'auctionWatch', 'auctionMyBids'];
@@ -71,6 +78,7 @@ const browsers = createBrowsers();
 let backups = null;
 let commentPoster = null;
 let yahooScanner = null;
+let watchService = null;
 let photoSearch = null;
 let tray = null;
 let trayTimer = null;
@@ -298,9 +306,43 @@ function registerIpc() {
     return { ok, reason };
   });
   ipcMain.handle('app:yahoo-stop', () => yahooScanner.stop());
+  // Theo dõi kèo: mỗi lệnh đều do người dùng bấm trên giao diện.
+  ipcMain.handle('app:watch-toggle', (_event, id) => watchService.toggle(String(id)));
+  ipcMain.handle('app:watch-refresh', () => watchService.refresh());
+  ipcMain.handle('app:watch-analyze', (_event, request) => watchService.analyze(String(request && request.id), String((request && request.context) || '')));
+  ipcMain.handle('app:item-load', (_event, id) => watchService.load(String(id)));
   ipcMain.handle('app:photo-find', (_event, request) => photoSearch.find({ ...request }));
   ipcMain.handle('app:photo-merge', (_event, request) => photoSearch.merge({ ...request }));
   ipcMain.handle('app:group-thumbs', (_event, groups) => photoSearch.groupThumbs(groups));
+}
+
+/** Theo dõi kèo: đọc món theo yêu cầu, AI phân tích, nhắc giờ kết thúc. */
+function createWatchFeature({ storage, shopBrowser }) {
+  const { readAlertSettings } = requireExt('auction-alerts.js');
+  const local = () => storage.area('local');
+  const read = (key, fallback) => local().get(key)[key] || fallback;
+  const fetchText = async (url) => {
+    const response = await fetch(url, { headers: { 'User-Agent': hostApi.userAgent }, signal: AbortSignal.timeout(WATCH_TICK_MS) });
+    if (!response.ok) throw new Error(`Trang trả về lỗi ${response.status}`);
+    return response.text();
+  };
+  const analyze = createWatchAnalyzer({
+    readSettings: () => readAlertSettings({ ...storage.area('sync').get(null), auctionAiKey: read('auctionAiKey', ''), auctionVilaoKey: read('auctionVilaoKey', '') }).ai,
+    readUsage: () => read('auctionAiUsage', {}),
+    saveUsage: (usage) => local().set({ auctionAiUsage: usage }),
+    aiMatch: requireExt('auction-ai-match.js'),
+    fetchImpl: fetch,
+    shrink: createImageShrinker(electron.nativeImage, WATCH_PHOTO_SIZE),
+  });
+  return createWatchService({
+    storage,
+    scanner: yahooScanner,
+    reader: createItemReader({ fetchText, browser: shopBrowser, isScanning: () => yahooScanner.isRunning() }),
+    analyze,
+    log,
+    notify: (item, leftMs) =>
+      hostApi.showNotification({ title: `Sắp kết thúc: còn ${Math.max(1, Math.round(leftMs / 60000))} phút`, body: item.title, onClick: showDashboard }),
+  });
 }
 
 // Lưu dần ảnh các phiên đã xong, vòng sau chỉ hẹn khi vòng trước xong.
@@ -371,6 +413,8 @@ async function boot() {
   const shopBrowser = createShopBrowser({ BrowserWindow, session: electron.session, userAgent: hostApi.userAgent, log });
   yahooScanner = createYahooScanner({ storage, userAgent: hostApi.userAgent, log, browser: shopBrowser });
   yahooScanner.recover();
+  watchService = createWatchFeature({ storage, shopBrowser });
+  if (!IS_SMOKE && !IS_SHOTS) setInterval(() => watchService.tick(), WATCH_TICK_MS);
 
   if (IS_SHOTS) {
     require('./lib/shots.js')

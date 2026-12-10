@@ -10,6 +10,7 @@ const { searchQueries, liveQueries } = require('../yahoo/yahoo-catalog.js');
 const { classifyListing } = require('../yahoo/yahoo-assess.js');
 const { sampleOf, buildIndex, marketFor, dealOf } = require('../yahoo/yahoo-market.js');
 const { createShopSources } = require('./shop-sources.js');
+const { mergeDetail } = require('./item-reader.js');
 
 const ITEMS_KEY = 'yahooAuctions';
 const STATUS_KEY = 'yahooScanStatus';
@@ -78,18 +79,6 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
       queries: [...new Set([...(old.queries || []), query])],
       firstSeenAt: old.firstSeenAt || at,
       seenAt: at,
-    };
-  }
-
-  function mergeDetail(previous, detail, at) {
-    const { shippingJpy, seller, ...rest } = detail;
-    return {
-      ...previous,
-      ...rest,
-      shippingJpy: Number.isFinite(shippingJpy) ? shippingJpy : previous.shippingJpy,
-      seller: { ...previous.seller, ...seller },
-      ended: rest.status !== '' && rest.status !== 'open',
-      detailAt: at,
     };
   }
 
@@ -291,12 +280,12 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
       const kind = classifyListing(item.title);
       if (kind.kind === 'excluded') return;
       const old = next[item.id] || {};
-      next = { ...next, [item.id]: { ...old, ...item, series: kind.series, kind: kind.kind, names: kind.names, ended: false, endTime: null, firstSeenAt: old.firstSeenAt || at, seenAt: at } };
+      next = { ...next, [item.id]: { ...old, ...item, series: kind.series, kind: kind.kind, names: kind.names, ended: false, endTime: item.endTime || null, firstSeenAt: old.firstSeenAt || at, seenAt: at } };
     });
     if (!complete) return next;
     return Object.fromEntries(
       Object.entries(next).map(([id, item]) =>
-        item.source === source && !item.ended && (item.seenAt || 0) < runStartedAt ? [id, { ...item, ended: true, endTime: at }] : [id, item]
+        item.source === source && !item.ended && !item.endTime && (item.seenAt || 0) < runStartedAt ? [id, { ...item, ended: true, endTime: at }] : [id, item]
       )
     );
   }
@@ -391,7 +380,16 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     if (saved && saved.running) setStatus({ ...saved, running: false, outcome: 'stopped', finishedAt: now() });
   }
 
-  return { start, stop, recover, isRunning: () => running };
+  // Đọc / sửa một món ngoài lượt quét (theo dõi kèo). Đang quét thì sửa bản trong bộ nhớ để lượt quét không ghi đè.
+  const getItem = (id) => (running ? items : readItems())[id];
+
+  function patchItem(id, change) {
+    const apply = (current) => (current[id] ? { ...current, [id]: change(current[id]) } : current);
+    if (running) updateItems(apply, { save: true });
+    else saveItems(apply(readItems()));
+  }
+
+  return { start, stop, recover, getItem, patchItem, isRunning: () => running };
 }
 
 module.exports = { createYahooScanner, ITEMS_KEY, STATUS_KEY, MARKET_KEY, MAX_DETAILS_PER_SCAN, MAX_MARKET_QUERIES };

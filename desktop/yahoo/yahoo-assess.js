@@ -275,6 +275,7 @@
     offmall: { verdict: 'good', label: 'Chuỗi cửa hàng', lines: ['Hard Off (Off-Mall): chuỗi cửa hàng đồ cũ lớn ở Nhật', 'Hạng tình trạng S–D do cửa hàng chấm'], buy: ['Off-Mall chỉ gửi trong Nhật: mua qua dịch vụ mua hộ, rồi gửi về kho AK Express', 'info'] },
     daangn: { verdict: 'warn', label: 'Cá nhân', lines: ['Người bán cá nhân trên Daangn (Hàn)'], buy: ['Daangn chủ yếu giao tay trong khu phố: hỏi người bán có gửi 택배 tới kho mua hộ ở Hàn không', 'warn'] },
     ruten: { verdict: 'warn', label: 'Cá nhân', lines: ['Người bán trên Ruten (Đài Loan)', 'App chưa đọc điểm đánh giá: mở trang để xem'], buy: ['Thường phải mua qua dịch vụ mua hộ ở Đài Loan', 'info'] },
+    ytw: { verdict: 'warn', label: 'Xem trên trang', lines: ['Người bán trên Yahoo拍賣 (Đài Loan), hàng đấu giá', 'App chưa đọc điểm đánh giá: mở trang để xem'], buy: ['Đấu giá bằng tài khoản Đài Loan: thường phải nhờ dịch vụ mua hộ đặt bid', 'warn'] },
     carousell: { verdict: 'warn', label: 'Cá nhân', lines: ['Người bán cá nhân trên Carousell (Hồng Kông)'], buy: ['Nhiều người bán chỉ giao tay (交收): hỏi có gửi 順豐 / 郵寄 tới kho mua hộ không', 'warn'] },
   };
   const COUNTRY_CONDITION = { '中古': 'Đồ đã dùng (cửa hàng không ghi mức)', '중고': 'Đồ đã dùng (người bán không ghi mức)' };

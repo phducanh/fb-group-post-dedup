@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('desktopApp', {
   openNotificationSettings: () => ipcRenderer.invoke('app:open-notification-settings'),
   yahooScan: () => ipcRenderer.invoke('app:yahoo-scan'),
   yahooStop: () => ipcRenderer.invoke('app:yahoo-stop'),
+  watchToggle: (id) => ipcRenderer.invoke('app:watch-toggle', id),
+  watchRefresh: () => ipcRenderer.invoke('app:watch-refresh'),
+  watchAnalyze: (request) => ipcRenderer.invoke('app:watch-analyze', request),
+  itemLoad: (id) => ipcRenderer.invoke('app:item-load', id),
   // "Tìm theo ảnh": { key, seen } -> { ok, matches, compared, remaining, reason?, error? }; gộp { keys, from?, name? }.
   photoFind: (request) => ipcRenderer.invoke('app:photo-find', request),
   photoMerge: (request) => ipcRenderer.invoke('app:photo-merge', request),

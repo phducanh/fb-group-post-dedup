@@ -15,6 +15,7 @@ const SOURCES = [
   { id: 'offmall', label: 'Off-Mall', country: 'jp', via: 'fetch' },
   { id: 'daangn', label: 'Daangn', country: 'kr', via: 'fetch' },
   { id: 'ruten', label: 'Ruten', country: 'tw', via: 'fetch' },
+  { id: 'ytw', label: 'Yahoo Đài Loan', country: 'tw', via: 'fetch' },
   { id: 'carousell', label: 'Carousell HK', country: 'hk', via: 'fetch' },
 ];
 
@@ -25,7 +26,7 @@ const SOURCES = [
  * isFresh(key) cho biết trang "đã bán" nào vừa đọc trong ngày, khỏi đọc lại; nguồn trả về `fetched` là các
  * key vừa đọc xong.
  */
-function createShopSources({ fetchText, browser, step: defaultStep, isFresh = () => false, log = () => {} }) {
+function createShopSources({ fetchText, browser, step: defaultStep, isFresh = () => false, log = () => {}, now = Date.now }) {
   async function each(step, queries, label, read) {
     const found = [];
     let failed = 0;
@@ -112,7 +113,14 @@ function createShopSources({ fetchText, browser, step: defaultStep, isFresh = ()
     return split(await each(step, regionQueries('zh'), 'Carousell', async (query) => P.parseCarousell(await fetchText(P.URLS.carousell(query)))));
   }
 
-  const runners = { mercari, surugaya, offmall, daangn, ruten, carousell };
+  // Phiên đấu giá hiếm khi ghi "DX": tìm theo tên đội, bộ lọc tên vẫn loại món không phải robo.
+  const auctionQueries = () => [...new Set(regionQueries('zh').map(({ query }) => query.replace(/ DX$/, '')))].map((query) => ({ query }));
+
+  async function ytw(step) {
+    return split(await each(step, auctionQueries(), 'Yahoo Đài Loan', async (query) => P.parseYahooTwSearch(await fetchText(P.URLS.yahooTw(query)), now())));
+  }
+
+  const runners = { mercari, surugaya, offmall, daangn, ruten, ytw, carousell };
   return SOURCES.filter((source) => source.enabled !== false).map((source) => ({
     ...source,
     run: (step) => runners[source.id](step || defaultStep),
