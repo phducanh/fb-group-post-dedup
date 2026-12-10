@@ -8,6 +8,7 @@
   const MAX_ROWS = 12;
   const SMOOTH = 'cubic-bezier(0.22, 1, 0.36, 1)';
   const BOUNCE = 'cubic-bezier(0.2, 1.45, 0.4, 1)';
+  const SNAP = 'cubic-bezier(0.3, 1.3, 0.5, 1)';
   const OPEN = 'inset(-12% -12% -12% -12%)';
 
   // from: khung hình đầu (khung cuối là trạng thái thật của phần tử). row: dòng danh sách, block: khối lớn
@@ -36,11 +37,11 @@
       block: { from: { opacity: 0, transform: 'scale(1.08)', filter: 'blur(12px) brightness(2.4)' }, duration: 560, stagger: 80, easing: SMOOTH },
       detail: { from: { opacity: 0, transform: 'scale(0.92)', filter: 'blur(10px)' }, duration: 460, stagger: 50, easing: SMOOTH },
     },
-    // Pixel: nhảy từng nấc như game 8-bit.
+    // Pixel: khối rơi xuống như game xếp gạch. Không dùng steps(): vài nấc trong 300ms nhìn như máy giật.
     pixel: {
-      row: { from: { opacity: 0, transform: 'translateX(-48px)' }, duration: 300, stagger: 45, easing: 'steps(5)' },
-      block: { from: { opacity: 0, clipPath: 'inset(0 100% 0 0)' }, duration: 480, stagger: 90, easing: 'steps(8)' },
-      detail: { from: { opacity: 0, clipPath: 'inset(0 0 100% 0)' }, duration: 380, stagger: 70, easing: 'steps(6)' },
+      row: { from: { opacity: 0, transform: 'translateY(-18px)' }, duration: 190, stagger: 24, easing: SNAP },
+      block: { from: { opacity: 0, transform: 'translateY(-26px)' }, duration: 240, stagger: 50, easing: SNAP },
+      detail: { from: { opacity: 0, transform: 'translateX(28px)' }, duration: 200, stagger: 28, easing: SNAP },
     },
   };
 

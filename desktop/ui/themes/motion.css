@@ -16,6 +16,6 @@ html[data-theme='poster'] :is(.side-item, .art-chip):active { transform: transla
 html[data-theme='cockpit'] .row:hover { transform: scale(1.012); filter: brightness(1.15); }
 html[data-theme='cockpit'] :is(.side-item, .art-chip):hover { filter: brightness(1.25); }
 
-html[data-theme='pixel'] :is(.row, .side-item, .art-chip, .art-pic img, .filter-chip, .segment) { transition-timing-function: steps(3); }
+html[data-theme='pixel'] :is(.row, .side-item, .art-chip, .art-pic img, .filter-chip, .segment) { transition-duration: 90ms; }
 html[data-theme='pixel'] .row:hover { transform: translateX(8px); }
 html[data-theme='pixel'] .art-chip { border-radius: 0; }

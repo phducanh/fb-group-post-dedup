@@ -51,8 +51,7 @@ html[data-theme='pixel'] .pixel-mob.kind-soon .target-clock { color: #ffcd75; }
 html[data-theme='pixel'] .pixel-mob.kind-critical .target-clock { color: #ff6b78; }
 html[data-theme='pixel'] .pixel-mob .target-name { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-theme='pixel'] .pixel-mob .target-price { color: #ffcd75; }
-html[data-theme='pixel'] .henshin-band { animation-timing-function: steps(9); }
-html[data-theme='pixel'] .henshin strong { font-family: 'Press Start 2P', var(--font-display); -webkit-text-stroke: 10px #000; animation-timing-function: steps(5); }
+html[data-theme='pixel'] .henshin strong { font-family: 'Press Start 2P', var(--font-display); -webkit-text-stroke: 10px #000; }
 @container (max-width: 520px) { html[data-theme='pixel'] .pixel-boss { display: none; } }
 @keyframes pixel-idle { 50% { transform: translateY(-8px); } }
 @keyframes pixel-blink { 50% { opacity: 0.35; } }

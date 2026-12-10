@@ -24,6 +24,10 @@ test('motion only animates compositor friendly properties', () => {
   });
 });
 
+test('motion never uses steps easing, which looks like dropped frames', () => {
+  Object.values(PRESETS).forEach((preset) => ['row', 'block', 'detail'].forEach((part) => assert.doesNotMatch(preset[part].easing, /steps/)));
+});
+
 test('presetFor falls back to the default look', () => {
   assert.equal(presetFor('nope'), PRESETS['']);
 });

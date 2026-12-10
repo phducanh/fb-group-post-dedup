@@ -2,13 +2,11 @@
 
 // Danh sách bài (cột giữa): mỗi bài một dòng gồm trạng thái, tên, người bán · nhóm, giá và thời gian còn lại.
 (function (root) {
-  const { h, icon, swapIfChanged, reconcile, enter, activate } = root.AppDom;
+  const { h, icon, swapIfChanged, reconcile, activate } = root.AppDom;
   const { formatMoney, formatRemaining } = root.AppFormat;
   const { statusOf } = root.AppViews;
   const { highestPrice } = root.AuctionCore;
   const { matchedKeywords, findDeal } = root.AuctionAlerts;
-  const STAGGER_ROWS = 14;
-  const STAGGER_MS = 16;
   const BID_TAGS = { leading: ['Dẫn đầu', 'ok'], outbid: ['Bị vượt giá', 'bad'], 'over-limit': ['Vượt giới hạn', 'bad'] };
 
   const SHORT_REASON = { 'Đã có người mua đứt': 'Đã bán đứt', 'Bài đã bị xoá hoặc ẩn': 'Đã xoá', 'Đã đánh dấu xong': 'Đã xong', 'Đã hết hạn': 'Đã kết thúc' };
@@ -184,9 +182,8 @@
   function update(container, ctx) {
     const list = container.querySelector('.rows');
     const empty = container.querySelector('.empty-slot');
-    const added = reconcile(list, ctx.items.map((record) => renderRow(record, ctx)));
-    // Quét ra bài mới thì hiện dần lần lượt (tối đa 14 dòng đầu); đổi màn hình do theme-motion lo.
-    if (ctx.state.sweep.running) added.slice(0, STAGGER_ROWS).forEach((row, index) => enter(row, { y: 8, delay: index * STAGGER_MS }));
+    // Hiệu ứng xuất hiện do theme-motion lo, chỉ khi người dùng điều hướng.
+    reconcile(list, ctx.items.map((record) => renderRow(record, ctx)));
     list.setAttribute('aria-activedescendant', ctx.ui.selectedKey ? `row-${ctx.ui.selectedKey}` : '');
     swapIfChanged(empty, ctx.items.length === 0 ? [emptyState(ctx)] : []);
   }
