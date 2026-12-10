@@ -278,7 +278,6 @@
     const swapped = swapIfChanged(container, [content]);
     const next = container.querySelector('.detail-scroll');
     if (swapped && scrollTop) next.scrollTop = scrollTop;
-    if (lastShownId !== item.id) enter(next, { x: 12, y: 0, duration: 260 });
     lastShownId = item.id;
   }
 

@@ -1,0 +1,21 @@
+/* Phản hồi khi rê, bấm và chọn, mỗi giao diện một kiểu. Hiệu ứng xuất hiện nằm ở theme-motion.js. */
+html[data-theme] .row { transition: transform 180ms var(--ease-out), background-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out), border-color 180ms var(--ease-out); }
+html[data-theme] :is(.side-item, .filter-chip, .segment, .chip-btn, .tool-btn, .hero-action) {
+  transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), color 160ms var(--ease-out), box-shadow 160ms var(--ease-out), filter 160ms var(--ease-out);
+}
+html[data-theme] :is(.side-item, .segment, .chip-btn, .hero-action):active { transform: scale(0.95); }
+
+html[data-theme='command'] .row:hover { transform: translateX(6px); }
+html[data-theme='command'] .side-item:hover { transform: translateX(4px); }
+
+html[data-theme='poster'] .row:hover { transform: translate(-2px, -2px) rotate(-0.4deg); }
+html[data-theme='poster'] .row:active { transform: translate(1px, 1px); }
+html[data-theme='poster'] :is(.side-item, .art-chip):hover { transform: translate(-2px, -2px) rotate(-1deg); }
+html[data-theme='poster'] :is(.side-item, .art-chip):active { transform: translate(1px, 1px); }
+
+html[data-theme='cockpit'] .row:hover { transform: scale(1.012); filter: brightness(1.15); }
+html[data-theme='cockpit'] :is(.side-item, .art-chip):hover { filter: brightness(1.25); }
+
+html[data-theme='pixel'] :is(.row, .side-item, .art-chip, .art-pic img, .filter-chip, .segment) { transition-timing-function: steps(3); }
+html[data-theme='pixel'] .row:hover { transform: translateX(8px); }
+html[data-theme='pixel'] .art-chip { border-radius: 0; }

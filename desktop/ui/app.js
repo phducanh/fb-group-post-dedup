@@ -3,15 +3,15 @@
 // Điều phối giao diện: trạng thái hiển thị (trang, màn hình, tìm kiếm, bài đang chọn), vẽ lại khi dữ
 // liệu đổi hoặc mỗi 30 giây (đếm ngược), và phím tắt.
 (function (root) {
-  const { h, enter } = root.AppDom;
+  const { h } = root.AppDom;
   const { AppViews: views, AppStore: store, AppSheets: sheets } = root;
 
   const TICK_MS = 30 * 1000;
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
   // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
-  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'historyMode', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource', 'salesFilter', 'salesSeenAt', 'theme'];
-  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', historyMode: 'sessions', historyGroup: '', historyBig: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, peekKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '', salesFilter: 'worth', salesQuery: '', salesSeenAt: 0, saleKey: null, theme: '' };
+  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'historyMode', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource', 'salesFilter', 'salesCategory', 'salesSeenAt', 'theme'];
+  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', historyMode: 'sessions', historyGroup: '', historyBig: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, peekKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '', salesFilter: 'worth', salesCategory: '', salesQuery: '', salesSeenAt: 0, saleKey: null, theme: '' };
 
   function loadUi() {
     try {
@@ -33,9 +33,6 @@
   let lastItems = [];
   let appliedAccent = '';
   let renderDeferred = false;
-  // Có điều hướng của người dùng (đổi màn hình / trang) đang chờ chạy hiệu ứng xuất hiện.
-  let navPending = true;
-  let lastSelectedKey = null;
 
   // Màu nhấn theo hệ thống; chữ trên nền nhấn đổi trắng/đen theo độ sáng để luôn đọc được.
   function applyAccent(accent) {
@@ -106,7 +103,6 @@
       select,
       peek,
       showPost,
-      animate: navPending,
       toggleScan,
       scanWatched: () => startSweep({ force: true, watchedOnly: true }),
       fillGroupScan,
@@ -208,9 +204,7 @@
     const shownKey = record ? record.key : peeked ? peeked.key : null;
     if (record) root.AppDetail.render(frame.detailPane, { ...ctx, selected: record });
     else if (peeked) root.AppHistory.renderEntry(frame.detailPane, ctx, peeked);
-    if (shownKey && shownKey !== lastSelectedKey) enter(frame.detailPane.querySelector('.detail-scroll'), { x: 12, y: 0, duration: 260 });
     frame.body.classList.toggle('has-detail', Boolean(shownKey));
-    lastSelectedKey = shownKey;
   }
 
   function render({ force = false } = {}) {
@@ -252,8 +246,7 @@
     } else {
       root.AppSettings.render(frame.body, ctx);
     }
-    if (remounted) enter(frame.body, { y: 8, duration: 260 });
-    navPending = false;
+    root.AppMotion.play(frame.body, ui);
     lastItems = ctx.items;
   }
 
@@ -261,7 +254,6 @@
     Object.assign(ui, { page: 'list', saleKey: null }, target);
     ui.selectedKey = null;
     ui.peekKey = null;
-    navPending = true;
     persistUi();
     render({ force: true });
   }

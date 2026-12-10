@@ -23,8 +23,29 @@
   const rowsOf = (state, filter, query) =>
     root.AuctionSale.selectRows({ listings: state.sales, analyses: state.saleAnalyses, hiddenAuthors: state.hiddenAuthors, filter, query });
 
+  const inCategory = (rows, name) => (name ? rows.filter((row) => root.AppSaleCategory.categoryOf(row) === name) : rows);
+
+  // Hàng ảnh đại diện: bấm một nhóm để lọc, bấm lại để bỏ.
+  function categoryBar(ctx, rows) {
+    const { h } = root.AppDom;
+    const current = ctx.ui.salesCategory;
+    const pick = (name) => () => ctx.patch({ salesCategory: name, saleKey: null });
+    const counts = rows.reduce((all, row) => {
+      const name = root.AppSaleCategory.categoryOf(row);
+      return { ...all, [name]: (all[name] || 0) + 1 };
+    }, {});
+    return h(
+      'div',
+      { class: 'art-bar', role: 'toolbar', 'aria-label': 'Lọc theo loại đồ' },
+      root.AppCategoryArt.chip({ label: 'Tất cả', count: rows.length, pressed: !current, onClick: pick(''), fallbackIcon: 'list' }),
+      root.AppSaleCategory.CATEGORIES.map(({ name, label, art }) =>
+        root.AppCategoryArt.chip({ label, art, count: counts[name] || 0, pressed: current === name, title: name, onClick: pick(current === name ? '' : name) })
+      )
+    );
+  }
+
   function subtitle(state, ui) {
-    const rows = rowsOf(state, ui.salesFilter, ui.salesQuery);
+    const rows = inCategory(rowsOf(state, ui.salesFilter, ui.salesQuery), ui.salesCategory);
     const deals = rows.filter((row) => row.verdict === 'good').length;
     return `${rows.length} bài${deals ? ` · ${deals} hời` : ''}`;
   }
@@ -91,7 +112,8 @@
 
   function render(container, ctx) {
     const { h, icon, swapIfChanged } = root.AppDom;
-    const rows = rowsOf(ctx.state, ctx.ui.salesFilter, ctx.ui.salesQuery);
+    const matching = rowsOf(ctx.state, ctx.ui.salesFilter, ctx.ui.salesQuery);
+    const rows = inCategory(matching, ctx.ui.salesCategory);
     const search = h('input', { type: 'search', class: 'search-input', placeholder: 'Tìm trong bài bán', 'aria-label': 'Tìm trong bài bán', autocomplete: 'off', value: ctx.ui.salesQuery });
     search.addEventListener('input', () => ctx.patch({ salesQuery: search.value }, { keepFocus: true }));
     const segments = FILTERS.map(([filter, label]) =>
@@ -107,6 +129,7 @@
         'div',
         { class: 'list-scroll' },
         h('div', { class: 'page-search' }, h('div', { class: 'search' }, icon('search', 14), search)),
+        categoryBar(ctx, matching),
         h('div', { class: 'history-tools' }, h('div', { class: 'segmented', role: 'group', 'aria-label': 'Lọc theo đánh giá' }, segments)),
         notice,
         body

@@ -1,0 +1,23 @@
+/* Nút lọc có ảnh đại diện: Săn robo (series, loại món) và Kèo giá hời (nhóm đồ). */
+.art-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 8px; }
+.yh-filters:has(.art-chip) { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; }
+.yh-filters:has(.art-chip) .chip-group { flex-wrap: wrap; gap: 6px; }
+.yh-filters:has(.art-chip) .chip-divider { display: none; }
+.yh-filters:has(.art-chip) > .filter-chip { align-self: center; }
+
+.art-chip {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; flex: none; width: 74px; padding: 6px 2px 5px;
+  border: 1px solid var(--separator); border-radius: 10px; background: var(--fill); color: var(--text-2); font: inherit; font-size: 11px; cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), transform 160ms var(--ease-out), opacity var(--t-fast);
+}
+.art-chip:hover { color: var(--text); transform: translateY(-2px); }
+.art-chip:active { transform: scale(0.95); }
+.art-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.art-chip[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+.art-chip.is-empty { opacity: 0.62; }
+.art-pic { display: grid; place-items: center; width: 44px; height: 44px; }
+.art-pic:empty { display: none; }
+.art-pic img { width: 44px; height: 44px; object-fit: contain; border-radius: 6px; transition: transform 180ms var(--ease-out); }
+.art-chip:hover .art-pic img { transform: scale(1.12); }
+.art-label { max-width: 100%; line-height: 1.2; text-align: center; }
+.art-count { position: absolute; top: 3px; right: 5px; font-size: 10px; font-variant-numeric: tabular-nums; opacity: 0.75; }

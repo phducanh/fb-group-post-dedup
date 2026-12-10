@@ -208,6 +208,7 @@
   }
 
   function filterBar(ctx) {
+    const art = root.AppCategoryArt.chip;
     const { ui, state, now, patch } = ctx;
     const items = state.yahoo.items;
     const index = marketIndex(state.yahoo.market);
@@ -231,14 +232,14 @@
       h(
         'div',
         { class: 'chip-group', role: 'group', 'aria-label': 'Series' },
-        chip({ label: 'Tất cả', count: bySeries(''), pressed: !ui.yahooSeries, onClick: () => patch({ yahooSeries: '', yahooSelectedId: null }) }),
-        SERIES.map((series) => chip({ label: SERIES_SHORT[series.id], count: bySeries(series.id), pressed: ui.yahooSeries === series.id, onClick: () => patch({ yahooSeries: ui.yahooSeries === series.id ? '' : series.id, yahooSelectedId: null }) }))
+        art({ label: 'Tất cả', count: bySeries(''), pressed: !ui.yahooSeries, fallbackIcon: 'list', onClick: () => patch({ yahooSeries: '', yahooSelectedId: null }) }),
+        SERIES.map((series) => art({ art: series.id, label: SERIES_SHORT[series.id], count: bySeries(series.id), pressed: ui.yahooSeries === series.id, onClick: () => patch({ yahooSeries: ui.yahooSeries === series.id ? '' : series.id, yahooSelectedId: null }) }))
       ),
       h('span', { class: 'chip-divider', 'aria-hidden': 'true' }),
       h(
         'div',
         { class: 'chip-group', role: 'group', 'aria-label': 'Loại món' },
-        KIND_CHIPS.map(([kind, label]) => chip({ label, count: byKind(kind), pressed: kinds.includes(kind), onClick: () => toggleKind(kind), title: 'Bấm để bật/tắt loại này' }))
+        KIND_CHIPS.map(([kind, label]) => art({ art: `kind-${kind}`, label, count: byKind(kind), pressed: kinds.includes(kind), onClick: () => toggleKind(kind), title: 'Bấm để bật/tắt loại này' }))
       ),
       ended > 0 ? h('span', { class: 'chip-divider', 'aria-hidden': 'true' }) : null,
       ended > 0 ? chip({ label: 'Đã kết thúc', count: ended, pressed: Boolean(ui.yahooShowEnded), onClick: () => patch({ yahooShowEnded: !ui.yahooShowEnded, yahooSelectedId: null }) }) : null
@@ -390,7 +391,8 @@
     const list = container.querySelector('.rows');
     const added = reconcile(list, ctx.items.map((row) => renderRow(row, ctx)));
     // Đổi bộ lọc / mở trang / quét ra món mới: dòng mới hiện dần lần lượt.
-    if (ctx.animate || ctx.state.yahoo.status.running) added.slice(0, STAGGER_ROWS).forEach((row, index) => enter(row, { y: 8, delay: index * STAGGER_MS }));
+    // Đổi màn hình do theme-motion lo; ở đây chỉ cho món mới quét ra.
+    if (ctx.state.yahoo.status.running) added.slice(0, STAGGER_ROWS).forEach((row, index) => enter(row, { y: 8, delay: index * STAGGER_MS }));
     list.setAttribute('aria-activedescendant', ctx.ui.yahooSelectedId ? `yrow-${ctx.ui.yahooSelectedId}` : '');
     swapIfChanged(container.querySelector('.empty-slot'), ctx.items.length === 0 ? [emptyState(ctx)] : []);
   }

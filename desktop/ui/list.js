@@ -185,8 +185,8 @@
     const list = container.querySelector('.rows');
     const empty = container.querySelector('.empty-slot');
     const added = reconcile(list, ctx.items.map((record) => renderRow(record, ctx)));
-    // Chuyển màn hình / quét ra bài mới: các dòng mới hiện dần lần lượt (tối đa 14 dòng đầu).
-    if (ctx.animate) added.slice(0, STAGGER_ROWS).forEach((row, index) => enter(row, { y: 8, delay: index * STAGGER_MS }));
+    // Quét ra bài mới thì hiện dần lần lượt (tối đa 14 dòng đầu); đổi màn hình do theme-motion lo.
+    if (ctx.state.sweep.running) added.slice(0, STAGGER_ROWS).forEach((row, index) => enter(row, { y: 8, delay: index * STAGGER_MS }));
     list.setAttribute('aria-activedescendant', ctx.ui.selectedKey ? `row-${ctx.ui.selectedKey}` : '');
     swapIfChanged(empty, ctx.items.length === 0 ? [emptyState(ctx)] : []);
   }

@@ -302,6 +302,10 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
     await shot(`11-${theme}-detail`);
     await click('[data-focus-id="page-yahoo"]');
     await shot(`11-${theme}-yahoo`);
+    // Đổi trang phải thấy hiệu ứng đang chạy (0 là mất chuyển động).
+    const moving = await page(`(() => { document.querySelector('[data-focus-id="page-sales"]').click(); return document.getAnimations().filter((animation) => animation.playState === 'running').length; })()`);
+    log(`${theme}: ${moving} hiệu ứng khi mở Kèo giá hời`);
+    await shot(`11-${theme}-sales`);
   }
   await click('[data-focus-id="page-settings"]');
   await page("(() => { const select = document.querySelector('select[aria-label=\"Kiểu giao diện\"]'); select.value = ''; select.dispatchEvent(new Event('change')); })()");
