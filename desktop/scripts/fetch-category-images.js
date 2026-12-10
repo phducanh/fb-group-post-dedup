@@ -13,15 +13,15 @@ const OUT_DIR = path.join(__dirname, '..', 'ui', 'category-images');
 const wiki = (name, file) => `https://static.wikia.nocookie.net/${name}/images/${file}`;
 
 const IMAGES = {
-  gaoranger: wiki('powerrangers', '3/38/GaoKing_Profile.png'),
+  gaoranger: wiki('powerrangers', '4/43/HSGa-GaoKing.png'),
   hurricaneger: wiki('powerrangers', '9/91/NSH-Senpujin.png'),
   abaranger: wiki('powerrangers', 'c/ce/BSA-AbarenOh.png'),
   dekaranger: wiki('powerrangers', '8/8f/TSD-DekarangerRobo.png'),
-  boukenger: wiki('powerrangers', '0/02/DaiBouken_Profile.png'),
+  boukenger: wiki('powerrangers', 'c/c9/GSB-DaiBouken.png'),
   'kind-robo': wiki('powerrangers', '9/94/NSH-Gouraijin.png'),
   'kind-mecha': wiki('powerrangers', '4/44/HSGa-GaoLion.png'),
-  'kind-part': wiki('powerrangers', '3/3c/NSH-Senpujin_Goat_Hammer.png'),
-  'kamen-rider': wiki('kamenrider', '4/4a/Takeshi_Hongo.png'),
+  'kind-part': wiki('powerrangers', '7/7e/HSGa-Beast_King_Swords.png'),
+  'kamen-rider': wiki('kamenrider', 'b/ba/Kamen_Rider_1_%28B-3%29.JPG'),
   'dragon-ball': wiki('dragonball', 'b/ba/Goku_anime_profile.png'),
   'one-piece': wiki('onepiece', '6/6d/Monkey_D._Luffy_Anime_Post_Timeskip_Infobox.png'),
   anime: wiki('naruto', 'd/d6/Naruto_Part_I.png'),
