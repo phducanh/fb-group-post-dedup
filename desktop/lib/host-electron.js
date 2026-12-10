@@ -10,12 +10,13 @@ const FACEBOOK_PARTITION = 'persist:facebook';
 const ANONYMOUS_PARTITION = 'facebook-anonymous';
 const { FACEBOOK_URL, isOpenableUrl } = require('./external-links.js');
 const { classifyFacebookUrl } = require('./facebook-session.js');
+const { createGroupAccess } = require('./group-access.js');
 const REPLY_TIMEOUT_MS = 5000;
 const NO_RECEIVER = '__noReceiver';
 // Chuyển trang giữa chừng làm lần tải trước báo lỗi này: không phải lỗi thật.
 const ERR_ABORTED_CODE = -3;
 
-function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, checkSession, onSessionProblem, onSessionOk, log, allowLocalPages = false, openExternal }) {
+function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, checkSession, onSessionProblem, onSessionOk, log, allowLocalPages = false, openExternal, detectGroupAccess = true }) {
   const { BrowserWindow, Notification, shell, session, ipcMain } = electron;
   // Smoke test truyền hàm giả để không mở link thật trong trình duyệt của người dùng.
   const openOutside = openExternal || ((url) => shell.openExternal(url));
@@ -25,6 +26,8 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
 
   // Facebook phục vụ trang khác (hoặc chặn) khi UA có chữ "Electron"; dùng UA của Chrome cùng bản.
   const userAgent = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
+
+  const groupAccess = createGroupAccess({ electron, userAgent, log });
 
   function facebookSession() {
     const partition = session.fromPartition(FACEBOOK_PARTITION);
@@ -206,6 +209,7 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
   return {
     host: {
       supportsAnonymous: true,
+      ...(detectGroupAccess ? { readGroupPrivacy: groupAccess.read } : {}),
       createWindow,
       createBlockWindow,
       showTab,

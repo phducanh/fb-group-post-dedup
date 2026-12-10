@@ -270,6 +270,25 @@
     return known ? known.groupName : '';
   }
 
+  // Thứ tự hiện: đọc ẩn danh được trước, nhóm phải đăng nhập sau cùng.
+  const ACCESS_ORDER = ['anonymous', 'blocked', 'unknown', 'private'];
+  const ACCESS_LABELS = { anonymous: 'Công khai · đọc bài ẩn danh', blocked: 'Công khai · đang tạm dùng tài khoản', private: 'Riêng tư · cần đăng nhập', unknown: 'Đang chờ kiểm tra' };
+
+  function groupRows(state, store) {
+    // Chưa nhóm nào được kiểm tra (extension, Android): không hiện nhãn.
+    const isChecked = Object.keys(state.groupAccess).length > 0;
+    const now = Date.now();
+    return state.groups
+      .map((key) => ({ key, access: root.AuctionAnon.accessOf(state.groupAccess[key], now) }))
+      .sort((a, b) => ACCESS_ORDER.indexOf(a.access) - ACCESS_ORDER.indexOf(b.access))
+      .map(({ key, access }) => {
+        const name = groupName(state, key);
+        const hint = [isChecked ? ACCESS_LABELS[access] : '', name ? key : ''].filter(Boolean).join(' · ');
+        const remove = h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveGroups(state.groups.filter((item) => item !== key)) }, 'Bỏ');
+        return row(name || key, remove, hint);
+      });
+  }
+
   // Trả về false nếu người dùng huỷ (Android hỏi nơi lưu file).
   async function download(text, filename, type = 'application/json') {
     if (root.desktopApp.saveFile) return root.desktopApp.saveFile(filename, text);
@@ -375,7 +394,7 @@
         aiGroup(ctx),
         syncGroup(ctx),
         group('Nhóm theo dõi', [
-          ...state.groups.map((key) => row(groupName(state, key) || key, h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.saveGroups(state.groups.filter((item) => item !== key)) }, 'Bỏ'), groupName(state, key) ? key : '')),
+          ...groupRows(state, store),
           h('div', { class: 'prefs-row stack' }, addField('Dán link nhóm hoặc id', 'Thêm nhóm', (value) => store.addGroup(value))),
         ]),
         group('Người bán đã ẩn', [h('div', { class: 'prefs-row stack' }, chips(state.hiddenAuthors, (name) => store.showAuthor(name), 'Chưa ẩn ai'))], 'Bấm tên để hiện lại bài của người đó.'),

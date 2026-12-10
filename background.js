@@ -161,6 +161,7 @@ chrome.storage.onChanged.addListener((changes, area) => AuctionMonitor.onStorage
 chrome.notifications.onClicked.addListener((id) => AuctionMonitor.onNotificationClicked(id));
 AuctionSweep.recoverInterrupted().catch(() => {});
 AuctionSweep.offerNewGroups().catch(() => {});
+globalThis.AuctionAnon.watch();
 AuctionMonitor.ensureAlarm();
 AuctionGhSync.ensureAlarm();
 // Đồng bộ ngay khi khởi động; lỗi đã được ghi vào trạng thái, nên chỉ bỏ qua phần còn lại.

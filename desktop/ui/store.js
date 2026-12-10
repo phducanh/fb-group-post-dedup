@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionLiveGroups', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'saleListings', 'saleAnalyses'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionLiveGroups', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'auctionAnonGroups', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'saleListings', 'saleAnalyses'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionMaxPosts', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const { DEFAULT_GROUPS } = root.AuctionCore;
   const NOTIFY_DELAY_MS = 40;
@@ -41,6 +41,8 @@
     ghSync: { enabled: false, repo: '', hasToken: false },
     ghSyncStatus: {},
     groups: DEFAULT_GROUPS,
+    // Nhóm công khai hay phải đăng nhập (chỉ app desktop kiểm tra được).
+    groupAccess: {},
     // Chế độ Yahoo Auction (chỉ app desktop): món đã quét, tiến độ quét, cài đặt phí về VN.
     yahoo: { items: [], status: {}, fees: null },
     scanSettings: readSettings({}),
@@ -80,6 +82,7 @@
     const gh = raw.sync.auctionGhSync || {};
     state.ghSync = { enabled: gh.enabled === true, repo: String(gh.repo || ''), hasToken: String(raw.local.auctionGhToken || raw.sync.auctionGhToken || '').trim() !== '' };
     state.ghSyncStatus = raw.local.auctionGhSyncStatus || {};
+    state.groupAccess = raw.local.auctionAnonGroups || {};
     const groups = raw.sync.auctionGroups;
     state.groups = Array.isArray(groups) && groups.length > 0 ? groups.map(String) : DEFAULT_GROUPS;
     state.scanSettings = readSettings(raw.sync);

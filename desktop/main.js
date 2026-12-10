@@ -336,6 +336,8 @@ async function boot() {
     onSessionOk: handleSessionOk,
     log,
     allowLocalPages: IS_SMOKE,
+    // Smoke test và chụp ảnh không được mở Facebook thật.
+    detectGroupAccess: !IS_SMOKE && !IS_SHOTS,
     openExternal: IS_SMOKE || IS_SHOTS ? () => {} : openInBrowser,
   });
   const shim = createChrome({ storage, alarms: createAlarms(), host: hostApi.host });

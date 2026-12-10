@@ -4,10 +4,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadBackground, plain } = require('./helpers/load-background');
-const { canTry, noteOutcome, readProblem } = require('../auction-anon.js');
+const { canTry, noteOutcome, readProblem, notePrivacy, dueGroups, accessOf } = require('../auction-anon.js');
 
 const GROUP = '316605308060947';
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const OTHER = '426208205081';
 
 const complete = {
   isAuction: true,
@@ -136,4 +138,64 @@ test('a group blocked earlier is read with the account straight away', async () 
   const env = await startReload({ anonymous: true }, { auctionAnonGroups });
 
   assert.equal('incognito' in env.state.windows[0], false);
+});
+
+test('a private group is never read anonymously', () => {
+  const memory = notePrivacy({}, GROUP, 'private', 1000);
+  assert.equal(canTry({ mode: 'post', group: GROUP }, memory, 0, 1000), false);
+  assert.equal(accessOf(memory[GROUP], 1000), 'private');
+});
+
+test('access shown for a group: public, temporarily blocked, or not checked yet', () => {
+  const open = notePrivacy({}, GROUP, 'public', 1000);
+  assert.equal(accessOf(open[GROUP], 1000), 'anonymous');
+  const blocked = noteOutcome(noteOutcome(open, GROUP, 'blocked', 1000), GROUP, 'blocked', 1000);
+  assert.equal(accessOf(blocked[GROUP], 1000), 'blocked');
+  assert.equal(accessOf(undefined, 1000), 'unknown');
+});
+
+test('privacy is read again after a week, or after an hour if it could not be read', () => {
+  const groups = [GROUP, OTHER];
+  const now = 100 * DAY;
+  const memory = notePrivacy(notePrivacy({}, GROUP, 'public', now), OTHER, '', now);
+  assert.deepEqual(dueGroups(groups, {}, now), groups);
+  assert.deepEqual(dueGroups(groups, memory, now), []);
+  assert.deepEqual(dueGroups(groups, memory, now + HOUR), [OTHER]);
+  assert.deepEqual(dueGroups(groups, memory, now + 7 * DAY), groups);
+});
+
+test('a failed privacy read keeps the previous answer, and a good post read keeps it too', () => {
+  const memory = notePrivacy({}, GROUP, 'public', 1000);
+  assert.equal(notePrivacy(memory, GROUP, '', 2000)[GROUP].privacy, 'public');
+  const failed = noteOutcome(memory, GROUP, 'blocked', 1000);
+  assert.equal(noteOutcome(failed, GROUP, 'ok', 1000)[GROUP].privacy, 'public');
+});
+
+test('a group that starts blocking is checked again', () => {
+  const memory = notePrivacy({}, GROUP, 'public', 1000);
+  const blocked = noteOutcome(noteOutcome(memory, GROUP, 'blocked', 2000), GROUP, 'blocked', 2000);
+  assert.deepEqual(dueGroups([GROUP], blocked, 2000), [GROUP]);
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test('the app checks every group on start, then only the newly added one', async () => {
+  const env = loadBackground({ anonymous: true, groupPrivacy: { [GROUP]: 'private', [OTHER]: 'public', 999: 'public' } });
+  await settle();
+  assert.deepEqual(env.state.accessReads, [GROUP, OTHER]);
+  assert.equal(env.state.local.auctionAnonGroups[GROUP].privacy, 'private');
+
+  env.state.sync.auctionGroups = [GROUP, OTHER, '999'];
+  env.state.onStorageChanged({ auctionGroups: { newValue: env.state.sync.auctionGroups } }, 'sync');
+  await settle();
+  assert.deepEqual(env.state.accessReads, [GROUP, OTHER, '999']);
+  assert.equal(env.state.local.auctionAnonGroups['999'].privacy, 'public');
+});
+
+test('a post of a private group opens with the account from the start', async () => {
+  const env = await startReload({ anonymous: true, groupPrivacy: { [GROUP]: 'private' } });
+  await settle();
+  await env.send({ type: 'stopAuctionSweep' });
+  await env.send({ type: 'reloadAuctionPost', key: `${GROUP}:1` });
+  assert.equal('incognito' in env.state.windows.at(-1), false);
 });

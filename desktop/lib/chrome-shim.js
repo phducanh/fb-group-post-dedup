@@ -9,6 +9,7 @@
 //   navigateTab(tabId, url)                          sendToTab(tabId, message) -> Promise<response>
 //   notify(id, options)  clearNotification(id)       openUrl(url)    getURL(file)
 //   onError(error)
+//   readGroupPrivacy(group) -> Promise<'public'|'private'|''>  (tuỳ chọn)
 // }
 
 function createChrome({ storage, alarms, host }) {
@@ -81,6 +82,8 @@ function createChrome({ storage, alarms, host }) {
       onUpdated: addTo('tabUpdated'),
       onRemoved: addTo('tabRemoved'),
     },
+    // Riêng app desktop: đọc nhóm công khai hay riêng tư mà không dùng tài khoản.
+    ...(host.readGroupPrivacy ? { groupAccess: { read: dual((group) => host.readGroupPrivacy(group)) } } : {}),
     notifications: {
       create: dual((id, options) => host.notify(id, options)),
       clear: dual((id) => host.clearNotification(id)),

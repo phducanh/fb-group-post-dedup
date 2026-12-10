@@ -400,6 +400,7 @@
   }
 
   async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null, kinds = null, finalOnly = false, postsAdded = watchedOnly } = {}) {
+    if (canAnonymous()) root.AuctionAnon.checkAccess();
     const first = await prepareStep(steps[0], 0);
     const anonymous = Boolean(first.anonymous);
     const win = await root.AuctionSweepWindow.open(first.url, { anonymous, focused: !auto });
