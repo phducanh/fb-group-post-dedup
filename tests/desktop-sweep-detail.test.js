@@ -127,3 +127,11 @@ test('a log line for a post shows how long it took and how many comments were re
 
   assert.match(text, /· 8 giây, 23 bình luận$/);
 });
+
+test('only a finished sweep with unfinished steps offers to resume', () => {
+  const options = { now: NOW, groupName };
+
+  assert.equal(describeSweep({ running: false, result: 'offline', canResume: true }, options).canResume, true);
+  assert.equal(describeSweep({ running: false, result: 'done' }, options).canResume, false);
+  assert.equal(describeSweep(runningSweep({ canResume: true }), options).canResume, false);
+});

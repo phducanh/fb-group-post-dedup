@@ -15,6 +15,10 @@
     'account-limit': 'Đã hết lượt mở trang bằng tài khoản trong giờ này. Thử lại sau.',
   };
   const refusalText = (reply) => (reply && REFUSALS[reply.reason]) || '';
+  const RESUME_FAILURES = {
+    offline: 'Chưa có mạng. Có mạng rồi bấm Quét tiếp lại.',
+    busy: 'Đang quét, đợi quét xong rồi thử lại',
+  };
   const timeOnly = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   // "5 giây", "3 phút 5 giây", "1 giờ 5 phút".
@@ -73,6 +77,7 @@
       phase: isRunning ? safe.phase || 'Đang mở Facebook…' : '',
       isRunning,
       isOffline: isRunning && Boolean(safe.offline),
+      canResume: !isRunning && Boolean(safe.canResume),
       facts: factsOf(safe, progress, { now, groupName }),
       currentUrl: current && current.url ? current.url : null,
       kinds: (progress && progress.byKind) || [],
@@ -122,7 +127,8 @@
       detail.currentUrl ? h('button', { type: 'button', class: 'btn', dataset: { action: 'open' } }, icon('external', 15), 'Mở trang đang quét') : null,
       h('span', { class: 'spacer' }),
       detail.isRunning ? h('button', { type: 'button', class: 'btn danger-text', dataset: { action: 'stop' } }, 'Dừng quét') : null,
-      h('button', { type: 'button', class: 'btn primary', dataset: { action: 'close' } }, 'Đóng'),
+      detail.canResume ? h('button', { type: 'button', class: 'btn primary', dataset: { action: 'resume' } }, 'Quét tiếp') : null,
+      h('button', { type: 'button', class: detail.canResume ? 'btn' : 'btn primary', dataset: { action: 'close' } }, 'Đóng'),
     ].filter(Boolean);
   }
 
@@ -141,6 +147,10 @@
     const handlers = {
       close: () => sheets.close(),
       stop: () => store.stopSweep(),
+      resume: async () => {
+        const reply = await store.resumeSweep();
+        if (!reply || !reply.ok) sheets.toast(refusalText(reply) || RESUME_FAILURES[reply && reply.reason] || 'Không quét tiếp được. Thử lại sau.');
+      },
       open: () => lastUrl && root.desktopApp.openExternal(lastUrl),
     };
     actions.addEventListener('click', (event) => {

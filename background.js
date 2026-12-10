@@ -113,6 +113,8 @@ async function handleMessage(message, sender) {
         groups: Array.isArray(message.groups) ? message.groups.map(String) : null,
         kinds: Array.isArray(message.kinds) ? message.kinds.map(String) : null,
       });
+    case 'resumeAuctionSweep':
+      return AuctionSweep.resume();
     case 'startFinalScan':
       return AuctionSweep.startFinal();
     case 'reloadAuctionPost':

@@ -212,6 +212,7 @@
     saveDeals: (deals) => setSync({ auctionDeals: root.AuctionAlerts.cleanDeals(deals) }),
     startSweep: (options) => send({ type: 'startAuctionSweep', ...options }),
     stopSweep: () => send({ type: 'stopAuctionSweep' }),
+    resumeSweep: () => send({ type: 'resumeAuctionSweep' }),
     unlockAccount: () => send({ type: 'unlockAuctionAccount' }),
     // Quy tắc trống hoặc giống bản mặc định thì không lưu, để bản mặc định mới hơn vẫn được dùng.
     saveAiRules: (text) => {

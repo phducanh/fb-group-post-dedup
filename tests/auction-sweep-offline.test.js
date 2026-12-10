@@ -211,3 +211,56 @@ test('a background sweep is not started while offline', async () => {
   assert.equal(reply.reason, 'offline');
   assert.equal(env.state.windows.length, 0);
 });
+
+const RESUME_KEY = 'auctionSweepResume';
+
+// Quét xong nhóm A, mất mạng quá lâu ở nhóm B.
+async function gaveUpOnSecondGroup() {
+  const env = loadWithNetwork();
+  await env.send({ type: 'startAuctionSweep' });
+  await pageLoaded(env);
+  await stepDone(env);
+  await pageLoaded(env);
+  env.net.online = false;
+  await stepDone(env);
+  env.state.store.auctionSweep.offlineSince = Date.now() - 16 * 60 * 1000;
+  await env.state.onAlarm({ name: OFFLINE_ALARM });
+  env.net.online = true;
+  return env;
+}
+
+test('a sweep that gave up offline can be resumed from the unfinished step', async () => {
+  const env = await gaveUpOnSecondGroup();
+  assert.equal(env.state.local.auctionSweepStatus.canResume, true);
+
+  const reply = await env.send({ type: 'resumeAuctionSweep' });
+
+  assert.equal(reply.running, true);
+  assert.match(env.state.windows.at(-1).url, groupUrl(GROUP_B));
+  assert.equal(env.state.store.auctionSweep.index, 1);
+  assert.equal(env.state.local.auctionSweepStatus.canResume, undefined);
+  assert.equal(env.state.local[RESUME_KEY], undefined);
+  assert.ok(env.state.local.auctionSweepStatus.log.some((entry) => /mất mạng quá lâu/.test(entry.reason)), 'giữ nhật ký cũ');
+});
+
+test('resuming while still offline is refused and can be tried again', async () => {
+  const env = await gaveUpOnSecondGroup();
+  env.net.online = false;
+
+  const reply = await env.send({ type: 'resumeAuctionSweep' });
+
+  assert.equal(reply.ok, false);
+  assert.equal(reply.reason, 'offline');
+  assert.ok(env.state.local[RESUME_KEY]);
+});
+
+test('starting a new full sweep discards the unfinished one', async () => {
+  const env = await gaveUpOnSecondGroup();
+
+  await env.send({ type: 'startAuctionSweep', force: true });
+  await env.send({ type: 'stopAuctionSweep' });
+
+  assert.equal(env.state.local[RESUME_KEY], undefined);
+  assert.equal(env.state.local.auctionSweepStatus.canResume, undefined);
+  assert.equal((await env.send({ type: 'resumeAuctionSweep' })).reason, 'no-resume');
+});

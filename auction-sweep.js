@@ -8,6 +8,8 @@
 (function (root) {
   const STATE_KEY = 'auctionSweep';
   const STATUS_KEY = 'auctionSweepStatus';
+  // Phần còn lại của lượt quét đã dừng vì mất mạng, để người dùng bấm "Quét tiếp".
+  const RESUME_KEY = 'auctionSweepResume';
   const AUCTIONS_KEY = 'auctions';
   const GROUPS_KEY = 'auctionGroups';
   const GROUPS_OFFERED_KEY = 'auctionGroupsOffered';
@@ -60,7 +62,26 @@
   }
 
   async function setStatus(status) {
-    await chrome.storage.local.set({ [STATUS_KEY]: { ...status, updatedAt: Date.now() } });
+    const canResume = !status.running && Boolean(await readResume());
+    await chrome.storage.local.set({ [STATUS_KEY]: { ...status, ...(canResume ? { canResume } : {}), updatedAt: Date.now() } });
+  }
+
+  async function readResume() {
+    const stored = await chrome.storage.local.get(RESUME_KEY);
+    const saved = stored[RESUME_KEY];
+    return saved && Array.isArray(saved.steps) ? saved : null;
+  }
+
+  const clearResume = () => chrome.storage.local.remove(RESUME_KEY);
+
+  // Lượt quét đủ mọi nhóm, mọi loại bước: đã bao trùm phần dở của lượt trước.
+  const isFullSweep = ({ watchedOnly, partial, single }) => !watchedOnly && !partial && !single;
+
+  // Tải lại một bài thì bấm tải lại là đủ, không cần giữ.
+  async function saveResume(state) {
+    if (state.single) return;
+    const { steps, index, postsAdded, log, limitSkipped, watchedOnly, partial, groups, kinds } = state;
+    await chrome.storage.local.set({ [RESUME_KEY]: { steps, index, postsAdded, log, limitSkipped, watchedOnly, partial, groups, kinds } });
   }
 
   function logEntry(step, report = {}) {
@@ -221,11 +242,11 @@
     await openStep(current);
   }
 
-  async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null, kinds = null, finalOnly = false, postsAdded = watchedOnly } = {}) {
+  async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null, kinds = null, finalOnly = false, postsAdded = watchedOnly, partial = Boolean(groups) || Boolean(kinds) || finalOnly, from = 0, log = [], limitSkipped = 0 } = {}) {
     if (canAnonymous()) root.AuctionAnon.checkAccess();
-    const picked = await pickStep(steps, 0, 0);
+    const picked = await pickStep(steps, from, 0);
     if (picked.index >= steps.length) {
-      await setStatus({ running: false, result: 'limited', single, finishedAt: Date.now(), log: withSkipLine([], picked.skipped) });
+      await setStatus({ running: false, result: 'limited', single, finishedAt: Date.now(), log: withSkipLine(log, picked.skipped) });
       return { ok: false, reason: 'account-limit' };
     }
     const first = picked.steps[picked.index];
@@ -238,17 +259,18 @@
       anonymous,
       steps: picked.steps,
       index: picked.index,
-      limitSkipped: picked.skipped,
+      limitSkipped: limitSkipped + picked.skipped,
       watchedOnly,
       single,
-      partial: Boolean(groups) || Boolean(kinds) || finalOnly,
+      partial,
       groups,
       kinds,
       postsAdded,
       stepStarted: false,
       startedAt: Date.now(),
-      log: withSkipLine([], picked.skipped),
+      log: withSkipLine(log, picked.skipped),
     };
+    if (!auto && isFullSweep(state)) await clearResume();
     await writeState(state);
     await setStatus({ running: true, phase: 'Đang mở Facebook…', progress: progressOf(state), single, startedAt: state.startedAt, log: state.log });
     return { ok: true, running: true };
@@ -305,6 +327,22 @@
     return launch([step], { watchedOnly: true, single: true });
   }
 
+  // Quét tiếp lượt đã dừng vì mất mạng, từ đúng bước còn dở.
+  async function resume() {
+    const current = await readState();
+    if (current && current.running) return { ok: false, reason: 'busy' };
+    const refusal = await lockRefusal();
+    if (refusal) return refusal;
+    const saved = await readResume();
+    if (!saved) return { ok: false, reason: 'no-resume' };
+    if (!(await isOnline())) return { ok: false, reason: 'offline' };
+    const { steps, index, ...options } = saved;
+    const reply = await launch(steps, { ...options, from: index });
+    // Chưa mở được (hết lượt giờ này) thì giữ lại để bấm sau.
+    if (reply.ok) await clearResume();
+    return reply;
+  }
+
   // Quét riêng giá chốt của các bài đã kết thúc (nút ở trang Lịch sử giá).
   async function startFinal() {
     const current = await readState();
@@ -335,6 +373,8 @@
     await writeState(null);
     await clearAlarms();
     if (state) await root.AuctionSweepWindow.close(state.windowId);
+    if (state && result === 'offline') await saveResume(state);
+    if (state && result === 'done' && isFullSweep(state)) await clearResume();
     await setStatus({
       running: false,
       result: outcome,
@@ -643,5 +683,5 @@
     return { ok: true };
   }
 
-  root.AuctionSweep = { offerNewGroups, start, startFinal, reloadPost, stop, recoverInterrupted, onStepDone, onAccountWarning, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
+  root.AuctionSweep = { offerNewGroups, start, resume, startFinal, reloadPost, stop, recoverInterrupted, onStepDone, onAccountWarning, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
 })(globalThis);
