@@ -475,7 +475,11 @@ else app.setPath('userData', path.join(app.getPath('appData'), IS_DEV ? DEV_DATA
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => showDashboard());
+  // `BidWatch --quit` chạy lần hai để thoát êm bản đang chạy (script cài trên Windows dùng, vì đóng cửa sổ chỉ ẩn app).
+  app.on('second-instance', (_event, argv) => {
+    if (argv.includes('--quit')) app.quit();
+    else showDashboard();
+  });
   app.on('activate', () => showDashboard());
   app.on('window-all-closed', () => {});
   app.on('before-quit', () => {

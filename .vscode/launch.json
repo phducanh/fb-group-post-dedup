@@ -11,6 +11,33 @@
       "console": "integratedTerminal"
     },
     {
+      "name": "App Windows: build",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/desktop",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "package:win"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "App Windows: build, cài và mở lại",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/desktop",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "install-app:win"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "App Windows: mở lại",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/desktop",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "restart-app:win"],
+      "console": "integratedTerminal"
+    },
+    {
       "name": "App macOS: chạy",
       "type": "node",
       "request": "launch",
