@@ -23,7 +23,7 @@ object PageScripts {
         append("})();")
     }
 
-    private val contentScripts = listOf("core.js", "auction-core.js", "auction-records.js", "auction-wait.js", "auction-sale.js", "auction.js")
+    private val contentScripts = listOf("core.js", "auction-core.js", "auction-records.js", "auction-wait.js", "auction-sale.js", "auction-guard.js", "auction.js")
     private val blockScripts = listOf("core.js", "profile-block.js")
 
     /**

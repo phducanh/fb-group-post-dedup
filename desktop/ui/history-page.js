@@ -283,7 +283,7 @@
   async function scanFinals(ctx) {
     const result = await ctx.startFinalScan();
     if (!result) return;
-    if (!result.ok) ctx.sheets.toast('Đang quét, đợi quét xong rồi thử lại');
+    if (!result.ok) ctx.sheets.toast(root.AppSweepSheet.refusalText(result) || 'Đang quét, đợi quét xong rồi thử lại');
     else if (result.skipped) ctx.sheets.toast('Không còn bài nào cần lấy giá chốt');
   }
 

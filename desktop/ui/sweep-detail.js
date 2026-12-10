@@ -7,8 +7,14 @@
   const MINUTE_MS = 60 * SECOND_MS;
   const HOUR_MS = 60 * MINUTE_MS;
   const TICK_MS = SECOND_MS;
-  const SWEEP_OUTCOMES = { done: 'Quét xong', stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
-  const STEP_LABELS = { group: 'Nhóm', search: 'Bổ sung link', post: 'Bài' };
+  const SWEEP_OUTCOMES = { done: 'Quét xong', stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng', blocked: 'Dừng: Facebook cảnh báo', limited: 'Quét chưa hết: hết lượt giờ này' };
+  const STEP_LABELS = { group: 'Nhóm', search: 'Bổ sung link', post: 'Bài', limit: 'Giới hạn' };
+  // Câu trả lời khi bấm quét mà bị từ chối để giữ an toàn cho tài khoản.
+  const REFUSALS = {
+    'account-locked': 'Quét đang bị khoá vì Facebook cảnh báo tài khoản. Xem ở Cài đặt.',
+    'account-limit': 'Đã hết lượt mở trang bằng tài khoản trong giờ này. Thử lại sau.',
+  };
+  const refusalText = (reply) => (reply && REFUSALS[reply.reason]) || '';
   const timeOnly = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   // "5 giây", "3 phút 5 giây", "1 giờ 5 phút".
@@ -74,7 +80,7 @@
     };
   }
 
-  const model = { describeSweep, logText, formatElapsed };
+  const model = { describeSweep, logText, formatElapsed, refusalText };
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = model;
     return;

@@ -108,7 +108,7 @@
       showPost,
       animate: navPending,
       toggleScan,
-      scanWatched: () => store.startSweep({ force: true, watchedOnly: true }),
+      scanWatched: () => startSweep({ force: true, watchedOnly: true }),
       fillGroupScan,
       showSweep: () => root.AppSweepSheet.open({ store, sheets }),
       reloadPost,
@@ -133,6 +133,11 @@
     unknown: 'Không tìm thấy bài này',
   };
 
+  async function startSweep(options) {
+    const refusal = root.AppSweepSheet.refusalText(await store.startSweep(options));
+    if (refusal) sheets.toast(refusal);
+  }
+
   // Trả về null khi phải đăng nhập Facebook trước.
   async function startFinalScan() {
     if (!store.state.app.loggedIn || store.state.session) {
@@ -147,7 +152,7 @@
     if (!store.state.app.loggedIn || store.state.session) return root.desktopApp.openLogin();
     if (store.state.sweep.running) return sheets.toast(RELOAD_FAILURES.busy);
     const reply = await store.reloadPost(record.key);
-    if (!reply || !reply.ok) sheets.toast(RELOAD_FAILURES[reply && reply.reason] || 'Không tải lại được bài này');
+    if (!reply || !reply.ok) sheets.toast(root.AppSweepSheet.refusalText(reply) || RELOAD_FAILURES[reply && reply.reason] || 'Không tải lại được bài này');
     return undefined;
   }
 
@@ -163,7 +168,7 @@
   function toggleScan() {
     if (store.state.sweep.running) store.stopSweep();
     else if (!store.state.app.loggedIn || store.state.session) root.desktopApp.openLogin();
-    else store.startSweep({ force: true });
+    else startSweep({ force: true });
   }
 
   function mountFrame(ctx) {

@@ -34,6 +34,7 @@ function loadContentScripts() {
     globalThis.AuctionAnonymousPage = true;
     globalThis.AuctionAnon = require(path.join(extRoot, 'auction-anon.js'));
   }
+  globalThis.AuctionGuard = require(path.join(extRoot, 'auction-guard.js'));
   require(path.join(extRoot, 'auction.js'));
 }
 

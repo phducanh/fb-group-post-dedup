@@ -11,33 +11,13 @@
   const AUCTIONS_KEY = 'auctions';
   const GROUPS_KEY = 'auctionGroups';
   const GROUPS_OFFERED_KEY = 'auctionGroupsOffered';
-  const SETTINGS_KEYS = ['auctionMaxAgeDays', 'auctionSkipLocked'];
   const { DEFAULT_GROUPS } = globalThis.AuctionCore;
   const WATCHDOG_ALARM = 'auctionSweepWatchdog';
   const STEP_TIMEOUT_MIN = { group: 15, post: 4, search: 3 };
-  const SAMPLES_KEY = 'auctionSamples';
-  const WATCH_KEY = 'auctionWatch';
   // Lịch sử các lượt quét nhóm (số bài thấy / số bài nhận) để dò bộ đọc bị hỏng.
   const HEALTH_KEY = 'auctionHealth';
-  // Quét riêng bài đang theo dõi: bài đã đọc trong chừng này thì không mở lại.
-  const WATCHED_FRESH_MS = 90 * 1000;
-  // Bài đã xong (hết hạn và đã đọc, mua đứt, bị xoá, đánh dấu xong): { khoá: lúc xong }.
-  // Giữ lâu hơn danh sách bài để quét nhóm gặp lại bài cũ cũng không đọc lại.
-  const FINISHED_KEY = 'auctionFinished';
-  const FINISHED_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
-  const MAX_FINISHED = 5000;
-  // Bài chưa có id: tối đa chừng này lượt tìm link trong một lượt quét.
-  const MAX_SEARCHES_PER_SWEEP = 10;
-  const MAX_POSTS_PER_SWEEP = 40;
-  // Bài đã kết thúc mở lại để lấy giá chốt: ít hơn trong lượt quét thường, nhiều hơn khi người dùng bấm quét riêng.
-  const MAX_FINALS_PER_SWEEP = 20;
-  const MAX_FINALS_ON_DEMAND = 60;
   // Mở danh sách lại trong khoảng này thì dùng kết quả vừa quét, không quét lại.
   const FRESH_MS = 10 * 60 * 1000;
-  const ENDED_GRACE_MS = 30 * 60 * 1000;
-  // Bài đã mở link mà vẫn không đọc được hạn, hoặc đã tìm link mà không ra: mở lại chẳng thêm được gì,
-  // chỉ thử lại sau chừng này (có thể Facebook đổi giao diện hoặc bài được sửa).
-  const INCOMPLETE_RETRY_MS = 6 * 60 * 60 * 1000;
   const SEND_RETRIES = 5;
   const SEND_RETRY_MS = 2000;
   // Nhật ký từng bước (nhóm nào, thấy bao nhiêu bài, dừng vì sao) để biết vì sao lượt quét ít bài.
@@ -47,6 +27,7 @@
   const LOAD_FAILED_REASON = 'trang không tải được';
   // Mất mạng giữa lượt quét: tạm dừng ở bước đang dở, cứ chừng này kiểm tra mạng một lần; có mạng lại
   // thì mở lại đúng bước đó. Mất mạng quá lâu thì dừng hẳn (kết quả 'offline').
+  const LIMIT_REASON = 'hết lượt dùng tài khoản trong giờ này';
   const OFFLINE_ALARM = 'auctionSweepOffline';
   const OFFLINE_CHECK_MIN = 0.5;
   const MAX_OFFLINE_MS = 15 * 60 * 1000;
@@ -58,6 +39,10 @@
   const OFFLINE_REASON = 'mất mạng, chờ có mạng lại để quét lại bước này';
   const OFFLINE_SKIP_REASON = 'mạng chập chờn, bỏ qua bước này';
   const OFFLINE_GIVE_UP_REASON = 'mất mạng quá lâu, dừng quét';
+
+  const { buildSteps, newSteps, finalSteps, readRecords, needsDeepScan, wants } = root.AuctionSweepSteps;
+  // Quét riêng giá chốt do người dùng bấm: nhiều bài hơn phần giá chốt trong lượt quét thường.
+  const MAX_FINALS_ON_DEMAND = 60;
 
   async function readState() {
     const stored = await chrome.storage.session.get(STATE_KEY);
@@ -112,172 +97,6 @@
     return Array.isArray(groups) && groups.length > 0 ? groups.map(String) : DEFAULT_GROUPS;
   }
 
-  function groupStep(group) {
-    return {
-      mode: 'group',
-      group,
-      url: `https://www.facebook.com/groups/${encodeURIComponent(group)}/?sorting_setting=CHRONOLOGICAL`,
-    };
-  }
-
-  // Bài đang diễn ra (hoặc chưa đọc được hạn): đọc lại nếu lần đọc kỹ gần nhất đã cũ.
-  // Bài đã kết thúc: chỉ đọc nếu chưa từng mở qua link lần nào.
-  function needsDeepScan(record, now, freshMs = FRESH_MS) {
-    const deep = record.deepScannedAt || 0;
-    if (record.deadlineAt && record.deadlineAt < now - ENDED_GRACE_MS) return !deep;
-    if (!record.deadlineAt && deep) return deep < now - INCOMPLETE_RETRY_MS;
-    return deep < now - freshMs;
-  }
-
-  function priority(record, now) {
-    if (!record.deadlineAt) return [1, -record.updatedAt];
-    if (record.deadlineAt < now - ENDED_GRACE_MS) return [2, -record.deadlineAt];
-    return [0, record.deadlineAt];
-  }
-
-  // Bài không cần mở: chưa có id (chỉ có link tìm kiếm), đã có người mua đứt, đã bị xoá, hoặc bị bỏ qua
-  // theo cài đặt (khoá bình luận, đăng quá số ngày tối đa).
-  function isWorthOpening(record, groups, settings, now, records, freshMs) {
-    if (!record.postId || !groups.includes(record.groupKey)) return false;
-    if (root.AuctionCore.isFinished(record, now)) return false;
-    return !root.AuctionCore.isExcluded(record, settings, now, records) && needsDeepScan(record, now, freshMs);
-  }
-
-  // Ghi thêm các bài vừa xong vào danh sách đã xong, bỏ mục quá cũ. Bài được bỏ đánh dấu
-  // xong bằng tay đã được trang danh sách gỡ khỏi đây.
-  async function rememberFinished(records, now) {
-    const stored = (await chrome.storage.local.get(FINISHED_KEY))[FINISHED_KEY] || {};
-    const finished = { ...stored };
-    records.forEach((record) => {
-      if (!finished[record.key] && root.AuctionCore.isFinished(record, now)) finished[record.key] = now;
-    });
-    const kept = Object.entries(finished)
-      .filter(([, at]) => at >= now - FINISHED_KEEP_MS)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, MAX_FINISHED);
-    const next = Object.fromEntries(kept);
-    if (JSON.stringify(next) !== JSON.stringify(stored)) await chrome.storage.local.set({ [FINISHED_KEY]: next });
-    return next;
-  }
-
-  // Đọc danh sách, gộp các bản ghi trùng của cùng một bài, và đọc lại mẫu nội dung đã lưu
-  // của bài còn thiếu thông tin bằng bộ đọc hiện tại (ghi lại nếu có thay đổi). Bản trả về
-  // đã phủ thông tin nhập tay (không ghi phần phủ xuống).
-  async function readRecords() {
-    const stored = await chrome.storage.local.get([AUCTIONS_KEY, SAMPLES_KEY]);
-    const records = stored[AUCTIONS_KEY] || {};
-    const samples = stored[SAMPLES_KEY] || {};
-    const { dedupeRecords, reparseFromSample, applyManual } = root.AuctionCore;
-    const updated = Object.fromEntries(
-      Object.entries(records).map(([key, record]) => [key, reparseFromSample(record, samples[key])])
-    );
-    const deduped = dedupeRecords(updated);
-    if (JSON.stringify(deduped) !== JSON.stringify(records)) {
-      await chrome.storage.local.set({ [AUCTIONS_KEY]: deduped });
-    }
-    const view = Object.values(deduped).map(applyManual);
-    await rememberFinished(view, Date.now());
-    return Object.fromEntries(view.map((record) => [record.key, record]));
-  }
-
-  async function readFinished() {
-    return (await chrome.storage.local.get(FINISHED_KEY))[FINISHED_KEY] || {};
-  }
-
-  // Bài chưa có id (chỉ có link tìm kiếm trong nhóm): mở trang tìm kiếm để lấy link thật.
-  async function searchSteps(groups, now) {
-    const settings = root.AuctionCore.readSettings(await chrome.storage.sync.get(SETTINGS_KEYS));
-    const records = Object.values(await readRecords());
-    return records
-      .filter(
-        (record) =>
-          !record.postId &&
-          (record.searchedAt || 0) < now - INCOMPLETE_RETRY_MS &&
-          groups.includes(record.groupKey) &&
-          !root.AuctionCore.isFinished(record, now) &&
-          !root.AuctionCore.isExcluded(record, settings, now, records)
-      )
-      .slice(0, MAX_SEARCHES_PER_SWEEP)
-      .map((record) => ({ mode: 'search', kind: 'search', key: record.key, group: record.groupKey, url: record.url }));
-  }
-
-  // kind: 'known' = bài đã có trong danh sách, mở link để cập nhật trạng thái mới nhất;
-  // 'new' = bài vừa tìm thấy khi quét nhóm. skipKeys: bài đã mở trong lượt quét này.
-  async function postSteps(groups, now, kind, skipKeys = [], { onlyKeys = null, freshMs, unreadOnly = false } = {}) {
-    const settings = root.AuctionCore.readSettings(await chrome.storage.sync.get(SETTINGS_KEYS));
-    const records = Object.values(await readRecords());
-    const finished = await readFinished();
-    return records
-      .filter(
-        (record) =>
-          !skipKeys.includes(record.key) &&
-          !finished[record.key] &&
-          (!onlyKeys || onlyKeys.includes(record.key)) &&
-          !(unreadOnly && record.deepScannedAt) &&
-          isWorthOpening(record, groups, settings, now, records, freshMs)
-      )
-      .sort((a, b) => {
-        const [rankA, keyA] = priority(a, now);
-        const [rankB, keyB] = priority(b, now);
-        return rankA - rankB || keyA - keyB;
-      })
-      .slice(0, MAX_POSTS_PER_SWEEP)
-      .map((record) => ({
-        mode: 'post',
-        kind,
-        key: record.key,
-        group: record.groupKey,
-        postId: record.postId,
-        url: record.url,
-      }));
-  }
-
-  // Bài đã kết thúc mà giá đọc trước hạn: mở lại để lấy giá chốt, bài kết thúc lâu nhất trước (sắp bị dọn
-  // khỏi danh sách). Không áp cài đặt bỏ qua của lượt quét: người bán hay khoá bình luận khi phiên đã xong.
-  // retryFailed: người dùng bấm quét riêng thì thử lại cả bài vừa mở mà không đọc được.
-  async function finalSteps(groups, now, { skipKeys = [], limit = MAX_FINALS_PER_SWEEP, retryFailed = false } = {}) {
-    const records = Object.values(await readRecords());
-    return records
-      .filter(
-        (record) =>
-          !skipKeys.includes(record.key) &&
-          groups.includes(record.groupKey) &&
-          (retryFailed || (record.finalTriedAt || 0) < now - INCOMPLETE_RETRY_MS) &&
-          root.AuctionCore.needsFinalScan(record, now)
-      )
-      .sort((a, b) => a.deadlineAt - b.deadlineAt)
-      .slice(0, limit)
-      .map((record) => ({
-        mode: 'post',
-        kind: 'final',
-        key: record.key,
-        group: record.groupKey,
-        postId: record.postId,
-        url: record.url,
-      }));
-  }
-
-  // Bước quét nhóm mang theo id các bài đã có (kể cả bài đã xong mà đã bị xoá khỏi danh
-  // sách) để auction.js bỏ qua và biết lúc thôi cuộn.
-  async function groupSteps(groups) {
-    const records = Object.values(await readRecords());
-    const finishedKeys = Object.keys(await readFinished());
-    return groups.map((group) => ({
-      ...groupStep(group),
-      knownIds: [
-        ...new Set([
-          ...records
-            .filter((record) => record.groupKey === group && /^\d+$/.test(record.postId || ''))
-            .map((record) => record.postId),
-          ...finishedKeys
-            .filter((key) => key.startsWith(`${group}:`))
-            .map((key) => key.slice(group.length + 1))
-            .filter((postId) => /^\d+$/.test(postId)),
-        ]),
-      ],
-    }));
-  }
-
   const PHASES = {
     known: 'Đang làm mới bài cũ',
     final: 'Đang lấy giá chốt',
@@ -319,38 +138,10 @@
     return `${PHASES[kind]} ${sameKind.indexOf(step) + 1}/${sameKind.length}`;
   }
 
-  async function readWatchedKeys() {
-    const watch = (await chrome.storage.local.get(WATCH_KEY))[WATCH_KEY] || {};
-    return Object.keys(watch);
-  }
-
-  // Loại bước người dùng chọn chạy được; kinds = null là chạy đủ mọi loại.
-  const wants = (kinds, kind) => !kinds || kinds.includes(kind);
-
   // Chọn đủ mọi loại bước thì là lượt quét thường (null).
   function pickKinds(requested) {
     const picked = Object.keys(PHASES).filter((kind) => requested.includes(kind));
     return picked.length === Object.keys(PHASES).length ? null : picked;
-  }
-
-  // Các bước của một lượt quét. watchedOnly: chỉ mở lại bài đang theo dõi (nhanh, dùng khi
-  // sắp hết hạn); ngược lại cập nhật bài đã có, lấy giá chốt bài vừa xong, tìm link, rồi quét nhóm.
-  async function buildSteps(groups, watchedOnly, kinds) {
-    const now = Date.now();
-    if (watchedOnly) {
-      return postSteps(groups, now, 'known', [], { onlyKeys: await readWatchedKeys(), freshMs: WATCHED_FRESH_MS });
-    }
-    // Cập nhật bài đã có qua link trước, rồi mới quét nhóm để tìm bài mới.
-    const known = wants(kinds, 'known') ? await postSteps(groups, now, 'known') : [];
-    const finals = wants(kinds, 'final') ? await finalSteps(groups, now, { skipKeys: known.map((step) => step.key) }) : [];
-    const searches = wants(kinds, 'search') ? await searchSteps(groups, now) : [];
-    const feeds = wants(kinds, 'group') ? await groupSteps(groups) : [];
-    return [...known, ...finals, ...searches, ...feeds];
-  }
-
-  // Bài mới cần đọc kỹ. Không chọn cập nhật bài đã có thì chỉ đọc bài chưa mở lần nào.
-  function newSteps(groups, now, skipKeys, kinds) {
-    return postSteps(groups, now, 'new', skipKeys, { unreadOnly: !wants(kinds, 'known') });
   }
 
   // Mở cửa sổ quét và bắt đầu chạy các bước. watchedOnly: lượt quét riêng vài bài, không có bước
@@ -360,6 +151,33 @@
   const canAnonymous = () => Boolean(chrome.windows.supportsAnonymous);
 
   const prepareStep = (step, streak) => (canAnonymous() ? root.AuctionAnon.prepare(step, streak) : step);
+
+  // Số lượt để dành cho các bước cuộn nhóm đứng sau bước này.
+  const groupsAfter = (steps, index) => steps.slice(index + 1).filter((step) => step.mode === 'group').length;
+
+  // Bước kế tiếp chạy được kể từ `from`: bước cần tài khoản mà đã hết lượt trong giờ thì bỏ qua (bước đọc
+  // ẩn danh vẫn chạy). index = steps.length nếu không còn bước nào.
+  async function pickStep(steps, from, streak) {
+    for (let index = from; index < steps.length; index += 1) {
+      const step = await prepareStep(steps[index], streak);
+      if (step.anonymous || (await root.AuctionGuard.takeLoad(groupsAfter(steps, index)))) {
+        const next = steps.map((item, at) => (at === index ? step : item));
+        return { index, steps: next, skipped: index - from };
+      }
+    }
+    return { index: steps.length, steps, skipped: steps.length - from };
+  }
+
+  function withSkipLine(log, skipped) {
+    if (!skipped) return log;
+    return [...log, { mode: 'limit', reason: `${LIMIT_REASON}, bỏ qua ${skipped} bước` }].slice(-MAX_LOG_ENTRIES);
+  }
+
+  // Quét bị khoá vì Facebook cảnh báo: trả lời từ chối cho mọi kiểu quét; null nếu không khoá.
+  async function lockRefusal() {
+    const until = await root.AuctionGuard.lockedUntil();
+    return until ? { ok: false, reason: 'account-locked', until } : null;
+  }
 
   // Mở trang của bước hiện tại. Đổi giữa ẩn danh và tài khoản thì phải đổi cửa sổ: mở cửa sổ mới và
   // ghi lại trước khi đóng cửa sổ cũ, để việc đóng không bị hiểu là người dùng dừng quét.
@@ -390,6 +208,10 @@
     await root.AuctionAnon.remember(state.steps[state.index].group, outcome);
     const log = withLogLine(state, `ẩn danh: ${reason}, đọc lại bằng tài khoản`);
     const steps = state.steps.map((step, index) => (index === state.index ? { ...step, anonymous: false } : step));
+    if (!(await root.AuctionGuard.takeLoad(groupsAfter(steps, state.index)))) {
+      await writeState({ ...state, steps, log: withSkipLine(log, 1), limitSkipped: (state.limitSkipped || 0) + 1 });
+      return advance();
+    }
     // stepStarted giữ true trong lúc nghỉ để trang ẩn danh tải lại không làm bước chạy trên cửa sổ cũ.
     await writeState({ ...state, steps, log, stepStarted: true, anonStreak: (state.anonStreak || 0) + 1 });
     await pauseBetweenSteps();
@@ -401,7 +223,12 @@
 
   async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null, kinds = null, finalOnly = false, postsAdded = watchedOnly } = {}) {
     if (canAnonymous()) root.AuctionAnon.checkAccess();
-    const first = await prepareStep(steps[0], 0);
+    const picked = await pickStep(steps, 0, 0);
+    if (picked.index >= steps.length) {
+      await setStatus({ running: false, result: 'limited', single, finishedAt: Date.now(), log: withSkipLine([], picked.skipped) });
+      return { ok: false, reason: 'account-limit' };
+    }
+    const first = picked.steps[picked.index];
     const anonymous = Boolean(first.anonymous);
     const win = await root.AuctionSweepWindow.open(first.url, { anonymous, focused: !auto });
     const state = {
@@ -409,8 +236,9 @@
       windowId: win.id,
       tabId: win.tabs[0].id,
       anonymous,
-      steps: [first, ...steps.slice(1)],
-      index: 0,
+      steps: picked.steps,
+      index: picked.index,
+      limitSkipped: picked.skipped,
       watchedOnly,
       single,
       partial: Boolean(groups) || Boolean(kinds) || finalOnly,
@@ -419,10 +247,10 @@
       postsAdded,
       stepStarted: false,
       startedAt: Date.now(),
-      log: [],
+      log: withSkipLine([], picked.skipped),
     };
     await writeState(state);
-    await setStatus({ running: true, phase: 'Đang mở Facebook…', progress: progressOf(state), single, startedAt: state.startedAt, log: [] });
+    await setStatus({ running: true, phase: 'Đang mở Facebook…', progress: progressOf(state), single, startedAt: state.startedAt, log: state.log });
     return { ok: true, running: true };
   }
 
@@ -439,6 +267,8 @@
   async function start({ force = false, auto = false, watchedOnly = false, groups: requested = null, kinds: requestedKinds = null } = {}) {
     const current = await readState();
     if (current && current.running) return requested || requestedKinds ? { ok: false, reason: 'busy' } : { ok: true, running: true };
+    const refusal = await lockRefusal();
+    if (refusal) return refusal;
     const status = await readStatus();
     const isFresh = status.result !== 'offline' && status.finishedAt > Date.now() - FRESH_MS;
     if (!force && !status.single && !status.partial && isFresh) return { ok: true, skipped: true };
@@ -466,6 +296,8 @@
   async function reloadPost(key) {
     const current = await readState();
     if (current && current.running) return { ok: false, reason: 'busy' };
+    const refusal = await lockRefusal();
+    if (refusal) return refusal;
     const record = (await readRecords())[key];
     if (!record) return { ok: false, reason: 'unknown' };
     if (!record.postId || !record.url) return { ok: false, reason: 'no-link' };
@@ -477,6 +309,8 @@
   async function startFinal() {
     const current = await readState();
     if (current && current.running) return { ok: false, reason: 'busy' };
+    const refusal = await lockRefusal();
+    if (refusal) return refusal;
     const steps = await finalSteps(await readGroups(), Date.now(), { limit: MAX_FINALS_ON_DEMAND, retryFailed: true });
     if (steps.length === 0) return { ok: true, skipped: true };
     return launch(steps, { watchedOnly: true, finalOnly: true });
@@ -496,12 +330,14 @@
   async function finish(result) {
     const state = await readState();
     if (state && result === 'done') await recordHealth(state);
+    // Chạy hết lượt nhưng có bước bị bỏ vì hết lượt tài khoản thì báo riêng.
+    const outcome = result === 'done' && state && state.limitSkipped ? 'limited' : result;
     await writeState(null);
     await clearAlarms();
     if (state) await root.AuctionSweepWindow.close(state.windowId);
     await setStatus({
       running: false,
-      result,
+      result: outcome,
       single: Boolean(state && state.single),
       partial: Boolean(state && state.partial),
       startedAt: state ? state.startedAt : undefined,
@@ -645,19 +481,27 @@
     if (!state || !state.running) return;
     await chrome.alarms.clear(WATCHDOG_ALARM);
 
-    const steps = [...state.steps];
     let { postsAdded } = state;
-    const index = state.index + 1;
+    const streak = state.anonStreak || 0;
+    let next = await pickStep(state.steps, state.index + 1, streak);
+    let { skipped } = next;
     // Quét xong các nhóm mới biết bài mới nào cần đọc kỹ; bài đã mở ở đầu lượt thì bỏ qua.
-    if (index >= steps.length && !postsAdded) {
-      const opened = steps.filter((step) => step.mode === 'post').map((step) => step.key);
-      steps.push(...(await newSteps(state.groups || (await readGroups()), Date.now(), opened, state.kinds)));
+    if (next.index >= next.steps.length && !postsAdded) {
+      const opened = next.steps.filter((step) => step.mode === 'post').map((step) => step.key);
+      const found = await newSteps(state.groups || (await readGroups()), Date.now(), opened, state.kinds);
       postsAdded = true;
+      next = await pickStep([...next.steps, ...found], next.steps.length, streak);
+      skipped += next.skipped;
     }
-    if (index >= steps.length) return finish('done');
+    const { index, steps } = next;
+    const log = withSkipLine(state.log || [], skipped);
+    const limitSkipped = (state.limitSkipped || 0) + skipped;
+    if (index >= steps.length) {
+      await writeState({ ...state, steps, index: steps.length - 1, postsAdded, log, limitSkipped });
+      return finish('done');
+    }
 
-    steps[index] = await prepareStep(steps[index], state.anonStreak || 0);
-    await writeState({ ...state, steps, index, postsAdded, stepStarted: false, offlineRetries: 0 });
+    await writeState({ ...state, steps, index, postsAdded, log, limitSkipped, stepStarted: false, offlineRetries: 0 });
     await pauseBetweenSteps();
     // Người dùng có thể đã dừng quét trong lúc nghỉ.
     const current = await readState();
@@ -750,6 +594,17 @@
     return { ok: true };
   }
 
+  // auction.js thấy hộp cảnh báo chặn của Facebook: dừng ngay và khoá quét.
+  async function onAccountWarning(sender, message = {}) {
+    const state = await readState();
+    if (!state || !state.running || !sender.tab || sender.tab.id !== state.tabId) return { ok: false };
+    const warning = String(message.text || '');
+    await logCurrentStep({ reason: `Facebook cảnh báo, dừng quét: ${warning.slice(0, 120)}` });
+    await root.AuctionGuard.lock(warning);
+    await finish('blocked');
+    return { ok: true };
+  }
+
   async function onWindowRemoved(windowId) {
     const state = await readState();
     if (!state || state.windowId !== windowId) return;
@@ -788,5 +643,5 @@
     return { ok: true };
   }
 
-  root.AuctionSweep = { offerNewGroups, start, startFinal, reloadPost, stop, recoverInterrupted, onStepDone, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
+  root.AuctionSweep = { offerNewGroups, start, startFinal, reloadPost, stop, recoverInterrupted, onStepDone, onAccountWarning, onTabUpdated, onWindowRemoved, onAlarm, needsDeepScan };
 })(globalThis);

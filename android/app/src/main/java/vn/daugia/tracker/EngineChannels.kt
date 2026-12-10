@@ -45,7 +45,7 @@ fun BridgeRouter.registerEngine(core: AppCore) {
 }
 
 /** Lệnh mà content script (trang Facebook) được phép gửi tới background.js. */
-private val SCANNER_MESSAGE_TYPES = setOf("auctionSweepStepDone", "openAuctions")
+private val SCANNER_MESSAGE_TYPES = setOf("auctionSweepStepDone", "auctionAccountWarning", "openAuctions")
 
 /** Lệnh mà profile-block.js (trang cá nhân đang chặn) được phép gửi. */
 private val BLOCKER_MESSAGE_TYPES = setOf("profileBlockHello", "profileBlockDone")

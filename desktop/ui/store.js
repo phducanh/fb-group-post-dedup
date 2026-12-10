@@ -9,7 +9,7 @@
   const { buildBackup, parseBackup, LOCAL_KEYS, SYNC_KEYS } = root.AuctionBackup;
   const actions = root.AppActions;
 
-  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionLiveGroups', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'auctionAnonGroups', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'saleListings', 'saleAnalyses'];
+  const LOCAL = ['auctions', 'auctionSamples', 'auctionFinished', 'auctionWatch', 'auctionMyBids', 'auctionPriceLog', 'auctionHistory', 'auctionLiveGroups', 'auctionHiddenAuthors', 'auctionHealth', 'auctionSweepStatus', 'auctionAiCache', 'auctionAiUsage', 'auctionAiStatus', 'auctionGhSyncStatus', 'auctionGhToken', 'auctionAiKey', 'auctionVilaoKey', 'auctionNotifications', 'desktopSession', 'auctionAnonGroups', 'auctionAccountLock', 'yahooAuctions', 'yahooScanStatus', 'yahooMarket', 'saleListings', 'saleAnalyses'];
   const SYNC = ['auctionGroups', 'auctionMaxAgeDays', 'auctionSkipLocked', 'auctionMaxPosts', 'auctionReminders', 'auctionBackgroundSweep', 'auctionKeywords', 'auctionDeals', 'auctionPace', 'auctionQuietHours', 'auctionAi', 'auctionAiKey', 'auctionGhSync', 'auctionGhToken', 'yahooFees'];
   const { DEFAULT_GROUPS } = root.AuctionCore;
   const NOTIFY_DELAY_MS = 40;
@@ -43,6 +43,8 @@
     groups: DEFAULT_GROUPS,
     // Nhóm công khai hay phải đăng nhập (chỉ app desktop kiểm tra được).
     groupAccess: {},
+    // Quét bị khoá vì Facebook cảnh báo: { until, warning }.
+    accountLock: null,
     // Chế độ Yahoo Auction (chỉ app desktop): món đã quét, tiến độ quét, cài đặt phí về VN.
     yahoo: { items: [], status: {}, fees: null },
     scanSettings: readSettings({}),
@@ -83,6 +85,7 @@
     state.ghSync = { enabled: gh.enabled === true, repo: String(gh.repo || ''), hasToken: String(raw.local.auctionGhToken || raw.sync.auctionGhToken || '').trim() !== '' };
     state.ghSyncStatus = raw.local.auctionGhSyncStatus || {};
     state.groupAccess = raw.local.auctionAnonGroups || {};
+    state.accountLock = raw.local.auctionAccountLock || null;
     const groups = raw.sync.auctionGroups;
     state.groups = Array.isArray(groups) && groups.length > 0 ? groups.map(String) : DEFAULT_GROUPS;
     state.scanSettings = readSettings(raw.sync);
@@ -209,6 +212,7 @@
     saveDeals: (deals) => setSync({ auctionDeals: root.AuctionAlerts.cleanDeals(deals) }),
     startSweep: (options) => send({ type: 'startAuctionSweep', ...options }),
     stopSweep: () => send({ type: 'stopAuctionSweep' }),
+    unlockAccount: () => send({ type: 'unlockAuctionAccount' }),
     // Quy tắc trống hoặc giống bản mặc định thì không lưu, để bản mặc định mới hơn vẫn được dùng.
     saveAiRules: (text) => {
       const { DEFAULT_RULES, MAX_RULES_LENGTH } = root.AuctionAiRules;

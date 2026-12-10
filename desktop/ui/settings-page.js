@@ -270,6 +270,14 @@
     return known ? known.groupName : '';
   }
 
+  // Đang khoá quét vì Facebook cảnh báo: nói đến khi nào, kèm nút mở khoá nếu cảnh báo nhầm.
+  function lockRow({ accountLock }, store) {
+    if (!accountLock || accountLock.until <= Date.now()) return null;
+    const until = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }).format(accountLock.until);
+    const unlock = h('button', { type: 'button', class: 'btn danger-text', onClick: () => store.unlockAccount() }, 'Mở khoá');
+    return row(`Quét bị khoá đến ${until}`, unlock, `Facebook cảnh báo: "${accountLock.warning || ''}". Xem trên Facebook trước khi mở khoá.`);
+  }
+
   // Thứ tự hiện: đọc ẩn danh được trước, nhóm phải đăng nhập sau cùng.
   const ACCESS_ORDER = ['anonymous', 'blocked', 'unknown', 'private'];
   const ACCESS_LABELS = { anonymous: 'Công khai · đọc bài ẩn danh', blocked: 'Công khai · đang tạm dùng tài khoản', private: 'Riêng tư · cần đăng nhập', unknown: 'Đang chờ kiểm tra' };
@@ -371,8 +379,9 @@
           [
             row('Chỉ quét bài đăng trong', h('span', { class: 'inline' }, age, h('span', { text: 'ngày gần nhất' }))),
             row('Bỏ qua bài đã khoá bình luận', toggle(scanSettings.skipLockedComments, (value) => store.saveSetting('auctionSkipLocked', value), 'Bỏ qua bài đã khoá bình luận')),
+            lockRow(state, store),
             row('Tự quét nền', select([['off', 'Tắt'], ['watched', 'Bài theo dõi sắp hết hạn'], ['all', 'Thêm quét đủ mỗi giờ']], alertSettings.backgroundSweep, (value) => store.saveSetting('auctionBackgroundSweep', value), 'Tự quét nền'), 'Quét bài đang theo dõi mỗi 2 phút khi còn dưới 15 phút.'),
-            row('Tốc độ quét', select([['fast', 'Nhanh'], ['normal', 'Bình thường (khuyên dùng)'], ['careful', 'Cẩn thận']], alertSettings.pace, (value) => store.saveSetting('auctionPace', value), 'Tốc độ quét'), 'Nghỉ ngẫu nhiên giữa các lần mở trang và giới hạn số lượt tự quét mỗi giờ, để không dồn dập tài khoản Facebook.'),
+            row('Tốc độ quét', select([['fast', 'Nhanh'], ['normal', 'Bình thường (khuyên dùng)'], ['careful', 'Cẩn thận']], alertSettings.pace, (value) => store.saveSetting('auctionPace', value), 'Tốc độ quét'), 'Nghỉ ngẫu nhiên giữa các lần mở trang và giới hạn mỗi giờ số trang mở bằng tài khoản (Nhanh 90, Bình thường 60, Cẩn thận 40, kể cả quét tay).'),
             quietRow(ctx),
             ...(store.can('sweepWindow') ? [row('Hiện cửa sổ quét', toggle(app.showSweepWindow, (value) => root.desktopApp.setPref('showSweepWindow', value), 'Hiện cửa sổ quét'), 'Bật để xem Facebook đang hiện gì khi quét không ra bài.')] : []),
             ...browserRow(app, ctx),

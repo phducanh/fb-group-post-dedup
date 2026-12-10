@@ -119,7 +119,7 @@
       const reply = await store.startSweep({ force: true, groups: groups.chosen(), kinds });
       if (reply && reply.ok && !reply.skipped) return popover.hidePopover();
       refresh();
-      error.textContent = FAILURES[reply && (reply.skipped ? 'skipped' : reply.reason)] || 'Không bắt đầu quét được. Thử lại sau.';
+      error.textContent = root.AppSweepSheet.refusalText(reply) || FAILURES[reply && (reply.skipped ? 'skipped' : reply.reason)] || 'Không bắt đầu quét được. Thử lại sau.';
       return undefined;
     });
 

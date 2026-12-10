@@ -17,6 +17,8 @@ FILES=(
   auction-wait.js
   auction-anon.js
   auction-sweep-window.js
+  auction-sweep-steps.js
+  auction-guard.js
   auction-alerts.js
   auction-ai-match.js
   auction-history.js

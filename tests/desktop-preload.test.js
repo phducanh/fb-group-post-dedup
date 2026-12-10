@@ -28,7 +28,7 @@ function runPreload({ hostname, protocol, args = [] }) {
   return loaded;
 }
 
-const READER = ['core.js', 'auction-records.js', 'auction-wait.js', 'auction-sale.js', 'auction.js'];
+const READER = ['core.js', 'auction-records.js', 'auction-wait.js', 'auction-sale.js', 'auction-guard.js', 'auction.js'];
 
 test('preload loads the reader on Facebook', () => {
   assert.deepEqual(runPreload({ hostname: 'www.facebook.com', protocol: 'https:' }), READER);

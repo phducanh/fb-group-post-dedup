@@ -16,7 +16,7 @@
     return live > 0 ? live : undefined;
   }
 
-  const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
+  const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng', blocked: 'Dừng: Facebook cảnh báo', limited: 'Quét chưa hết lượt' };
   const VIEW_ICONS = { running: 'bolt', soon: 'clock', watched: 'star', mine: 'person', unknown: 'help', recent: 'hourglass', ended: 'done', all: 'list' };
 
   function item({ focusId, iconName, label, count, active, onClick }) {

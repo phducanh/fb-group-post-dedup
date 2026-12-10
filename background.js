@@ -16,7 +16,9 @@ importScripts(
   'auction-sale.js',
   'auction-sale-ai.js',
   'auction-anon.js',
+  'auction-guard.js',
   'auction-sweep-window.js',
+  'auction-sweep-steps.js',
   'auction-sweep.js',
   'auction-monitor.js',
   'auction-backup.js',
@@ -131,6 +133,10 @@ async function handleMessage(message, sender) {
       return AuctionGhSync.runPull();
     case 'stopAuctionSweep':
       return AuctionSweep.stop();
+    case 'auctionAccountWarning':
+      return AuctionSweep.onAccountWarning(sender, message);
+    case 'unlockAuctionAccount':
+      return globalThis.AuctionGuard.unlock();
     case 'auctionSweepStepDone':
       return AuctionSweep.onStepDone(sender, message);
     case 'startProfileBlock':

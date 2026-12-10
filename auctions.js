@@ -23,7 +23,7 @@
   const STORAGE_KEY = 'auctions';
   const GROUPS_KEY = 'auctionGroups';
   const { DEFAULT_GROUPS } = globalThis.AuctionCore;
-  const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng' };
+  const SWEEP_OUTCOMES = { stopped: 'Đã dừng quét', offline: 'Dừng quét vì mất mạng', blocked: 'Dừng: Facebook cảnh báo', limited: 'Quét chưa hết: hết lượt giờ này' };
   const HIDE_ENDED_KEY = 'auctionsHideEnded';
   const SORT_KEY = 'auctionsSort';
   const AUTO_SWEEP_KEY = 'auctionsAutoSweep';
@@ -701,11 +701,11 @@
 
   const timeFormat = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' });
 
-  const STEP_LABELS = { group: 'Nhóm', search: 'Bổ sung link', post: 'Bài' };
+  const STEP_LABELS = { group: 'Nhóm', search: 'Bổ sung link', post: 'Bài', limit: 'Giới hạn' };
 
   // Một dòng nhật ký: bước nào, dừng vì sao, thấy bao nhiêu bài trên trang / nhận được bao nhiêu bài đấu giá.
   function logLine(entry) {
-    const target = entry.mode === 'post' ? entry.postId || entry.group : entry.group;
+    const target = entry.mode === 'post' ? entry.postId || entry.group : entry.group || '';
     const counts =
       entry.postRoots === undefined
         ? ''

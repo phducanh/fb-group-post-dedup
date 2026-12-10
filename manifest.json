@@ -33,6 +33,7 @@
         "content.js",
         "comment-block.js",
         "profile-block.js",
+        "auction-guard.js",
         "auction.js"
       ],
       "css": ["content.css"],

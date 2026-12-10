@@ -18,6 +18,8 @@ module.exports = [
   'auction-sale-ai.js',
   'auction-anon.js',
   'auction-sweep-window.js',
+  'auction-sweep-steps.js',
+  'auction-guard.js',
   'auction-sweep.js',
   'auction-monitor.js',
   'auction-sync-merge.js',

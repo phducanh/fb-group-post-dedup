@@ -69,6 +69,8 @@
   const SWEEP_SCROLL_STEPS = 300;
   const SWEEP_MAX_COMMENT_CLICKS = 80;
   const SWEEP_SETTLE_MS = 1500;
+  const WARNING_CHECK_MS = 2000;
+  const WARNING_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="alert"]';
   // Chờ theo trang khi đọc một bài: các mức tối đa là khoảng chờ cố định trước đây; trang đứng yên đủ
   // "quiet" (và đã có thứ cần chờ) thì đi tiếp sớm.
   const SWEEP_IDLE_MAX_MS = 4500;
@@ -1107,6 +1109,33 @@
     return reason ? { kind: 'incomplete', reason } : null;
   }
 
+  // Hộp cảnh báo chặn của Facebook: nằm trong hộp thoại không chứa bài, hoặc cả trang không còn bài nào.
+  function accountWarning() {
+    const guard = globalThis.AuctionGuard;
+    if (isAnonymousPage || !guard) return '';
+    const boxes = [...document.querySelectorAll(WARNING_SELECTOR)].filter((node) => !node.querySelector(ARTICLE_SELECTOR));
+    if (!document.querySelector(`${ARTICLE_SELECTOR}, ${FEED_SELECTOR}`)) boxes.push(document.body);
+    return guard.findWarning(boxes.map((node) => node.innerText || node.textContent || ''));
+  }
+
+  // Xem cảnh báo suốt lúc chạy bước; thấy thì báo một lần để dừng quét. Trả về hàm kiểm tra lần cuối.
+  function watchWarnings() {
+    let isReported = false;
+    const check = () => {
+      const text = isReported ? '' : accountWarning();
+      if (text) {
+        isReported = true;
+        chrome.runtime.sendMessage({ type: 'auctionAccountWarning', text }, () => void chrome.runtime.lastError);
+      }
+      return isReported;
+    };
+    const timer = setInterval(check, WARNING_CHECK_MS);
+    return () => {
+      clearInterval(timer);
+      return check();
+    };
+  }
+
   async function runSweepStep(step) {
     const startedAt = Date.now();
     sweeping = true;
@@ -1115,6 +1144,7 @@
     let unavailable = false;
     let failure = '';
     let anonymousProblem = null;
+    const stopWatching = watchWarnings();
     try {
       if (step.mode === 'group') {
         sweepKnownIds = new Set((step.knownIds || []).map(String));
@@ -1150,10 +1180,13 @@
       const report = { ...sweepReport(), ms: Date.now() - startedAt };
       if (step.mode === 'post' && !failure && !unavailable) report.comments = commentTotal();
       if (failure) report.reason = failure;
-      chrome.runtime.sendMessage(
-        { type: 'auctionSweepStepDone', unavailable, report, anonymousProblem },
-        () => void chrome.runtime.lastError
-      );
+      // Đã báo cảnh báo thì lượt quét đang dừng: không báo xong bước.
+      if (!stopWatching()) {
+        chrome.runtime.sendMessage(
+          { type: 'auctionSweepStepDone', unavailable, report, anonymousProblem },
+          () => void chrome.runtime.lastError
+        );
+      }
     }
   }
 
