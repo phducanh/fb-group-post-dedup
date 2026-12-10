@@ -64,6 +64,8 @@
   const KEEP_UNDATED_MS = 4 * 24 * 60 * 60 * 1000;
   // Quét tự động (auction-sweep.js mở tab này và gửi từng bước).
   const SWEEP_PAGE_WAIT_MS = 60000;
+  // Trang ẩn danh không hiện bài thì sẽ đọc lại bằng tài khoản: không chờ lâu.
+  const ANONYMOUS_PAGE_WAIT_MS = 15000;
   const SWEEP_SCROLL_STEPS = 300;
   const SWEEP_MAX_COMMENT_CLICKS = 80;
   const SWEEP_SETTLE_MS = 1500;
@@ -143,6 +145,9 @@
   let panel = null;
   let autoScrollDone = null;
   let sweeping = false;
+  // Cửa sổ không đăng nhập (app desktop): không ghi gì cho tới khi chắc là đã đọc đủ (auction-anon.js).
+  const isAnonymousPage = Boolean(globalThis.AuctionAnonymousPage);
+  let isReadAccepted = !isAnonymousPage;
   // Lý do bước quét hiện tại dừng (gửi kèm khi báo xong để background ghi nhật ký).
   let sweepReason = '';
   let finishedKeys = new Set();
@@ -425,6 +430,8 @@
   function commentsLocked(post, isMainPost) {
     const scopeText = isMainPost ? sweepScope().innerText : post.innerText;
     if (LOCKED_NOTICE_PATTERN.test(scopeText || '')) return true;
+    // Người chưa đăng nhập không phải lúc nào cũng thấy nút Bình luận: thiếu nút không có nghĩa là bị khoá.
+    if (isAnonymousPage) return null;
     const labels = [...post.querySelectorAll('[role="button"]')]
       .filter((button) => belongsTo(button, post))
       .map(buttonLabel);
@@ -662,6 +669,7 @@
   function persistNow(onDone = () => {}) {
     if (persistTimer !== null) clearTimeout(persistTimer);
     persistTimer = null;
+    if (!isReadAccepted) return onDone();
     persistSkipped(() => persistSales(() => persistRecords(onDone)));
   }
 
@@ -883,7 +891,8 @@
 
   function settlePage(options) {
     return globalThis.AuctionWait.settle({
-      signature: () => `${articleCount()}:${sweepScope().textContent.length}`,
+      // Chưa có khung chính thì sweepScope là document, textContent của nó là null.
+      signature: () => `${articleCount()}:${(sweepScope().textContent || '').length}`,
       isBusy: () => Boolean(sweepScope().querySelector(LOADING_SELECTOR)),
       ...options,
     });
@@ -974,10 +983,11 @@
 
   // Mở bài qua link để lấy trạng thái mới nhất. Trả về true nếu bài đã bị xoá/ẩn.
   async function sweepPost() {
-    await waitFor(() => pageReady() || isUnavailable(), SWEEP_PAGE_WAIT_MS);
+    const waitMs = isAnonymousPage ? ANONYMOUS_PAGE_WAIT_MS : SWEEP_PAGE_WAIT_MS;
+    await waitFor(() => pageReady() || isUnavailable(), waitMs);
     if (!pageReady()) {
       const unavailable = isUnavailable();
-      sweepReason = unavailable ? 'bài bị xoá hoặc ẩn' : `trang bài không tải được sau ${SWEEP_PAGE_WAIT_MS / 1000}s`;
+      sweepReason = unavailable ? 'bài bị xoá hoặc ẩn' : `trang bài không tải được sau ${waitMs / 1000}s`;
       return unavailable;
     }
     // Nút sắp xếp bình luận hiện ra nghĩa là phần bình luận đã dựng xong (bài không có thì chờ đủ như trước).
@@ -1075,6 +1085,28 @@
     return mainPost ? (collectComments(posts, mainPost).get(mainPost) || []).length : 0;
   }
 
+  // Đối chiếu những gì trang ẩn danh cho thấy; trả về null nếu đọc đủ.
+  function checkAnonymousRead(step) {
+    if (!pageReady()) return { kind: 'blocked', reason: 'không thấy bài' };
+    const { posts, mainPost } = pageModel();
+    if (!mainPost) return { kind: 'blocked', reason: 'không thấy bài' };
+    const comments = collectComments(posts, mainPost).get(mainPost) || [];
+    const lotBids = comments.map(commentText).map(parseLotBid).filter(Boolean);
+    const bidder = highestBidder(comments);
+    const reason = globalThis.AuctionAnon.readProblem({
+      isAuction: isAuctionText(postText(mainPost)),
+      truncated: seeMoreButtons(mainPost).length > 0,
+      commentCount: comments.length,
+      hasMoreButton: Boolean(findButton(sweepScope(), MORE_COMMENTS_PATTERN)),
+      authorName: authorName(mainPost),
+      bids: lotBids.map((bid) => bid.amount),
+      topAmount: Math.max(0, ...lotBids.filter((bid) => !bid.lot).map((bid) => bid.amount)),
+      bidderAmount: bidder ? bidder.amount : 0,
+      expect: step.expect,
+    });
+    return reason ? { kind: 'incomplete', reason } : null;
+  }
+
   async function runSweepStep(step) {
     const startedAt = Date.now();
     sweeping = true;
@@ -1082,6 +1114,7 @@
     sweepPostId = step.mode === 'post' ? String(step.postId || '') : '';
     let unavailable = false;
     let failure = '';
+    let anonymousProblem = null;
     try {
       if (step.mode === 'group') {
         sweepKnownIds = new Set((step.knownIds || []).map(String));
@@ -1096,15 +1129,20 @@
       else await delay(SWEEP_SETTLE_MS);
       lastQueued.clear();
       scan();
+      if (isAnonymousPage) {
+        anonymousProblem = checkAnonymousRead(step);
+        isReadAccepted = !anonymousProblem;
+      }
       if (step.mode === 'post') {
         pending.forEach((entry) => {
           if (entry.postId === String(step.postId)) entry.deep = true;
         });
       }
       await new Promise((resolve) => persistNow(resolve));
-      if (step.mode === 'post' && !unavailable) await saveSample(step);
+      if (step.mode === 'post' && !unavailable && isReadAccepted) await saveSample(step);
     } catch (error) {
       failure = `lỗi: ${error && error.message ? error.message : error}`;
+      if (isAnonymousPage) anonymousProblem = { kind: 'incomplete', reason: failure };
     } finally {
       sweeping = false;
       sweepKnownIds = null;
@@ -1113,7 +1151,7 @@
       if (step.mode === 'post' && !failure && !unavailable) report.comments = commentTotal();
       if (failure) report.reason = failure;
       chrome.runtime.sendMessage(
-        { type: 'auctionSweepStepDone', unavailable, report },
+        { type: 'auctionSweepStepDone', unavailable, report, anonymousProblem },
         () => void chrome.runtime.lastError
       );
     }

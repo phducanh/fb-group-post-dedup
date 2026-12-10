@@ -14,7 +14,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 // unreachableTabs: tab mà tabs.sendMessage báo lỗi (vd. trang của extension); runtimeMessages: có thì giả lập
 // chrome.runtime.sendMessage (extension thật có, app macOS/Android không có) và ghi lại tin đã gửi.
 // zoom: có thì giả lập chrome.tabs.setZoom/setZoomSettings (chỉ Chrome thật có) và ghi vào state.zooms.
-function loadBackground({ local = {}, fetch, unreachableTabs = [], runtimeMessages, zoom = false } = {}) {
+function loadBackground({ local = {}, fetch, unreachableTabs = [], runtimeMessages, zoom = false, anonymous = false } = {}) {
   const state = {
     store: {},
     created: [],
@@ -59,9 +59,12 @@ function loadBackground({ local = {}, fetch, unreachableTabs = [], runtimeMessag
       onClicked: { addListener: (fn) => { state.onNotificationClicked = fn; } },
     },
     windows: {
+      // anonymous: giả lập app desktop (mở được cửa sổ ẩn danh); mỗi cửa sổ sau có id riêng.
+      ...(anonymous ? { supportsAnonymous: true } : {}),
       create: async (options) => {
         state.windows.push(options);
-        return { id: 500, tabs: [{ id: 501 }] };
+        const offset = anonymous ? (state.windows.length - 1) * 10 : 0;
+        return { id: 500 + offset, tabs: [{ id: 501 + offset }] };
       },
       remove: async (id) => state.removedWindows.push(id),
       onRemoved: { addListener: (fn) => { state.onWindowRemoved = fn; } },

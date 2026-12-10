@@ -6,7 +6,10 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
 const FACEBOOK_PARTITION = 'persist:facebook';
+// Không có "persist:": phiên trống, chỉ nằm trong bộ nhớ, không dùng chung cookie với tài khoản.
+const ANONYMOUS_PARTITION = 'facebook-anonymous';
 const { FACEBOOK_URL, isOpenableUrl } = require('./external-links.js');
+const { classifyFacebookUrl } = require('./facebook-session.js');
 const REPLY_TIMEOUT_MS = 5000;
 const NO_RECEIVER = '__noReceiver';
 // Chuyển trang giữa chừng làm lần tải trước báo lỗi này: không phải lỗi thật.
@@ -31,6 +34,14 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
     return partition;
   }
 
+  // Xoá cookie cũ mỗi lần mở cửa sổ mới để Facebook không nhận ra và chặn phiên ẩn danh của lần trước.
+  function freshAnonymousSession() {
+    const partition = session.fromPartition(ANONYMOUS_PARTITION);
+    partition.setUserAgent(userAgent, 'vi-VN,vi');
+    partition.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    return partition.clearStorageData().catch((error) => log(`Không xoá được phiên ẩn danh: ${error.message}`));
+  }
+
   ipcMain.on('chrome:reply', (_event, requestId, response) => {
     const pending = pendingReplies.get(requestId);
     if (!pending) return;
@@ -42,7 +53,7 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
 
   // Cửa sổ Facebook của app. mode: 'sweep' (nạp bộ đọc auction.js), 'block' (nạp profile-block.js để chặn qua
   // trang cá nhân), 'comment' (không nạp gì, main điều khiển bằng sự kiện phím/chữ thật).
-  function buildWindow({ mode, width = 520, height = 820 }) {
+  function buildWindow({ mode, width = 520, height = 820, anonymous = false }) {
     const prefs = getPrefs();
     const win = new BrowserWindow({
       show: prefs.showSweepWindow,
@@ -50,14 +61,14 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
       height,
       paintWhenInitiallyHidden: true,
       webPreferences: {
-        partition: FACEBOOK_PARTITION,
+        partition: anonymous ? ANONYMOUS_PARTITION : FACEBOOK_PARTITION,
         preload: path.join(__dirname, '..', 'preload-facebook.js'),
         contextIsolation: true,
         sandbox: false,
         nodeIntegration: false,
         // Cửa sổ ẩn vẫn phải tải bài và chạy timer như cửa sổ đang hiện.
         backgroundThrottling: false,
-        additionalArguments: [`--ext-root=${extRoot}`, `--mode=${mode}`, ...(allowLocalPages ? ['--allow-local'] : [])],
+        additionalArguments: [`--ext-root=${extRoot}`, `--mode=${mode}`, ...(anonymous ? ['--anonymous'] : []), ...(allowLocalPages ? ['--allow-local'] : [])],
       },
     });
     const id = win.webContents.id;
@@ -72,10 +83,16 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
   }
 
   // Phiên hết hạn / bị checkpoint thì không bắt đầu bước: báo ngay thay vì quét ra 0 bài.
-  function watchLoad(win) {
+  // Cửa sổ ẩn danh không có phiên để hết hạn: bị đưa về trang đăng nhập thì chỉ báo cho lượt quét đọc lại
+  // bằng tài khoản, không đụng tới cảnh báo phiên.
+  function watchLoad(win, { anonymous = false } = {}) {
     const contents = win.webContents;
     contents.on('did-finish-load', async () => {
       try {
+        if (anonymous) {
+          const loginWall = Boolean(classifyFacebookUrl(contents.getURL()));
+          return getDispatch().tabUpdated(contents.id, { status: 'complete', loginWall });
+        }
         const problem = await checkSession(contents.getURL());
         if (problem) return onSessionProblem(problem);
         onSessionOk();
@@ -93,9 +110,11 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
   }
 
   function createWindow(options) {
-    const win = buildWindow({ mode: 'sweep', width: options.width, height: options.height });
-    watchLoad(win);
-    load(win, options.url);
+    const anonymous = Boolean(options.incognito);
+    const win = buildWindow({ mode: 'sweep', width: options.width, height: options.height, anonymous });
+    watchLoad(win, { anonymous });
+    if (anonymous) freshAnonymousSession().then(() => !win.isDestroyed() && load(win, options.url));
+    else load(win, options.url);
     return { id: win.webContents.id, tabs: [{ id: win.webContents.id }] };
   }
 
@@ -186,6 +205,7 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
 
   return {
     host: {
+      supportsAnonymous: true,
       createWindow,
       createBlockWindow,
       showTab,

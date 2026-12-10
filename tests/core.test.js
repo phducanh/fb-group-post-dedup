@@ -551,3 +551,12 @@ test('appendBlocked puts the newest first, replaces the same profile and caps th
   assert.equal(log.length, 200);
   assert.equal(log[0].name, 'n249');
 });
+
+test('toProfileUrl never treats a post or comment link as a profile', () => {
+  const { toProfileUrl } = require('../core.js');
+  const post = 'https://www.facebook.com/groups/1/posts/2/';
+  // Trang ẩn danh: tên người không có link ("#"), link kế tiếp là thời gian bình luận.
+  ['#', `${post}?comment_id=3`, 'https://www.facebook.com/groups/1/permalink/2/', 'https://www.facebook.com/permalink.php?story_fbid=2&id=1']
+    .forEach((href) => assert.equal(toProfileUrl(href, post), '', href));
+  assert.equal(toProfileUrl('https://www.facebook.com/ten.rieng?comment_id=abc', post), 'https://www.facebook.com/ten.rieng');
+});

@@ -30,6 +30,10 @@ function loadContentScripts() {
   globalThis.AuctionCore = require(path.join(extRoot, 'auction-records.js'));
   globalThis.AuctionWait = require(path.join(extRoot, 'auction-wait.js'));
   globalThis.AuctionSale = require(path.join(extRoot, 'auction-sale.js'));
+  if (process.argv.includes('--anonymous')) {
+    globalThis.AuctionAnonymousPage = true;
+    globalThis.AuctionAnon = require(path.join(extRoot, 'auction-anon.js'));
+  }
   require(path.join(extRoot, 'auction.js'));
 }
 

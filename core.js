@@ -17,6 +17,8 @@
   const COMMENT_LABEL_PATTERN = /^(bình luận|phản hồi|comment|reply)/i;
 
   const FACEBOOK_HOST_PATTERN = /(^|\.)facebook\.com$/i;
+  // Link bài / bình luận, không phải trang cá nhân.
+  const POST_PATH = /\/(?:posts|permalink)\/|^\/(?:permalink|story)\.php$/;
   const GROUP_USER_PATH = /^\/groups\/[^/]+\/user\/(\d+)\/?$/;
   const PROFILE_ID_PATH = '/profile.php';
 
@@ -112,7 +114,8 @@
       const id = url.searchParams.get('id');
       return id ? `${url.origin}${PROFILE_ID_PATH}?id=${id}` : '';
     }
-    return url.pathname === '/' ? '' : `${url.origin}${url.pathname}`;
+    if (url.pathname === '/' || POST_PATH.test(url.pathname)) return '';
+    return `${url.origin}${url.pathname}`;
   }
 
   // FNV-1a 32-bit. Chỉ cần ổn định và gọn để lưu; không dùng cho bảo mật.

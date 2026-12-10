@@ -66,6 +66,8 @@ function createChrome({ storage, alarms, host }) {
       onAlarm: alarms.onAlarm,
     },
     windows: {
+      // Riêng app desktop (không có trong Chrome): windows.create nhận incognito = phiên trống, không đăng nhập.
+      supportsAnonymous: Boolean(host.supportsAnonymous),
       create: dual((options) => host.createWindow(options)),
       remove: dual((id) => host.removeWindow(id)),
       onRemoved: addTo('windowRemoved'),

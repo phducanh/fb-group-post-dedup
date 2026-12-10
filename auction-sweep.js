@@ -40,11 +40,6 @@
   const INCOMPLETE_RETRY_MS = 6 * 60 * 60 * 1000;
   const SEND_RETRIES = 5;
   const SEND_RETRY_MS = 2000;
-  const WINDOW_SIZE = { width: 520, height: 820 };
-  // Extension Chrome: cửa sổ quét nhỏ, trang thu nhỏ (zoom riêng tab quét) để Facebook vẫn đủ chỗ hiện như
-  // cửa sổ 570x840. App desktop/Android không có chrome.tabs.setZoom nên giữ WINDOW_SIZE.
-  const COMPACT_WINDOW_SIZE = { width: 380, height: 560 };
-  const COMPACT_ZOOM = 0.67;
   // Nhật ký từng bước (nhóm nào, thấy bao nhiêu bài, dừng vì sao) để biết vì sao lượt quét ít bài.
   const MAX_LOG_ENTRIES = 100;
   const NO_REPLY_REASON = 'hết giờ chờ, không có phản hồi';
@@ -87,6 +82,7 @@
     const entry = { mode: step.mode, group: step.group, ...report };
     if (step.kind) entry.kind = step.kind;
     if (step.postId) entry.postId = step.postId;
+    if (step.anonymous) entry.anonymous = true;
     return entry;
   }
 
@@ -360,33 +356,59 @@
   // Mở cửa sổ quét và bắt đầu chạy các bước. watchedOnly: lượt quét riêng vài bài, không có bước
   // tìm bài mới sau đó. single: người dùng tải lại đúng một bài. partial: chỉ quét các nhóm trong `groups`
   // hoặc các loại bước trong `kinds` (người dùng chọn), hoặc chỉ lấy giá chốt. Cả single lẫn partial đều không tính là một lượt quét đủ.
-  const canZoom = () => Boolean(chrome.tabs && chrome.tabs.setZoom && chrome.tabs.setZoomSettings);
+  // App desktop mở được cửa sổ phiên trống (không đăng nhập) để đọc bài mà không dùng tài khoản.
+  const canAnonymous = () => Boolean(chrome.windows.supportsAnonymous);
 
-  // Zoom theo tab (không đổi zoom facebook.com ở các tab khác của người dùng). Zoom theo tab bị Chrome đặt
-  // lại mỗi lần tab chuyển trang nên gọi lại ở mỗi lần tải trang.
-  async function zoomSweepTab(tabId) {
-    if (!canZoom()) return;
+  const prepareStep = (step, streak) => (canAnonymous() ? root.AuctionAnon.prepare(step, streak) : step);
+
+  // Mở trang của bước hiện tại. Đổi giữa ẩn danh và tài khoản thì phải đổi cửa sổ: mở cửa sổ mới và
+  // ghi lại trước khi đóng cửa sổ cũ, để việc đóng không bị hiểu là người dùng dừng quét.
+  async function openStep(state) {
+    const step = state.steps[state.index];
+    const anonymous = Boolean(step.anonymous);
     try {
-      await chrome.tabs.setZoomSettings(tabId, { mode: 'automatic', scope: 'per-tab' });
-      await chrome.tabs.setZoom(tabId, COMPACT_ZOOM);
+      if (anonymous === Boolean(state.anonymous)) {
+        await writeState({ ...state, stepStarted: false });
+        await chrome.tabs.update(state.tabId, { url: step.url });
+        return;
+      }
+      const win = await root.AuctionSweepWindow.open(step.url, { anonymous, focused: false });
+      const current = await readState();
+      if (!current || !current.running) return root.AuctionSweepWindow.close(win.id);
+      await writeState({ ...current, windowId: win.id, tabId: win.tabs[0].id, anonymous, stepStarted: false });
+      await root.AuctionSweepWindow.close(state.windowId);
     } catch (_error) {
-      // Tab đã đóng hoặc đang ở trang lỗi: bỏ qua, quét vẫn chạy với cỡ chữ thường.
+      await finish('stopped');
     }
   }
 
+  // Đọc ẩn danh không được: mở lại đúng bước đó bằng tài khoản.
+  async function retryWithAccount(outcome, reason) {
+    const state = await readState();
+    if (!state || !state.running) return;
+    await chrome.alarms.clear(WATCHDOG_ALARM);
+    await root.AuctionAnon.remember(state.steps[state.index].group, outcome);
+    const log = withLogLine(state, `ẩn danh: ${reason}, đọc lại bằng tài khoản`);
+    const steps = state.steps.map((step, index) => (index === state.index ? { ...step, anonymous: false } : step));
+    // stepStarted giữ true trong lúc nghỉ để trang ẩn danh tải lại không làm bước chạy trên cửa sổ cũ.
+    await writeState({ ...state, steps, log, stepStarted: true, anonStreak: (state.anonStreak || 0) + 1 });
+    await pauseBetweenSteps();
+    const current = await readState();
+    if (!current || !current.running) return;
+    if (!(await isOnline())) return pauseOffline();
+    await openStep(current);
+  }
+
   async function launch(steps, { auto = false, watchedOnly = false, single = false, groups = null, kinds = null, finalOnly = false, postsAdded = watchedOnly } = {}) {
-    const win = await chrome.windows.create({
-      url: steps[0].url,
-      type: 'popup',
-      focused: !auto,
-      ...(canZoom() ? COMPACT_WINDOW_SIZE : WINDOW_SIZE),
-    });
-    await zoomSweepTab(win.tabs[0].id);
+    const first = await prepareStep(steps[0], 0);
+    const anonymous = Boolean(first.anonymous);
+    const win = await root.AuctionSweepWindow.open(first.url, { anonymous, focused: !auto });
     const state = {
       running: true,
       windowId: win.id,
       tabId: win.tabs[0].id,
-      steps,
+      anonymous,
+      steps: [first, ...steps.slice(1)],
       index: 0,
       watchedOnly,
       single,
@@ -475,13 +497,7 @@
     if (state && result === 'done') await recordHealth(state);
     await writeState(null);
     await clearAlarms();
-    if (state) {
-      try {
-        await chrome.windows.remove(state.windowId);
-      } catch (_error) {
-        // Người dùng đã tự đóng cửa sổ quét.
-      }
-    }
+    if (state) await root.AuctionSweepWindow.close(state.windowId);
     await setStatus({
       running: false,
       result,
@@ -550,6 +566,8 @@
   // bước này, còn mạng thì ghi lý do rồi sang bước sau như trước.
   async function skipOrPause(reason) {
     if (!(await isOnline())) return pauseOffline();
+    const state = await readState();
+    if (state && state.running && state.steps[state.index].anonymous) return retryWithAccount('incomplete', reason);
     await logCurrentStep({ reason });
     return advance();
   }
@@ -637,6 +655,7 @@
     }
     if (index >= steps.length) return finish('done');
 
+    steps[index] = await prepareStep(steps[index], state.anonStreak || 0);
     await writeState({ ...state, steps, index, postsAdded, stepStarted: false, offlineRetries: 0 });
     await pauseBetweenSteps();
     // Người dùng có thể đã dừng quét trong lúc nghỉ.
@@ -644,22 +663,25 @@
     if (!current || !current.running) return;
     // Mất mạng thì khỏi mở trang (chỉ ra trang lỗi): chờ có mạng rồi mới mở.
     if (!(await isOnline())) return pauseOffline();
-    try {
-      await chrome.tabs.update(state.tabId, { url: steps[index].url });
-    } catch (_error) {
-      await finish('stopped');
-    }
+    await openStep(current);
   }
 
   async function onTabUpdated(tabId, info) {
-    if (info.status === 'loading' && canZoom()) {
+    if (info.status === 'loading' && root.AuctionSweepWindow.canZoom()) {
       const loading = await readState();
-      if (loading && loading.running && loading.tabId === tabId) await zoomSweepTab(tabId);
+      if (loading && loading.running && loading.tabId === tabId) await root.AuctionSweepWindow.zoom(tabId);
       return;
     }
     if (info.status !== 'complete') return;
     const state = await readState();
-    if (!state || !state.running || state.tabId !== tabId || state.stepStarted) return;
+    if (!state || !state.running || state.tabId !== tabId) return;
+    // Cửa sổ ẩn danh bị đưa về trang đăng nhập, có thể cả sau khi bước đã chạy.
+    if (info.loginWall) {
+      if (state.paused || !state.steps[state.index].anonymous) return;
+      return retryWithAccount('blocked', 'bị đòi đăng nhập');
+    }
+    // Chưa đổi sang cửa sổ đúng cho bước này (đang nghỉ giữa hai bước): không chạy trên cửa sổ cũ.
+    if (state.stepStarted || Boolean(state.steps[state.index].anonymous) !== Boolean(state.anonymous)) return;
     // loadFailed: app desktop báo trang không tải được (Chrome thì hiện trang lỗi, gửi lệnh sẽ thất bại).
     if (info.loadFailed) {
       await writeState({ ...state, stepStarted: true });
@@ -707,6 +729,18 @@
       return { ok: true };
     }
     const step = state.steps[state.index];
+    // Đang đổi cửa sổ để đọc lại bằng tài khoản: báo cáo muộn của cửa sổ ẩn danh không tính.
+    if (step && Boolean(step.anonymous) !== Boolean(state.anonymous)) return { ok: true };
+    if (step && step.anonymous) {
+      // Người chưa đăng nhập không thấy bài chưa chắc là bài đã bị xoá: không đánh dấu, đọc lại.
+      const problem = message.unavailable ? { kind: 'blocked', reason: 'không thấy bài' } : message.anonymousProblem;
+      if (problem) {
+        await retryWithAccount(problem.kind, problem.reason);
+        return { ok: true };
+      }
+      await root.AuctionAnon.remember(step.group, 'ok');
+      await writeState({ ...state, anonStreak: 0 });
+    }
     if (message.unavailable && step && step.mode === 'post') await markUnavailable(step.key);
     if (step && step.mode === 'search') await markSearched(step.key);
     if (step && step.kind === 'final') await markFinalTried(step.key);
