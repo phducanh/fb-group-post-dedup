@@ -68,6 +68,9 @@
     return input;
   }
 
+  const hintText = (hint) =>
+    [hint.sizeCm ? `size ${hint.sizeCm}` : '', hint.maxKg ? `tối đa ${hint.maxKg} kg` : '', hint.kg ? `ghi ${hint.kg} kg` : ''].filter(Boolean).join(', ');
+
   // Thẻ tổng tiền: gõ giá bid định trả hoặc cân / kích thước thật của kiện thì tổng tiền và bảng phí đổi
   // ngay (cập nhật tại chỗ, không vẽ lại cả ngăn).
   function costCard(item, fees) {
@@ -75,6 +78,7 @@
     const big = h('div', { class: 'big-price' });
     const caption = h('p', { class: 'secondary small' });
     const parcelNote = h('p', { class: 'secondary small' });
+    const worstNote = h('p', { class: 'secondary small' });
     const body = h('tbody');
     const parse = (text) => Number(String(text).replace(',', '.').replace(/[^\d.]/g, ''));
     const recompute = () => {
@@ -87,7 +91,9 @@
       if (Number.isFinite(bid) && bid > 0) caption.textContent = isShop(item) ? `Nếu mua với ${money(bid)}.` : `Nếu thắng với ${money(bid)}.`;
       else caption.textContent = isShop(item) ? `Theo giá bán ${money(item.price)}.` : `Theo giá hiện tại ${money(item.price)}. Giá chốt thường cao hơn.`;
       const { ship } = cost;
-      parcelNote.textContent = `${parcel ? 'Kiện bạn nhập' : 'Kiện ước theo loại món'}: ${ship.actualKg} kg thực, ${ship.volumeKg} kg thể tích${ship.bulky ? ' → hàng cồng kềnh' : ''}.`;
+      const origin = parcel ? 'Kiện bạn nhập' : cost.parcelFromSeller ? `Kiện ước theo người bán (${hintText(item.parcelHint)})` : 'Kiện ước theo loại món';
+      parcelNote.textContent = `${origin}: ${ship.actualKg} kg thực, ${ship.volumeKg} kg thể tích${ship.bulky ? ' → hàng cồng kềnh' : ''}.`;
+      worstNote.textContent = cost.worstVnd ? `Nếu kiện chạm mức trần của khung: ≈ ${formatMoney(cost.worstVnd)}.` : '';
       body.replaceChildren(...costRows(cost));
       drafts.set(item.id, draft);
     };
@@ -118,6 +124,7 @@
       h('h3', { class: 'card-label', text: 'Tổng về tới nhà bạn (ước tính)' }),
       big,
       caption,
+      worstNote,
       h('p', { class: 'secondary small', text: facts }),
       h('label', { class: 'yh-try' }, h('span', { text: tryLabel }), h('span', { class: 'unit-input' }, h('span', { class: 'unit', text: formatPrice(0, item.currency).replace(/0$/, '') }), bidInput)),
       h('details', { class: 'yh-breakdown' }, h('summary', { text: 'Chi tiết phí' }), h('table', { class: 'yh-cost' }, body)),

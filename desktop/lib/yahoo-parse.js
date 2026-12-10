@@ -82,6 +82,42 @@ function stripHtml(html) {
     .slice(0, MAX_DESCRIPTION);
 }
 
+// Các khung size kiện của hãng chuyển phát Nhật (tổng 3 cạnh, cm).
+const PARCEL_SIZES = new Set([60, 80, 100, 120, 140, 160, 170, 180]);
+const SIZE_IN_TEXT = /(\d{2,3})\s*サイズ|(?:発送|梱包|配送)サイズ\s*[:：]?\s*約?\s*(\d{2,3})/g;
+const WEIGHT_IN_TEXT = /(?:重量|重さ)\s*[:：]?\s*約?\s*(\d+(?:\.\d+)?)\s*(kg|g)/i;
+
+/** "TO_100CM" / "TO_5KG" → 100 / 5. */
+function classLimit(value, unit) {
+  const match = new RegExp(`^TO_(\\d+)${unit}$`).exec(String(value || ''));
+  return match ? Number(match[1]) : null;
+}
+
+/** Size người bán ghi trong mô tả; ghi nhiều size khác nhau (bảng giá ship) thì không đoán. */
+function sizeInText(text) {
+  const sizes = new Set([...text.matchAll(SIZE_IN_TEXT)].map((match) => Number(match[1] || match[2])).filter((size) => PARCEL_SIZES.has(size)));
+  return sizes.size === 1 ? [...sizes][0] : null;
+}
+
+function weightInText(text) {
+  const match = WEIGHT_IN_TEXT.exec(text);
+  if (!match) return null;
+  const kg = match[2].toLowerCase() === 'g' ? Number(match[1]) / 1000 : Number(match[1]);
+  return kg > 0 ? kg : null;
+}
+
+/** Thông tin kiện hàng người bán cho biết: khung size (cm), cân tối đa của khung, cân ghi trong mô tả. */
+function parcelHintOf(detail) {
+  const shipping = detail.shipping || {};
+  const text = String(detail.descriptionHtml || '').replace(/<[^>]+>/g, ' ').normalize('NFKC');
+  const hint = {
+    sizeCm: classLimit(shipping.size, 'CM') || sizeInText(text),
+    maxKg: classLimit(shipping.weight, 'KG'),
+    kg: weightInText(text),
+  };
+  return Object.values(hint).some((value) => value !== null) ? hint : null;
+}
+
 function cheapestShipping(shipping) {
   const methods = (shipping && Array.isArray(shipping.methods) ? shipping.methods : []).filter((method) => Number.isFinite(method.shippingFee));
   if (methods.length === 0) return { shippingJpy: null, shippingMethod: '' };
@@ -113,6 +149,7 @@ function parseItem(html) {
     returnable: detail.itemReturnable ? detail.itemReturnable.allowed === true : null,
     bidderRestricted: detail.isBidderRestrictions === true || detail.isBidderRatioRestrictions === true,
     description: stripHtml(detail.descriptionHtml),
+    parcelHint: parcelHintOf(detail),
     images: (Array.isArray(detail.img) ? detail.img : [])
       .map((image) => image && image.image)
       .filter((url) => typeof url === 'string' && url.startsWith('https://'))

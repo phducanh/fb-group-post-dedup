@@ -27,6 +27,18 @@
     mini: Object.freeze({ kg: 0.3, l: 20, w: 15, h: 8 }),
   });
 
+  // Hộp điển hình của mỗi khung size: tổng 3 cạnh hơi dưới mức trần của khung.
+  const SIZE_BOXES = Object.freeze({
+    60: Object.freeze({ l: 25, w: 18, h: 12 }),
+    80: Object.freeze({ l: 35, w: 25, h: 15 }),
+    100: Object.freeze({ l: 42, w: 32, h: 20 }),
+    120: Object.freeze({ l: 50, w: 38, h: 26 }),
+    140: Object.freeze({ l: 58, w: 45, h: 31 }),
+    160: Object.freeze({ l: 66, w: 51, h: 37 }),
+    170: Object.freeze({ l: 70, w: 55, h: 40 }),
+    180: Object.freeze({ l: 74, w: 58, h: 43 }),
+  });
+
   const DEFAULT_FEES = Object.freeze({
     // Buyee + tỷ giá: người dùng cần kiểm tra lại theo tài khoản Buyee / thẻ của mình.
     rateVndPerJpy: 175,
@@ -133,10 +145,25 @@
   const roundUpTenth = (kg) => Math.ceil(kg * 10 - 1e-9) / 10;
   const roundVnd = (value) => Math.round(value / 1000) * 1000;
 
-  /** Kiện của món: kích thước người dùng nhập cho món này, không có thì theo loại món. */
+  /** Áp thông tin người bán lên kiện theo loại món: cân ghi rõ, không thì cân ước nhưng không quá mức trần. */
+  function hintedPackage(base, hint) {
+    if (!hint) return base;
+    const kg = hint.kg || Math.min(base.kg, hint.maxKg || base.kg);
+    return readPackage({ ...SIZE_BOXES[hint.sizeCm], kg }, base);
+  }
+
+  /** Kiện của món: người dùng nhập, không có thì theo thông tin người bán, cuối cùng theo loại món. */
   function packageFor(item, fees, override) {
-    const base = fees.packages[item.kind] || fees.packages.robo;
+    const base = hintedPackage(fees.packages[item.kind] || fees.packages.robo, item.parcelHint);
     return override ? readPackage(override, base) : base;
+  }
+
+  /** Kiện nặng và to nhất khung người bán chọn cho phép (khối lập phương); thiếu size hoặc cân trần thì null. */
+  function worstPackage(hint) {
+    if (!hint || !hint.sizeCm || !hint.maxKg) return null;
+    const side = Math.round((hint.sizeCm / 3) * 10) / 10;
+    const longest = Math.round((hint.sizeCm - 2 * side) * 10) / 10;
+    return { kg: hint.kg || hint.maxKg, l: longest, w: side, h: side };
   }
 
   /**
@@ -257,7 +284,10 @@
     const jpyTotal = lines.filter((line) => line.group === 'buyee').reduce((sum, line) => sum + line.jpy, 0);
     const totalVnd = roundVnd(lines.reduce((sum, line) => sum + line.vnd, 0));
     const akVnd = lines.filter((line) => line.group === 'ak').reduce((sum, line) => sum + line.vnd, 0);
-    return { price, currency: 'JPY', jpyTotal: Math.round(jpyTotal), akVnd: Math.round(akVnd), totalVnd, lines, parcel, ship };
+    const worst = pkg ? null : worstPackage(item.parcelHint);
+    const worstVnd = worst ? estimate(item, fees, price, worst).totalVnd : null;
+    const parcelFromSeller = !pkg && Boolean(item.parcelHint);
+    return { price, currency: 'JPY', jpyTotal: Math.round(jpyTotal), akVnd: Math.round(akVnd), totalVnd, lines, parcel, ship, parcelFromSeller, worstVnd };
   }
 
   const api = { DEFAULT_FEES, DEFAULT_PACKAGES, LIMITS, PACKAGE_LIMITS, AIR_ECONOMY, AIR_EXPRESS, REGIONS, readFees, estimate, akShipping, packageFor, priceInJpy };

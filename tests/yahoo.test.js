@@ -408,3 +408,47 @@ test('scanner stop() ends the scan early and recover() clears a stale running st
   assert.equal(storage.read(STATUS_KEY).outcome, 'stopped');
   assert.equal(scanner.isRunning(), false);
 });
+
+// --- Kiện theo thông tin người bán ---
+
+const hintOf = (overrides) => parseItem(itemPage(overrides)).parcelHint;
+const plain = (text) => ({ descriptionHtml: `<p>${text}</p>` });
+
+test('parseItem reads the size and weight class Yahoo gives for the parcel', () => {
+  const shipping = { methods: [], size: 'TO_100CM', weight: 'TO_5KG' };
+  assert.deepEqual(hintOf({ shipping }), { sizeCm: 100, maxKg: 5, kg: null });
+});
+
+test('parseItem reads parcel size and weight written in the description', () => {
+  assert.deepEqual(hintOf(plain('発送 ヤマト運輸 100サイズ')), { sizeCm: 100, maxKg: null, kg: null });
+  assert.deepEqual(hintOf(plain('梱包サイズ：８０')), { sizeCm: 80, maxKg: null, kg: null });
+  assert.deepEqual(hintOf(plain('重量 約1.2kg')), { sizeCm: null, maxKg: null, kg: 1.2 });
+  assert.deepEqual(hintOf(plain('重さ：850g')), { sizeCm: null, maxKg: null, kg: 0.85 });
+});
+
+test('parseItem ignores sizes that are ambiguous or are not parcel classes', () => {
+  assert.equal(hintOf(plain('60サイズ 800円、80サイズ 1000円')), null);
+  assert.equal(hintOf(plain('靴のサイズ 26 全長約15.8cm')), null);
+  assert.equal(hintOf(), null);
+});
+
+test('estimate sizes the parcel from the seller hint and reports the worst case', () => {
+  const fees = readFees({});
+  const item = { price: 10000, shippingJpy: 1000, kind: 'robo', parcelHint: { sizeCm: 100, maxKg: 5, kg: null } };
+  const cost = estimate(item, fees);
+  assert.deepEqual(cost.parcel, { kg: 1.5, l: 42, w: 32, h: 20 });
+  assert.equal(cost.parcelFromSeller, true);
+  assert.ok(cost.worstVnd > cost.totalVnd);
+  assert.equal(cost.worstVnd, estimate(item, fees, undefined, { kg: 5, l: 33.4, w: 33.3, h: 33.3 }).totalVnd);
+});
+
+test('estimate caps the weight guess at the seller limit and keeps the user parcel first', () => {
+  const fees = readFees({});
+  const item = { price: 10000, kind: 'robo', parcelHint: { sizeCm: 60, maxKg: 1, kg: null } };
+  assert.equal(estimate(item, fees).parcel.kg, 1);
+  assert.equal(estimate({ ...item, parcelHint: { sizeCm: null, maxKg: null, kg: 2.4 } }, fees).parcel.kg, 2.4);
+  const typed = estimate(item, fees, undefined, { kg: 3, l: 10, w: 10, h: 10 });
+  assert.equal(typed.parcel.kg, 3);
+  assert.equal(typed.parcelFromSeller, false);
+  assert.equal(typed.worstVnd, null);
+});
