@@ -16,7 +16,7 @@ const NO_RECEIVER = '__noReceiver';
 // Chuyển trang giữa chừng làm lần tải trước báo lỗi này: không phải lỗi thật.
 const ERR_ABORTED_CODE = -3;
 
-function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, checkSession, onSessionProblem, onSessionOk, log, allowLocalPages = false, openExternal, detectGroupAccess = true }) {
+function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, checkSession, onSessionProblem, onSessionOk, log, allowLocalPages = false, openExternal, detectGroupAccess = true, isQuitting = () => false }) {
   const { BrowserWindow, Notification, shell, session, ipcMain } = electron;
   // Smoke test truyền hàm giả để không mở link thật trong trình duyệt của người dùng.
   const openOutside = openExternal || ((url) => shell.openExternal(url));
@@ -80,7 +80,8 @@ function createHost({ electron, extRoot, getPrefs, getDispatch, showDashboard, c
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.on('closed', () => {
       windows.delete(id);
-      getDispatch().windowRemoved(id);
+      // Thoát app đóng mọi cửa sổ: đó không phải người dùng dừng quét, để lượt dở còn quét tiếp được.
+      if (!isQuitting()) getDispatch().windowRemoved(id);
     });
     return win;
   }

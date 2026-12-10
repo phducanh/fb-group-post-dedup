@@ -82,7 +82,9 @@
     const other = h('div', { class: 'side-items' });
     const groupSection = section('Nhóm', groups);
     const status = h('div', { class: 'side-status-slot' });
-    container.replaceChildren(h('div', { class: 'side-scroll' }, section('Phiên đấu giá', views), groupSection, section('Mô hình anime', anime), section('Khác', other)), status);
+    // Chỉ hiện ở các giao diện thay thế (themes/sidebar.css), nằm cạnh nút đóng/thu nhỏ của cửa sổ.
+    const brand = h('div', { class: 'side-brand', 'aria-hidden': 'true' }, h('i'), h('span', { text: 'BidWatch' }));
+    container.replaceChildren(brand, h('div', { class: 'side-scroll' }, section('Phiên đấu giá', views), groupSection, section('Mô hình anime', anime), section('Khác', other)), status);
     frame = { views, groups, groupSection, anime, other, status };
   }
 

@@ -1,0 +1,86 @@
+/* Thanh bên của từng giao diện super sentai. Màu "chiến binh" của mỗi mục suy ra từ data-key. */
+html[data-theme] .sidebar { position: relative; background: var(--sidebar-solid); }
+html[data-theme] .side-brand { position: absolute; top: 12px; left: 80px; right: 10px; display: flex; align-items: center; justify-content: flex-end; gap: 7px; height: 28px; white-space: nowrap; text-transform: uppercase; }
+html[data-theme][data-platform='android'] .side-brand { display: none; }
+html[data-theme] .side-brand i { display: block; flex: none; }
+html[data-theme]:not([data-platform='android']) .side-section { margin-bottom: 8px; }
+html[data-theme]:not([data-platform='android']) .side-heading { padding-top: 1px; padding-bottom: 2px; }
+html[data-theme]:not([data-platform='android']) .side-item { min-height: 25px; padding-top: 1px; padding-bottom: 1px; line-height: 1.25; }
+html[data-theme] .side-heading { display: flex; align-items: center; gap: 7px; font-family: var(--font-display); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+html[data-theme] .side-count { font-family: var(--font-number); font-weight: 700; }
+html[data-theme] .side-item { --ranger: #8b94b8; }
+html[data-theme] .side-item[data-key$='-running'], html[data-theme] .side-item[data-key='page-yahoo'] { --ranger: #ff4757; }
+html[data-theme] .side-item[data-key$='-soon'], html[data-theme] .side-item[data-key='page-notifications'] { --ranger: #ffc93c; }
+html[data-theme] .side-item[data-key$='-watched'] { --ranger: #ff6fb5; }
+html[data-theme] .side-item[data-key$='-mine'] { --ranger: #2ed58a; }
+html[data-theme] .side-item[data-key^='group-'], html[data-theme] .side-item[data-key='page-history'] { --ranger: #5ba0ff; }
+html[data-theme] .side-item[data-key='page-sales'] { --ranger: #ffd66b; }
+
+/* ---------- Chỉ huy: huy hiệu ngũ giác, mục vát góc, số trong ô vát ---------- */
+html[data-theme='command'] .side-brand { font: 700 17px var(--font-display); letter-spacing: 0.05em; color: #f2f4ff; }
+html[data-theme='command'] .side-brand i { width: 22px; height: 22px; background: #ff4757; clip-path: polygon(50% 0, 100% 38%, 81% 100%, 19% 100%, 0 38%); }
+html[data-theme='command'] .side-heading { color: #f2f4ff; }
+html[data-theme='command'] .side-heading::before { content: ''; width: 11px; height: 11px; background: #ff4757; clip-path: polygon(50% 0, 100% 38%, 81% 100%, 19% 100%, 0 38%); }
+html[data-theme='command'] .side-section:nth-child(2) .side-heading::before { background: #5ba0ff; }
+html[data-theme='command'] .side-section:nth-child(3) .side-heading::before { background: #ffc93c; }
+html[data-theme='command'] .side-section:nth-child(4) .side-heading::before { background: #2ed58a; }
+html[data-theme='command'] .side-heading::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, #2c3763, transparent); }
+html[data-theme='command'] .side-item { margin-bottom: 1px; border-radius: 0; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+html[data-theme='command'] .side-item .icon { color: var(--ranger); }
+html[data-theme='command'] .side-item:hover { background: #1b2444; }
+html[data-theme='command'] .side-item[aria-current='page'] { background: linear-gradient(90deg, var(--ranger) 0 5px, #27336a 5px); font-weight: 700; }
+html[data-theme='command'] .side-count { min-width: 26px; padding: 0 5px; text-align: center; color: #c4cbea; background: #1b2444; clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+html[data-theme='command'] .side-item[aria-current='page'] .side-count { background: var(--ranger); color: #0b1020; }
+html[data-theme='command'] .side-status { border-radius: 0; box-shadow: inset 0 3px 0 #ff4757; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+
+/* ---------- Poster: nền chấm, khối trắng viền đen, mục đang chọn lật đen ---------- */
+html[data-theme='poster'] .sidebar { border-right: 4px solid #111; background: radial-gradient(rgba(0, 0, 0, 0.17) 1.5px, transparent 2px) 0 0 / 11px 11px, #ffd400; }
+html[data-theme='poster'] .side-brand { justify-content: center; background: #111; color: #fff; font: 400 18px var(--font-display); letter-spacing: 0.06em; transform: skewX(-10deg); box-shadow: 4px 4px 0 #c1001f; }
+html[data-theme='poster'] .side-brand i { width: 10px; height: 16px; background: #ffd400; }
+html[data-theme='poster'] .side-heading { width: max-content; max-width: 100%; margin: 0 0 3px 2px; padding: 0 12px; background: #111; color: #fff; font-weight: 400; transform: skewX(-12deg); }
+html[data-theme='poster'] .side-item { margin-bottom: 1px; border: 2px solid #111; border-radius: 0; background: #fff; box-shadow: 2px 2px 0 #111; font-weight: 700; transition: transform 140ms var(--ease-out); }
+html[data-theme='poster']:not([data-platform='android']) .side-item { padding: 0 8px 0 2px; min-height: 23px; }
+html[data-theme='poster']:not([data-platform='android']) .side-section { margin-bottom: 5px; }
+html[data-theme='poster'] .side-item .icon { box-sizing: content-box; padding: 1px; background: var(--ranger); color: #111; }
+html[data-theme='poster'] .side-item:hover { background: #fff7d1; transform: translateX(3px); }
+html[data-theme='poster'] .side-item[aria-current='page'] { background: #111; color: #fff; box-shadow: 4px 4px 0 var(--ranger); transform: translateX(4px); }
+html[data-theme='poster'] .side-count { color: #111; font: 400 15px var(--font-display); }
+html[data-theme='poster'] .side-item[aria-current='page'] .side-count { color: #ffd400; }
+html[data-theme='poster'] .side-status { border: 3px solid #111; border-radius: 0; box-shadow: 4px 4px 0 #111; }
+html[data-theme='poster'] button.side-status:not(.warn):not(.danger) { background: #fff; }
+
+/* ---------- Buồng lái: bảng điều khiển, đèn số tròn ---------- */
+html[data-theme='cockpit'] .sidebar { border-right: 3px solid #1c6f86; background: repeating-linear-gradient(transparent 0 3px, rgba(127, 246, 255, 0.035) 3px 4px), #0a1726; }
+html[data-theme='cockpit'] .side-brand { font: 900 13px 'Orbitron', var(--font); letter-spacing: 0.08em; color: #7ff6ff; text-shadow: 0 0 10px #7ff6ff; }
+html[data-theme='cockpit'] .side-brand i { width: 9px; height: 9px; border-radius: 50%; background: #ff5566; box-shadow: 0 0 10px #ff5566; animation: side-lamp 1.2s steps(2) infinite; }
+html[data-theme='cockpit'] .side-heading { color: #7ff6ff; }
+html[data-theme='cockpit'] .side-heading::before { content: '◢'; font-size: 10px; }
+html[data-theme='cockpit'] .side-heading::after { content: ''; flex: 1; height: 1px; background: #1c6f86; }
+html[data-theme='cockpit'] .side-item { margin-bottom: 1px; border: 1px solid #123c52; border-radius: 0; background: #07111e; }
+html[data-theme='cockpit']:not([data-platform='android']) .side-item { padding: 0 4px 0 9px; }
+html[data-theme='cockpit'] .side-item .icon { color: var(--ranger); filter: drop-shadow(0 0 4px var(--ranger)); }
+html[data-theme='cockpit'] .side-item:hover { border-color: #1c6f86; background: #0f2236; }
+html[data-theme='cockpit'] .side-item[aria-current='page'] { border-color: var(--ranger); background: #123c52; box-shadow: inset 0 0 12px rgba(127, 246, 255, 0.25), 0 0 8px var(--ranger); }
+html[data-theme='cockpit'] .side-count { display: grid; place-items: center; min-width: 19px; height: 19px; box-sizing: border-box; padding: 0 3px; border: 2px solid var(--ranger); border-radius: 10px; color: #d9fbff; font-size: 11px; }
+html[data-theme='cockpit'] .side-item[aria-current='page'] .side-count { background: var(--ranger); color: #05070d; }
+html[data-theme='cockpit'] .side-status { border: 1px solid #1c6f86; border-radius: 0; box-shadow: inset 0 0 14px rgba(127, 246, 255, 0.18); }
+@keyframes side-lamp { 50% { opacity: 0.25; } }
+
+/* ---------- Pixel: mỗi khu một cửa sổ hội thoại, mục đang chọn có con trỏ ▶ ---------- */
+html[data-theme='pixel'] .sidebar { border-right: 4px solid #566c86; }
+html[data-theme='pixel'] .side-brand { font: 400 10px 'Press Start 2P', var(--font-display); color: #f4f4f4; }
+html[data-theme='pixel'] .side-brand i { width: 22px; height: 16px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2011%208%27%20shape-rendering%3D%27crispEdges%27%20fill%3D%27%23ff6b78%27%3E%3Crect%20x%3D%272%27%20y%3D%270%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%278%27%20y%3D%270%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%273%27%20y%3D%271%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%277%27%20y%3D%271%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%272%27%20y%3D%272%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%273%27%20y%3D%272%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%274%27%20y%3D%272%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%275%27%20y%3D%272%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%276%27%20y%3D%272%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%277%27%20y%3D%272%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%278%27%20y%3D%272%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%271%27%20y%3D%273%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%272%27%20y%3D%273%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%274%27%20y%3D%273%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%275%27%20y%3D%273%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%276%27%20y%3D%273%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%278%27%20y%3D%273%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%279%27%20y%3D%273%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%270%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%271%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%272%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%273%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%274%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%275%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%276%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%277%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%278%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%279%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%2710%27%20y%3D%274%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%270%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%272%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%273%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%274%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%275%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%276%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%277%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%278%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%2710%27%20y%3D%275%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%270%27%20y%3D%276%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%272%27%20y%3D%276%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%278%27%20y%3D%276%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%2710%27%20y%3D%276%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%273%27%20y%3D%277%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%274%27%20y%3D%277%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%276%27%20y%3D%277%27%20width%3D%271%27%20height%3D%271%27/%3E%3Crect%20x%3D%277%27%20y%3D%277%27%20width%3D%271%27%20height%3D%271%27/%3E%3C/svg%3E") center / contain no-repeat; image-rendering: pixelated; animation: side-bob 1s steps(2) infinite; }
+html[data-theme='pixel'] .side-section { margin: 3px 3px 9px; padding: 4px 3px; background: #1a1c2c; box-shadow: 0 0 0 2px #f4f4f4, 0 0 0 4px #000; }
+html[data-theme='pixel'] .side-heading { padding: 0 6px 4px; color: #73eff7; font-weight: 400; font-size: 18px; letter-spacing: 0.02em; }
+html[data-theme='pixel']:not([data-platform='android']) .side-item { padding: 0 6px; gap: 7px; min-height: 21px; }
+html[data-theme='pixel'] .side-item .icon { display: none; }
+html[data-theme='pixel'] .side-item::before { content: ''; flex: none; width: 9px; height: 9px; margin: 0 2px; background: var(--ranger); box-shadow: 2px 2px 0 #000; }
+html[data-theme='pixel'] .side-item:hover { background: #262b44; }
+html[data-theme='pixel'] .side-item[aria-current='page'] { background: #262b44; color: #ffcd75; }
+html[data-theme='pixel'] .side-item[aria-current='page']::before { content: '▶'; width: auto; height: auto; margin: 0; background: none; box-shadow: none; color: #ffcd75; font-size: 13px; animation: side-lamp 0.9s steps(2) infinite; }
+html[data-theme='pixel'] .side-item { font-size: 12px; }
+html[data-theme='pixel'] .side-count { color: #ffcd75; font: 400 18px/1 var(--font-display); }
+html[data-theme='pixel'] .side-count::before { content: '×'; color: #8592ab; }
+html[data-theme='pixel'] .side-status { background: #1a1c2c; box-shadow: 0 0 0 2px #f4f4f4, 0 0 0 4px #000; }
+@keyframes side-bob { 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { html[data-theme] .side-brand i, html[data-theme] .side-item::before { animation: none !important; } }

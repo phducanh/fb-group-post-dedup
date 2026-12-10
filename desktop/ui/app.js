@@ -10,8 +10,8 @@
   const ACCENT_DARK_TEXT_ABOVE = 0.72;
   const UI_KEY = 'ui-state';
   // notificationsSeenAt: lúc xem trang Thông báo gần nhất, để đếm thông báo chưa xem ở thanh bên.
-  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'historyMode', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource', 'salesFilter', 'salesSeenAt'];
-  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', historyMode: 'sessions', historyGroup: '', historyBig: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, peekKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '', salesFilter: 'worth', salesQuery: '', salesSeenAt: 0, saleKey: null };
+  const PERSISTED = ['page', 'view', 'category', 'group', 'sort', 'notificationsSeenAt', 'historyMode', 'yahooSeries', 'yahooKinds', 'yahooSort', 'yahooDealsOnly', 'yahooSource', 'salesFilter', 'salesSeenAt', 'theme'];
+  const DEFAULT_UI = { page: 'list', view: 'running', category: '', group: '', sort: 'deadline', query: '', minPrice: null, maxPrice: null, historyQuery: '', historyMode: 'sessions', historyGroup: '', historyBig: '', notificationsQuery: '', notificationsSeenAt: 0, selectedKey: null, peekKey: null, showText: false, yahooQuery: '', yahooSeries: '', yahooKinds: null, yahooSort: 'end', yahooSelectedId: null, yahooShowEnded: false, yahooDealsOnly: false, yahooSource: '', salesFilter: 'worth', salesQuery: '', salesSeenAt: 0, saleKey: null, theme: '' };
 
   function loadUi() {
     try {
@@ -222,6 +222,8 @@
     renderDeferred = false;
     const now = Date.now();
     applyAccent(store.state.app.accent);
+    root.AppTheme.apply(ui.theme);
+    root.AppTheme.watchSweep(store.state);
     markNotificationsSeen();
     markSalesSeen();
     const ctx = ctxFor(now);
@@ -233,6 +235,7 @@
 
     if (ui.page === 'list') {
       root.AppList.update(frame.listPane, ctx);
+      root.AppTheme.updateHero(frame.listPane, ctx);
       renderDetail(ctx);
     } else if (ui.page === 'history') {
       root.AppHistory.render(frame.listPane, ctx);

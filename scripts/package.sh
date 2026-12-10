@@ -53,6 +53,8 @@ node scripts/build-dashboard.js --check
 while IFS= read -r asset; do
   case " ${FILES[*]} " in *" $asset "*) ;; *) FILES+=("$asset") ;; esac
 done < <(node scripts/build-dashboard.js --list)
+# Font của giao diện super sentai được CSS gọi tới nên không nằm trong danh sách trên.
+FILES+=(desktop/ui/fonts/*.woff2)
 
 for file in "${FILES[@]}"; do
   [ -f "$file" ] || { echo "Thiếu file: $file" >&2; exit 1; }

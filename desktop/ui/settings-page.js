@@ -369,6 +369,9 @@
       h(
         'div',
         { class: 'page-inner' },
+        group('Giao diện', [
+          row('Kiểu giao diện', select(root.AppThemeModel.THEMES, ctx.ui.theme, (value) => ctx.patch({ theme: value }), 'Kiểu giao diện'), 'Chỉ huy, Poster, Buồng lái theo phong cách super sentai; Pixel theo kiểu game 8-bit. Đổi lúc nào cũng được.'),
+        ]),
         // Extension dùng phiên Facebook của Chrome nên không có mục đăng nhập riêng.
         !store.can('facebookLogin') ? null : group('Tài khoản Facebook', [
           state.session ? row(state.session.status === 'checkpoint' ? 'Facebook đang yêu cầu xác minh' : 'Phiên đăng nhập đã hết hạn', h('button', { type: 'button', class: 'btn primary', onClick: () => root.desktopApp.openLogin() }, 'Xử lý'), 'Quét đang tạm dừng. Hoàn tất trong cửa sổ Facebook, app sẽ tự quét lại.') : null,

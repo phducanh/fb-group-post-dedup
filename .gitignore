@@ -6,3 +6,5 @@ desktop/node_modules/
 desktop/out/
 desktop/ext/
 desktop/shots/
+# Ảnh phân loại có bản quyền, tải bằng npm run category-images
+desktop/ui/category-images/

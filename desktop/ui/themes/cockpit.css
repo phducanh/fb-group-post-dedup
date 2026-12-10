@@ -1,0 +1,59 @@
+/* Kiểu C "Buồng lái": ngồi trong robot, phiên gấp nhất nằm trong vòng ngắm. */
+html[data-theme='cockpit'] {
+  color-scheme: dark; --accent: #0e7f99 !important; --on-accent: #fff !important; --hero-blue: #7ff6ff;
+  --font: 'Exo 2', -apple-system, sans-serif; --font-display: var(--font); --font-number: var(--font);
+  --bg: #05070d; --bg-grouped: #05070d; --bg-card: #0a1726; --sidebar-solid: #0a1726; --control-bg: #0f2236;
+  --text: #d9fbff; --text-2: #8fc3ce; --text-3: #5f8b96; --separator: #1c6f86; --fill: #0f2236; --fill-hover: #0c1c2e;
+  --danger: #ff5566; --warning: #ffd400; --success: #3dffa0;
+}
+/* Orbitron chỉ có chữ Latin: chỉ dùng cho đồng hồ số, không dùng cho chữ tiếng Việt. */
+html[data-theme='cockpit'] .hero-clock { font-family: 'Orbitron', var(--font-number); font-weight: 900; }
+html[data-theme='cockpit'] .title { color: #7ff6ff; }
+html[data-theme='cockpit'] .btn { border: 1px solid var(--separator); border-radius: 2px; }
+html[data-theme='cockpit'] .rows { display: flex; flex-direction: column; gap: 5px; }
+html[data-theme='cockpit'] .row { border: 1px solid var(--separator); border-radius: 0; background: var(--bg-card); }
+html[data-theme='cockpit'] .row::before { display: none; }
+html[data-theme='cockpit'] .row[aria-selected='true'] { background: #123c52; --row-bg: #123c52; border-color: #7ff6ff; color: var(--text); }
+
+html[data-theme='cockpit'] .hero-cockpit { --lock: #7ff6ff; border-bottom: 4px solid var(--separator); background: #0b1b3a; }
+html[data-theme='cockpit'] .hero-cockpit.kind-soon { --lock: #ffd400; }
+html[data-theme='cockpit'] .hero-cockpit.danger { --lock: #ff5566; }
+html[data-theme='cockpit'] .cockpit-view { position: relative; overflow: hidden; height: 420px; background: linear-gradient(#0b1b3a 0 72%, #060e1f 72%); }
+html[data-theme='cockpit'] .cockpit-view::after { content: ''; position: absolute; left: -20%; right: -20%; bottom: 0; height: 28%; background: repeating-linear-gradient(90deg, #1c6f86 0 1px, transparent 1px 56px), repeating-linear-gradient(#1c6f86 0 1px, transparent 1px 26px); transform: perspective(220px) rotateX(48deg); transform-origin: bottom; opacity: 0.7; }
+html[data-theme='cockpit'] .hero-cockpit.danger .cockpit-view { box-shadow: inset 0 0 0 5px #ff5566, inset 0 0 60px rgba(255, 85, 102, 0.45); }
+html[data-theme='cockpit'] .radar-ring, html[data-theme='cockpit'] .radar-sweep { position: absolute; left: 50%; top: 50%; border-radius: 50%; pointer-events: none; }
+html[data-theme='cockpit'] .radar-ring.outer { width: 360px; height: 360px; margin: -180px 0 0 -180px; border: 2px dashed var(--lock); animation: cockpit-spin 40s linear infinite; }
+html[data-theme='cockpit'] .radar-ring.inner { width: 316px; height: 316px; margin: -158px 0 0 -158px; border: 6px solid transparent; border-top-color: var(--lock); border-bottom-color: var(--lock); background: rgba(5, 7, 13, 0.8); animation: cockpit-spin 9s linear infinite reverse; }
+html[data-theme='cockpit'] .radar-sweep { display: none; width: 360px; height: 360px; margin: -180px 0 0 -180px; background: conic-gradient(rgba(127, 246, 255, 0.5), transparent 55deg); animation: cockpit-spin 1.1s linear infinite; }
+html[data-theme='cockpit'] .hero-cockpit.scanning .radar-sweep { display: block; }
+html[data-theme='cockpit'] .reticle { position: absolute; z-index: 2; left: 50%; top: 50%; width: 250px; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: #fff; }
+html[data-theme='cockpit'] .hero-alert { color: var(--lock); font: 700 11px var(--font-display); text-transform: uppercase; letter-spacing: 0.08em; }
+html[data-theme='cockpit'] .hero-name { font: 700 16px/1.25 var(--font-display); }
+html[data-theme='cockpit'] .hero-clock { font-size: 42px; color: var(--lock); text-shadow: 0 0 18px var(--lock); }
+html[data-theme='cockpit'] .hero-price { font: 700 20px var(--font-number); }
+html[data-theme='cockpit'] .blip { --blip: #7ff6ff; position: absolute; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 116px; padding: 6px 4px; border: 1px solid var(--blip); background: rgba(5, 7, 13, 0.85); color: #d9fbff; cursor: pointer; }
+html[data-theme='cockpit'] .blip:hover { background: #123c52; }
+html[data-theme='cockpit'] .blip.kind-soon { --blip: #ffd400; }
+html[data-theme='cockpit'] .blip.kind-critical { --blip: #ff5566; }
+html[data-theme='cockpit'] .blip::before { content: ''; width: 9px; height: 9px; background: var(--blip); transform: rotate(45deg); box-shadow: 0 0 10px var(--blip); }
+html[data-theme='cockpit'] .blip-1 { left: 3%; bottom: 8%; }
+html[data-theme='cockpit'] .blip-2 { right: 3%; bottom: 8%; }
+html[data-theme='cockpit'] .blip-3 { left: 3%; top: 8%; }
+html[data-theme='cockpit'] .blip-4 { right: 3%; top: 8%; }
+html[data-theme='cockpit'] .blip-5 { left: 3%; top: 40%; }
+html[data-theme='cockpit'] .target-clock { color: var(--blip); font: 900 12px 'Orbitron', var(--font-number); }
+html[data-theme='cockpit'] .target-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+html[data-theme='cockpit'] .target-price { font-size: 11px; color: var(--text-2); }
+html[data-theme='cockpit'] .cockpit-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 12px; background: #0f2236; }
+html[data-theme='cockpit'] .hero-action { border: 2px solid #fff; background: #c1122a; color: #fff; }
+html[data-theme='cockpit'] .hero-action.secondary-action { border-color: var(--separator); background: #05070d; color: #7ff6ff; }
+/* Cột hẹp (đang mở ngăn chi tiết): các mục tiêu phụ xuống thành hàng dưới radar. */
+@container (max-width: 620px) {
+  html[data-theme='cockpit'] .cockpit-view { height: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 6px; padding: 392px 8px 8px; }
+  html[data-theme='cockpit'] .cockpit-view::after { display: none; }
+  html[data-theme='cockpit'] .radar-ring, html[data-theme='cockpit'] .radar-sweep, html[data-theme='cockpit'] .reticle { top: 196px; }
+  html[data-theme='cockpit'] .blip { position: static; width: auto; min-width: 0; }
+}
+@keyframes cockpit-spin { to { transform: rotate(360deg); } }
+/* Nhãn Từ khoá, Kèo rẻ: màu nhấn quá tối trên nền này. */
+html[data-theme='cockpit'] .row:not([aria-selected='true']) .tag[class='tag'] { color: #7ff6ff; }

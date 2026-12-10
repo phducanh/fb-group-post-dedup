@@ -1,0 +1,19 @@
+/* Kiểu A "Chỉ huy": căn cứ xanh đêm, góc vát, màu năm chiến binh báo trạng thái. */
+html[data-theme='command'] {
+  color-scheme: dark; --accent: #1d5fe0 !important; --on-accent: #fff !important;
+  --font: 'Chakra Petch', -apple-system, sans-serif;
+  --bg: #0b1020; --bg-grouped: #080c19; --bg-card: #141b33; --sidebar-solid: #10172e; --control-bg: #1b2444;
+  --text: #f2f4ff; --text-2: #aeb7da; --text-3: #7d87ae; --separator: #2c3763; --fill: #1b2444; --fill-hover: #151d3a;
+  --danger: #ff5c6c; --warning: #ffc93c; --success: #2ed58a;
+}
+html[data-theme='command'] .btn { border-radius: 0; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+html[data-theme='command'] .rows { display: flex; flex-direction: column; gap: 6px; }
+html[data-theme='command'] .row { background: var(--bg-card); border-radius: 0; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px)); }
+html[data-theme='command'] .row::before { display: none; }
+html[data-theme='command'] .row[aria-selected='true'] { background: #27336a; --row-bg: #27336a; color: var(--text); }
+html[data-theme='command'] .hero-command { display: flex; align-items: center; gap: 12px; width: calc(100% - 20px); margin: 10px 10px 0; padding: 12px 16px; border: 0; color: #fff; text-align: left; cursor: pointer; background: repeating-linear-gradient(135deg, #7d1626 0 14px, #68101f 14px 28px); }
+html[data-theme='command'] .hero-command strong { font: 700 17px var(--font-display); white-space: nowrap; }
+html[data-theme='command'] .hero-command-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-theme='command'] .hero-command .hero-clock { font: 700 22px var(--font-number); }
+/* Nhãn Từ khoá, Kèo rẻ: màu nhấn quá tối trên nền này. */
+html[data-theme='command'] .row:not([aria-selected='true']) .tag[class='tag'] { color: #9cc2ff; }

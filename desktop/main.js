@@ -335,6 +335,7 @@ async function boot() {
     onSessionProblem: handleSessionProblem,
     onSessionOk: handleSessionOk,
     log,
+    isQuitting: () => isQuitting,
     allowLocalPages: IS_SMOKE,
     // Smoke test và chụp ảnh không được mở Facebook thật.
     detectGroupAccess: !IS_SMOKE && !IS_SHOTS,

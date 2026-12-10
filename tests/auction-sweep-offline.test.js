@@ -258,9 +258,11 @@ test('starting a new full sweep discards the unfinished one', async () => {
   const env = await gaveUpOnSecondGroup();
 
   await env.send({ type: 'startAuctionSweep', force: true });
-  await env.send({ type: 'stopAuctionSweep' });
 
   assert.equal(env.state.local[RESUME_KEY], undefined);
   assert.equal(env.state.local.auctionSweepStatus.canResume, undefined);
-  assert.equal((await env.send({ type: 'resumeAuctionSweep' })).reason, 'no-resume');
+
+  await env.send({ type: 'stopAuctionSweep' });
+
+  assert.equal(env.state.local[RESUME_KEY].index, 0, 'phần dở là của lượt mới');
 });

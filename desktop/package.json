@@ -8,7 +8,9 @@
   "scripts": {
     "start": "electron .",
     "stage": "node scripts/stage.js",
-    "package": "node scripts/stage.js && electron-packager . \"BidWatch\" --platform=darwin --arch=arm64 --out=out --overwrite --icon=assets/icon.icns --ignore=\"^/out$\" --ignore=\"^/scripts$\" --ignore=\"^/\\\\.gitignore$\" && codesign --force --deep --sign - \"out/BidWatch-darwin-arm64/BidWatch.app\"",
+    "package": "node scripts/stage.js && electron-packager . \"BidWatch\" --platform=darwin --arch=arm64 --out=out --overwrite --icon=assets/icon.icns --app-bundle-id=app.bidwatch.desktop --app-category-type=public.app-category.shopping --ignore=\"^/out$\" --ignore=\"^/scripts$\" --ignore=\"^/\\\\.gitignore$\" && codesign --force --deep --sign - \"out/BidWatch-darwin-arm64/BidWatch.app\"",
+    "install-app": "bash scripts/install.sh",
+    "category-images": "electron scripts/fetch-category-images.js",
     "smoke": "DEDUP_SMOKE=1 electron .",
     "prestart": "node scripts/stage.js",
     "presmoke": "node scripts/stage.js",

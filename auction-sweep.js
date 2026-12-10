@@ -8,8 +8,10 @@
 (function (root) {
   const STATE_KEY = 'auctionSweep';
   const STATUS_KEY = 'auctionSweepStatus';
-  // Phần còn lại của lượt quét đã dừng vì mất mạng, để người dùng bấm "Quét tiếp".
+  // Phần còn lại của lượt quét bị dừng giữa chừng (vì bất cứ lý do gì), để người dùng bấm "Quét tiếp".
   const RESUME_KEY = 'auctionSweepResume';
+  // Bản trên đĩa của lượt đang quét: trạng thái trong storage.session mất khi thoát app.
+  const CHECKPOINT_KEY = 'auctionSweepCheckpoint';
   const AUCTIONS_KEY = 'auctions';
   const GROUPS_KEY = 'auctionGroups';
   const GROUPS_OFFERED_KEY = 'auctionGroupsOffered';
@@ -52,8 +54,18 @@
   }
 
   async function writeState(state) {
-    if (state) await chrome.storage.session.set({ [STATE_KEY]: state });
-    else await chrome.storage.session.remove(STATE_KEY);
+    if (!state) {
+      await chrome.storage.session.remove(STATE_KEY);
+      await chrome.storage.local.remove(CHECKPOINT_KEY);
+      return;
+    }
+    await chrome.storage.session.set({ [STATE_KEY]: state });
+    // Tải lại một bài thì bấm tải lại là đủ, không cần giữ.
+    if (!state.single) await chrome.storage.local.set({ [CHECKPOINT_KEY]: resumeSnapshot(state) });
+  }
+
+  function resumeSnapshot({ steps, index, postsAdded, log, limitSkipped, watchedOnly, partial, groups, kinds }) {
+    return { steps, index, postsAdded, log, limitSkipped, watchedOnly, partial, groups, kinds };
   }
 
   async function readStatus() {
@@ -77,11 +89,16 @@
   // Lượt quét đủ mọi nhóm, mọi loại bước: đã bao trùm phần dở của lượt trước.
   const isFullSweep = ({ watchedOnly, partial, single }) => !watchedOnly && !partial && !single;
 
-  // Tải lại một bài thì bấm tải lại là đủ, không cần giữ.
-  async function saveResume(state) {
-    if (state.single) return;
-    const { steps, index, postsAdded, log, limitSkipped, watchedOnly, partial, groups, kinds } = state;
-    await chrome.storage.local.set({ [RESUME_KEY]: { steps, index, postsAdded, log, limitSkipped, watchedOnly, partial, groups, kinds } });
+  // Phần dở của lượt quét đủ không bị lượt quét lẻ dở dang ghi đè.
+  async function saveResume(snapshot) {
+    const saved = await readResume();
+    if (saved && isFullSweep(saved) && !isFullSweep(snapshot)) return;
+    await chrome.storage.local.set({ [RESUME_KEY]: snapshot });
+  }
+
+  // Lượt quét dừng giữa chừng: giữ phần dở. Tải lại một bài thì không có gì để quét tiếp.
+  async function keepUnfinished(state) {
+    if (state && !state.single) await saveResume(resumeSnapshot(state));
   }
 
   function logEntry(step, report = {}) {
@@ -327,7 +344,7 @@
     return launch([step], { watchedOnly: true, single: true });
   }
 
-  // Quét tiếp lượt đã dừng vì mất mạng, từ đúng bước còn dở.
+  // Quét tiếp lượt đã dừng giữa chừng, từ đúng bước còn dở.
   async function resume() {
     const current = await readState();
     if (current && current.running) return { ok: false, reason: 'busy' };
@@ -373,7 +390,7 @@
     await writeState(null);
     await clearAlarms();
     if (state) await root.AuctionSweepWindow.close(state.windowId);
-    if (state && result === 'offline') await saveResume(state);
+    if (result !== 'done') await keepUnfinished(state);
     if (state && result === 'done' && isFullSweep(state)) await clearResume();
     await setStatus({
       running: false,
@@ -650,6 +667,7 @@
     if (!state || state.windowId !== windowId) return;
     await writeState(null);
     await clearAlarms();
+    await keepUnfinished(state);
     await setStatus({
       running: false,
       result: 'stopped',
@@ -671,11 +689,16 @@
   async function recoverInterrupted() {
     const state = await readState();
     if (state && state.running) return;
+    const checkpoint = (await chrome.storage.local.get(CHECKPOINT_KEY))[CHECKPOINT_KEY];
+    if (checkpoint) {
+      await saveResume(checkpoint);
+      await chrome.storage.local.remove(CHECKPOINT_KEY);
+    }
     const status = await readStatus();
-    if (!status.running) return;
-    await chrome.storage.local.set({
-      [STATUS_KEY]: { ...status, running: false, result: 'stopped', finishedAt: status.updatedAt || Date.now() },
-    });
+    if (!status.running && !checkpoint) return;
+    const closed = status.running ? { running: false, result: 'stopped', finishedAt: status.updatedAt || Date.now() } : {};
+    const canResume = Boolean(await readResume());
+    await chrome.storage.local.set({ [STATUS_KEY]: { ...status, ...closed, ...(canResume ? { canResume } : {}) } });
   }
 
   async function stop() {

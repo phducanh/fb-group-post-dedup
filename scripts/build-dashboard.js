@@ -19,7 +19,8 @@ const EXTENSION_STYLES = ['extension-app.css'];
 function rewritePath(file) {
   if (file.startsWith('../ext/')) return file.slice('../ext/'.length);
   if (file.startsWith('../yahoo/')) return `desktop/yahoo/${file.slice('../yahoo/'.length)}`;
-  if (/^[\w.-]+$/.test(file)) return `desktop/ui/${file}`;
+  // File trong desktop/ui, kể cả thư mục con (themes/); không cho đi ngược lên bằng '..'.
+  if (/^(?:[\w-]+\/)*[\w.-]+$/.test(file)) return `desktop/ui/${file}`;
   throw new Error(`Không biết đổi đường dẫn ${file}`);
 }
 

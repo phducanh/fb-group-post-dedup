@@ -2,6 +2,15 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "App macOS: build, cài và mở lại",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/desktop",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "install-app"],
+      "console": "integratedTerminal"
+    },
+    {
       "name": "App macOS: chạy",
       "type": "node",
       "request": "launch",

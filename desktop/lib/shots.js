@@ -290,6 +290,23 @@ async function run({ storage, createDashboard, nativeTheme, dir, log }) {
   await shot('9-session-warning');
   storage.area('local').remove('desktopSession');
 
+  // Các giao diện thay thế: đổi ngay trong Cài đặt rồi chụp các màn hình chính.
+  nativeTheme.themeSource = 'light';
+  for (const theme of ['command', 'poster', 'cockpit', 'pixel']) {
+    await click('[data-focus-id="page-settings"]');
+    await page(`(() => { const select = document.querySelector('select[aria-label="Kiểu giao diện"]'); select.value = '${theme}'; select.dispatchEvent(new Event('change')); })()`);
+    await shot(`11-${theme}-settings`);
+    await click('[data-focus-id="view-running"]');
+    await shot(`11-${theme}-list`);
+    await click('.row');
+    await shot(`11-${theme}-detail`);
+    await click('[data-focus-id="page-yahoo"]');
+    await shot(`11-${theme}-yahoo`);
+  }
+  await click('[data-focus-id="page-settings"]');
+  await page("(() => { const select = document.querySelector('select[aria-label=\"Kiểu giao diện\"]'); select.value = ''; select.dispatchEvent(new Event('change')); })()");
+  log(`về mặc định: ${(await page("!document.documentElement.dataset.theme")) ? 'đã gỡ data-theme' : 'CÒN data-theme'}`);
+
   // Chưa có dữ liệu: màn hình chào mừng.
   storage.area('local').remove(['auctions', 'auctionWatch', 'auctionHistory']);
   await click('[data-focus-id="view-running"]');

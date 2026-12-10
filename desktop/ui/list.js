@@ -85,6 +85,7 @@
     const price = priceParts(record);
     const scanning = Boolean(ctx.state.sweep.running) && ctx.state.sweep.currentKey === record.key;
     const byline = [record.authorName, record.groupName || record.groupKey].filter(Boolean).join(' · ');
+    const energy = root.AppThemeModel.energyLevel(status.kind === 'ended' ? undefined : status.remainingMs);
 
     const star = h(
       'button',
@@ -125,7 +126,8 @@
         class: `row has-thumb${status.kind === 'ended' ? ' is-ended' : ''}${scanning ? ' is-scanning' : ''}`,
         role: 'option',
         'aria-selected': String(selected),
-        dataset: { key: record.key },
+        // data-kind, data-energy: giao diện super sentai vẽ dải màu và thanh năng lượng theo đây.
+        dataset: { key: record.key, kind: status.kind, energy: String(energy) },
         // Chuột phải: chọn dòng rồi hiện menu native của macOS.
         onContextmenu: (event) => {
           event.preventDefault();
@@ -193,5 +195,5 @@
     return h('div', { class: 'list-scroll' }, h('ul', { class: 'rows', role: 'listbox', tabindex: '0', 'aria-label': 'Bài đấu giá' }), h('div', { class: 'empty-slot' }));
   }
 
-  root.AppList = { mount, update, titleOf };
+  root.AppList = { mount, update, titleOf, priceParts };
 })(globalThis);
