@@ -1,9 +1,12 @@
 /* Nút lọc có ảnh đại diện: Săn robo (series, loại món) và Kèo giá hời (nhóm đồ). */
 .art-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 8px; }
-.yh-filters:has(.art-chip) { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; }
-.yh-filters:has(.art-chip) .chip-group { flex-wrap: wrap; gap: 6px; }
-.yh-filters:has(.art-chip) .chip-divider { display: none; }
-.yh-filters:has(.art-chip) > .filter-chip { align-self: center; }
+.yh-filters:has(.art-chip) { flex-wrap: wrap; align-items: flex-start; gap: 8px 24px; }
+.yh-filters:has(.art-chip) .chip-group { flex: 0 1 auto; flex-wrap: wrap; gap: 6px; min-width: 0; }
+/* Hàng chip chữ: hẹp quá thì xuống dòng thay vì bị cắt. */
+.yh-sources { flex-wrap: wrap; gap: 6px 20px; }
+.yh-sources .chip-group { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
+.yh-sort { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.yh-sort-label { color: var(--text-2); font-size: 12px; white-space: nowrap; }
 
 .art-chip {
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; flex: none; width: 74px; padding: 6px 2px 5px;

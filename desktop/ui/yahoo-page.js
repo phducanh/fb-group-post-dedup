@@ -1,8 +1,8 @@
 'use strict';
 
 // Trang "Yahoo Auction": kèo robo hợp thể / mảnh lẻ / linh kiện của Gaoranger, Hurricaneger, Abaranger,
-// Dekaranger, Boukenger. Bố cục giống màn hình chính: thanh công cụ (tìm, sắp xếp, phí, quét), hàng chip
-// lọc series / loại, danh sách bên trái và ngăn chi tiết bên phải (yahoo-detail.js). Các dòng được cập nhật
+// Dekaranger, Boukenger. Bố cục giống màn hình chính: thanh công cụ (tìm, phí, quét), nút lọc series / loại,
+// hàng chip lọc nhanh + sắp xếp, danh sách bên trái và ngăn chi tiết bên phải (yahoo-detail.js). Các dòng được cập nhật
 // theo khoá (reconcile) nên quét ghi dữ liệu liên tục cũng không làm danh sách nháy hay mất ảnh.
 (function (root) {
   // App Android dùng chung desktop/ui nhưng không có chế độ Yahoo (không chép desktop/yahoo).
@@ -52,6 +52,8 @@
     ['end', 'Hết hạn'],
     ['deal', 'Kèo ngon'],
     ['total', 'Rẻ nhất'],
+    ['expensive', 'Đắt nhất'],
+    ['bids', 'Nhiều bid'],
     ['new', 'Mới'],
   ];
   const SERIES_SHORT = { gaoranger: 'Gaoranger', hurricaneger: 'Hurricaneger', abaranger: 'Abaranger', dekaranger: 'Dekaranger', boukenger: 'Boukenger' };
@@ -119,6 +121,8 @@
     const compare = {
       end: byEnd,
       total: (a, b) => a.cost.totalVnd - b.cost.totalVnd || byEnd(a, b),
+      expensive: (a, b) => b.cost.totalVnd - a.cost.totalVnd || byEnd(a, b),
+      bids: (a, b) => (b.item.bids || 0) - (a.item.bids || 0) || byEnd(a, b),
       deal: (a, b) => a.deal.rank - b.deal.rank || (a.deal.ratio || Infinity) - (b.deal.ratio || Infinity) || byEnd(a, b),
       new: (a, b) => (b.item.firstSeenAt || 0) - (a.item.firstSeenAt || 0) || byEnd(a, b),
     }[sort] || byEnd;
@@ -151,7 +155,6 @@
     search.value = ctx.ui.yahooQuery || '';
     search.addEventListener('input', () => patch({ yahooQuery: search.value, yahooSelectedId: null }));
     const clear = h('button', { type: 'button', class: 'search-clear', 'aria-label': 'Xoá tìm kiếm', hidden: true, ...activate(() => { patch({ yahooQuery: '' }); search.focus(); }) }, icon('close', 11));
-    const segments = SORTS.map(([id, label]) => h('button', { type: 'button', class: 'segment', dataset: { sort: id }, onClick: () => patch({ yahooSort: id }) }, label));
     const feeButton = h('button', { type: 'button', class: 'btn', title: 'Mức phí về VN (tỷ giá, phí mua hộ, ship)', onClick: () => root.AppYahooDetail.openFeeSheet(ctx) }, icon('sliders', 14), 'Phí về VN');
     const scanButton = h('button', { type: 'button', class: 'btn primary scan', onClick: () => toggleScan(ctx) });
     const title = h('h1', { class: 'title' });
@@ -164,7 +167,6 @@
         'div',
         { class: 'toolbar-controls' },
         h('div', { class: 'search' }, icon('search', 14), search, clear),
-        h('div', { class: 'segmented', role: 'group', 'aria-label': 'Sắp xếp' }, segments),
         feeButton,
         scanButton
       ),
@@ -175,7 +177,6 @@
       const { ui, state } = next;
       clear.hidden = !ui.yahooQuery;
       if (document.activeElement !== search && search.value !== (ui.yahooQuery || '')) search.value = ui.yahooQuery || '';
-      segments.forEach((segment) => segment.setAttribute('aria-pressed', String(segment.dataset.sort === (ui.yahooSort || 'end'))));
       const running = Boolean(state.yahoo.status.running);
       bar.classList.toggle('busy', running);
       feeButton.classList.toggle('needs-setup', !state.yahoo.fees.isCustom);
@@ -220,12 +221,35 @@
     const { fees } = state.yahoo;
     const bySeries = (id) => items.filter((item) => (!id || item.series === id) && passes(item, ui, now, 'series', index, fees)).length;
     const byKind = (kind) => items.filter((item) => item.kind === kind && passes(item, ui, now, 'kind', index, fees)).length;
-    const deals = index.size > 0 ? items.filter((item) => isDeal(dealFor(item, index, now, fees).deal) && passes(item, ui, now, 'deal', index, fees)).length : 0;
     const kinds = kindsOf(ui);
     const toggleKind = (kind) => {
       const next = kinds.includes(kind) ? kinds.filter((value) => value !== kind) : [...kinds, kind];
       patch({ yahooKinds: next.length > 0 ? next : [kind], yahooSelectedId: null });
     };
+    return h(
+      'div',
+      { class: 'yh-filters', role: 'toolbar', 'aria-label': 'Lọc' },
+      h(
+        'div',
+        { class: 'chip-group', role: 'group', 'aria-label': 'Series' },
+        art({ label: 'Tất cả', count: bySeries(''), pressed: !ui.yahooSeries, fallbackIcon: 'list', onClick: () => patch({ yahooSeries: '', yahooSelectedId: null }) }),
+        SERIES.map((series) => art({ art: series.id, label: SERIES_SHORT[series.id], count: bySeries(series.id), pressed: ui.yahooSeries === series.id, onClick: () => patch({ yahooSeries: ui.yahooSeries === series.id ? '' : series.id, yahooSelectedId: null }) }))
+      ),
+      h(
+        'div',
+        { class: 'chip-group', role: 'group', 'aria-label': 'Loại món' },
+        KIND_CHIPS.map(([kind, label]) => art({ art: `kind-${kind}`, label, count: byKind(kind), pressed: kinds.includes(kind), onClick: () => toggleKind(kind), title: 'Bấm để bật/tắt loại này' }))
+      )
+    );
+  }
+
+  /** Chip bật/tắt nhanh: theo dõi, kèo ngon, đã kết thúc. */
+  function quickToggles(ctx) {
+    const { ui, state, now, patch } = ctx;
+    const items = state.yahoo.items;
+    const index = marketIndex(state.yahoo.market);
+    const { fees } = state.yahoo;
+    const deals = index.size > 0 ? items.filter((item) => isDeal(dealFor(item, index, now, fees).deal) && passes(item, ui, now, 'deal', index, fees)).length : 0;
     const ended = items.filter((item) => isEnded(item, now)).length;
     const watched = items.filter((item) => item.watched).length;
     const refreshWatched = async () => {
@@ -234,9 +258,7 @@
       const parts = [`Đã cập nhật ${result.updated} món`, result.unsupported ? `${result.unsupported} món chợ chặn đọc` : '', result.failed ? `${result.failed} món lỗi` : ''];
       return ctx.sheets.toast(parts.filter(Boolean).join(' · '));
     };
-    return h(
-      'div',
-      { class: 'yh-filters', role: 'toolbar', 'aria-label': 'Lọc' },
+    return [
       watched > 0 || ui.yahooWatchedOnly
         ? chip({ label: '★ Theo dõi', count: watched, pressed: Boolean(ui.yahooWatchedOnly), onClick: () => patch({ yahooWatchedOnly: !ui.yahooWatchedOnly, yahooSelectedId: null }) })
         : null,
@@ -244,42 +266,50 @@
       index.size > 0
         ? chip({ label: 'Kèo ngon', count: deals, pressed: Boolean(ui.yahooDealsOnly), onClick: () => patch({ yahooDealsOnly: !ui.yahooDealsOnly, yahooSelectedId: null }), title: 'Chỉ hiện món rẻ hơn giá chốt thường trên Yahoo' })
         : null,
-      index.size > 0 ? h('span', { class: 'chip-divider', 'aria-hidden': 'true' }) : null,
-      h(
-        'div',
-        { class: 'chip-group', role: 'group', 'aria-label': 'Series' },
-        art({ label: 'Tất cả', count: bySeries(''), pressed: !ui.yahooSeries, fallbackIcon: 'list', onClick: () => patch({ yahooSeries: '', yahooSelectedId: null }) }),
-        SERIES.map((series) => art({ art: series.id, label: SERIES_SHORT[series.id], count: bySeries(series.id), pressed: ui.yahooSeries === series.id, onClick: () => patch({ yahooSeries: ui.yahooSeries === series.id ? '' : series.id, yahooSelectedId: null }) }))
-      ),
-      h('span', { class: 'chip-divider', 'aria-hidden': 'true' }),
-      h(
-        'div',
-        { class: 'chip-group', role: 'group', 'aria-label': 'Loại món' },
-        KIND_CHIPS.map(([kind, label]) => art({ art: `kind-${kind}`, label, count: byKind(kind), pressed: kinds.includes(kind), onClick: () => toggleKind(kind), title: 'Bấm để bật/tắt loại này' }))
-      ),
-      ended > 0 ? h('span', { class: 'chip-divider', 'aria-hidden': 'true' }) : null,
-      ended > 0 ? chip({ label: 'Đã kết thúc', count: ended, pressed: Boolean(ui.yahooShowEnded), onClick: () => patch({ yahooShowEnded: !ui.yahooShowEnded, yahooSelectedId: null }) }) : null
-    );
+      ended > 0 ? chip({ label: 'Đã kết thúc', count: ended, pressed: Boolean(ui.yahooShowEnded), onClick: () => patch({ yahooShowEnded: !ui.yahooShowEnded, yahooSelectedId: null }) }) : null,
+    ].filter(Boolean);
   }
 
-  /** Hàng chip nguồn (chỉ hiện khi đã có món của chợ ngoài Yahoo). */
-  function sourceBar(ctx) {
+  /** Chip chọn chợ; chỉ hiện khi đã có món của chợ ngoài Yahoo. */
+  function sourceChips(ctx) {
     const { ui, state, now, patch } = ctx;
     const items = state.yahoo.items;
     const index = marketIndex(state.yahoo.market);
     const counts = Object.fromEntries(SOURCES.map(([id]) => [id, items.filter((item) => sourceOf(item) === id && passes(item, ui, now, 'source', index, state.yahoo.fees)).length]));
     const present = SOURCES.filter(([id]) => items.some((item) => sourceOf(item) === id));
-    if (present.length < 2) return null;
     const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    if (present.length < 2) return [];
+    return [
+      chip({ label: 'Mọi chợ', count: total, pressed: !ui.yahooSource, onClick: () => patch({ yahooSource: '', yahooSelectedId: null }) }),
+      ...present.map(([id, label, country]) => chip({ label, count: counts[id], pressed: ui.yahooSource === id, title: `Chợ ở ${country}`, onClick: () => patch({ yahooSource: ui.yahooSource === id ? '' : id, yahooSelectedId: null }) })),
+    ];
+  }
+
+  function sortControl({ ui, patch }) {
+    const current = ui.yahooSort || 'end';
     return h(
       'div',
-      { class: 'yh-filters yh-sources', role: 'toolbar', 'aria-label': 'Nguồn' },
+      { class: 'yh-sort' },
+      h('span', { class: 'yh-sort-label', 'aria-hidden': 'true' }, 'Sắp xếp'),
       h(
         'div',
-        { class: 'chip-group', role: 'group', 'aria-label': 'Chợ' },
-        chip({ label: 'Mọi chợ', count: total, pressed: !ui.yahooSource, onClick: () => patch({ yahooSource: '', yahooSelectedId: null }) }),
-        present.map(([id, label, country]) => chip({ label, count: counts[id], pressed: ui.yahooSource === id, title: `Chợ ở ${country}`, onClick: () => patch({ yahooSource: ui.yahooSource === id ? '' : id, yahooSelectedId: null }) }))
+        { class: 'segmented', role: 'group', 'aria-label': 'Sắp xếp' },
+        SORTS.map(([id, label]) => h('button', { type: 'button', class: 'segment', 'aria-pressed': String(id === current), onClick: () => patch({ yahooSort: id }) }, label))
       )
+    );
+  }
+
+  /** Hàng dưới các nút ảnh: lọc nhanh, nguồn, rồi sắp xếp ở mép phải. */
+  function quickBar(ctx) {
+    if (ctx.state.yahoo.items.length === 0) return null;
+    const toggles = quickToggles(ctx);
+    const sources = sourceChips(ctx);
+    return h(
+      'div',
+      { class: 'yh-filters yh-sources', role: 'toolbar', 'aria-label': 'Lọc nhanh, nguồn và sắp xếp' },
+      toggles.length > 0 ? h('div', { class: 'chip-group', role: 'group', 'aria-label': 'Lọc nhanh' }, toggles) : null,
+      sources.length > 0 ? h('div', { class: 'chip-group', role: 'group', 'aria-label': 'Chợ' }, sources) : null,
+      sortControl(ctx)
     );
   }
 
@@ -415,8 +445,8 @@
 
   function updateList(container, ctx) {
     swapIfChanged(container.querySelector('.yh-filter-slot'), [filterBar(ctx)]);
-    const sources = sourceBar(ctx);
-    swapIfChanged(container.querySelector('.yh-source-slot'), sources ? [sources] : []);
+    const quick = quickBar(ctx);
+    swapIfChanged(container.querySelector('.yh-source-slot'), quick ? [quick] : []);
     const list = container.querySelector('.rows');
     const added = reconcile(list, ctx.items.map((row) => renderRow(row, ctx)));
     // Đổi bộ lọc / mở trang / quét ra món mới: dòng mới hiện dần lần lượt.
