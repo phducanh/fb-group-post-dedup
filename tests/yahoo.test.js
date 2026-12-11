@@ -375,7 +375,7 @@ test('scanner keeps robo listings, reads their item page and records a finished 
 });
 
 test('scanner skips fresh details, drops long-ended items and stops after repeated failures', async () => {
-  const fresh = { ...parseSearch(searchPage([rawSearchItem()]))[0], kind: 'robo', series: 'gaoranger', names: [], detailAt: NOW - HOUR, endTime: NOW + 10 * HOUR };
+  const fresh = { ...parseSearch(searchPage([rawSearchItem()]))[0], kind: 'robo', series: 'gaoranger', names: [], detailAt: NOW - HOUR, photosAt: NOW - HOUR, endTime: NOW + 10 * HOUR };
   const old = { ...fresh, id: 'z999999999', endTime: NOW - 48 * HOUR };
   const storage = memoryStorage({ [ITEMS_KEY]: { [fresh.id]: fresh, [old.id]: old } });
   const { fetchImpl, calls } = fakeFetch([]);

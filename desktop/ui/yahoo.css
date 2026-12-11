@@ -38,7 +38,7 @@
 
 /* ---------- Ngăn chi tiết ---------- */
 .yh-gallery { display: grid; gap: 6px; }
-.yh-shots { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.yh-shots { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
 .yh-shot {
   flex: none; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 7px; overflow: hidden; background: var(--bg-grouped);
   opacity: 0.6; transition: opacity var(--t-fast) var(--ease-out), box-shadow var(--t-fast) var(--ease-out);

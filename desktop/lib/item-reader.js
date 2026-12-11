@@ -16,12 +16,15 @@ function mergeDetail(previous, detail, at) {
     seller: { ...previous.seller, ...seller },
     ended: rest.status !== '' && rest.status !== 'open',
     detailAt: at,
+    // Đã đọc đủ ảnh từ trang món: lượt quét sau không đọc lại chỉ để lấy ảnh.
+    photosAt: at,
   };
 }
 
 const patch = (found, at) => (previous) => ({
   ...previous,
   ...found,
+  ...(found.images ? { photosAt: at } : {}),
   ...(found.ended ? { endTime: previous.endTime && previous.endTime <= at ? previous.endTime : at } : {}),
   detailAt: at,
 });

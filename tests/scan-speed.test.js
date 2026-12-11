@@ -69,7 +69,7 @@ test('a full Yahoo results page also reads the next page', async () => {
   assert.equal(calls.filter((url) => url.includes('b=')).length, 1, 'only the full page reads a next page');
 });
 
-test('item pages are read only for listings worth a look: not when priced well above the market', async () => {
+test('every listing gets its page read for photos, even one priced well above the market', async () => {
   const samples = [30000, 32000, 34000, 36000].map((price, index) =>
     sampleOf({ id: `s${index}`, title: GAOKING, price, bids: 5, endTime: NOW - DAY, condition: 'USED40' }, classifyListing(GAOKING))
   );
@@ -82,12 +82,12 @@ test('item pages are read only for listings worth a look: not when priced well a
   };
   await scannerWith({ storage: memoryStorage({ [MARKET_KEY]: market }), fetchImpl, makeSources: () => [] }).start().done;
   const pages = calls.filter((url) => url.includes('/jp/auction/'));
-  assert.equal(pages.length, 1);
-  assert.match(pages[0], /c000000001/, 'the cheap one is read, the one at 2.7× the market is skipped');
+  assert.equal(pages.length, 2);
+  assert.match(pages[0], /c000000001/, 'the cheap one is read first');
 });
 
 test('a listing already read is read again only when it ends within a day', async () => {
-  const at = (hoursLeft) => ({ id: `d${hoursLeft}`, url: `https://auctions.yahoo.co.jp/jp/auction/d${hoursLeft}`, title: GAOKING, price: 1000, endTime: NOW + hoursLeft * HOUR, detailAt: NOW - 7 * HOUR, kind: 'robo', series: 'gaoranger', names: [] });
+  const at = (hoursLeft) => ({ id: `d${hoursLeft}`, url: `https://auctions.yahoo.co.jp/jp/auction/d${hoursLeft}`, title: GAOKING, price: 1000, endTime: NOW + hoursLeft * HOUR, detailAt: NOW - 7 * HOUR, photosAt: NOW - 7 * HOUR, kind: 'robo', series: 'gaoranger', names: [] });
   const items = { d48: at(48), d10: at(10) };
   const calls = [];
   const fetchImpl = async (url) => {

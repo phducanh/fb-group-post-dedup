@@ -1,8 +1,8 @@
 'use strict';
 
 // Quét Yahoo Auction (chạy trong tiến trình chính): tìm theo danh sách từ khoá của 5 series
-// (yahoo-catalog.js), giữ các món là robo hợp thể / mảnh lẻ / linh kiện, rồi mở trang từng món còn hạn
-// để lấy thêm thông tin người bán, ship, mô tả. Kết quả ghi vào storage local (khoá `yahooAuctions`)
+// (yahoo-catalog.js), giữ các món là robo hợp thể / mảnh lẻ / linh kiện, rồi mở trang từng món còn bán
+// để lấy đủ ảnh, thông tin người bán, ship, mô tả. Kết quả ghi vào storage local (khoá `yahooAuctions`)
 // nên giao diện tự cập nhật; tiến độ ở `yahooScanStatus`. Chỉ đọc trang công khai, không đăng nhập.
 // Yahoo và từng chợ khác (shop-sources.js) chạy song song, mỗi làn tự nghỉ giữa hai trang. Chỉ chạy khi người dùng bấm Quét.
 const { parseSearch, parseItem, searchUrl, closedSearchUrl, SEARCH_PAGE_SIZE } = require('./yahoo-parse.js');
@@ -10,7 +10,7 @@ const { searchQueries, liveQueries } = require('../yahoo/yahoo-catalog.js');
 const { classifyListing } = require('../yahoo/yahoo-assess.js');
 const { sampleOf, buildIndex, marketFor, dealOf } = require('../yahoo/yahoo-market.js');
 const { createShopSources } = require('./shop-sources.js');
-const { mergeDetail } = require('./item-reader.js');
+const { createItemReader, mergeDetail } = require('./item-reader.js');
 
 const ITEMS_KEY = 'yahooAuctions';
 const STATUS_KEY = 'yahooScanStatus';
@@ -23,6 +23,7 @@ const DETAIL_FRESH_SOON_MS = 10 * MINUTE_MS;
 const SOON_MS = 2 * HOUR_MS;
 // Món đã đọc chi tiết rồi chỉ đọc lại khi còn dưới chừng này.
 const REFRESH_WITHIN_MS = 24 * HOUR_MS;
+// Trần số trang món đọc LẠI để cập nhật giá; trang chưa lấy ảnh lần nào thì đọc hết.
 const MAX_DETAILS_PER_SCAN = 30;
 // Giá đã bán: mỗi lượt lấy lại tối đa chừng này từ khoá (cũ nhất trước) để lượt quét đầu ngày không quá lâu.
 const MAX_MARKET_QUERIES = 15;
@@ -38,6 +39,8 @@ const REQUEST_TIMEOUT_MS = 20 * 1000;
 const MAX_FAILURES_IN_ROW = 3;
 const NOT_FOUND = 404;
 const SAVE_EVERY = 5;
+// Chợ đọc được trang món để lấy đủ ảnh (Ruten chặn đọc, Carousell đã cho đủ ảnh ở trang tìm kiếm).
+const PHOTO_PAGE_SOURCES = new Set(['mercari', 'offmall', 'daangn', 'ytw']);
 
 function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, log = () => {}, sleep, now = Date.now, random = Math.random, browser = null, makeSources = createShopSources }) {
   const wait = sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -213,14 +216,20 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     return { failed };
   }
 
+  const isGone = (item, at) => Boolean(item.ended || (item.endTime && item.endTime <= at));
+
+  // Trang món không còn: người bán đã gỡ hoặc đã bán (hay gặp ở tin giá cố định hạn rất xa).
+  const markGone = (id) =>
+    updateItems((current) => (current[id] ? { ...current, [id]: { ...current[id], ended: true, endTime: now(), detailAt: now() } } : current));
+
   /**
-   * Trang món chỉ thêm người bán, ship, mô tả: chỉ đọc món đáng xem. Bỏ món đắt hơn giá thị trường; món đã đọc
-   * rồi chỉ đọc lại khi còn dưới 24 giờ (giá, lượt đấu đổi nhanh lúc gần hết hạn).
+   * Món chưa lấy đủ ảnh thì đọc trang món, bất kể giá. Đã đọc rồi chỉ đọc lại khi còn dưới 24 giờ (giá, lượt
+   * đấu đổi nhanh lúc gần hết hạn) và không đắt hơn giá thị trường.
    */
   function needsDetail(item, at, index) {
-    if (item.source || item.ended || !item.endTime || item.endTime <= at) return false;
-    if (dealOf(item, marketFor(item, index), at).verdict === 'high') return false;
-    if (!item.detailAt) return true;
+    if (item.source || isGone(item, at)) return false;
+    if (!item.photosAt) return true;
+    if (!item.endTime || dealOf(item, marketFor(item, index), at).verdict === 'high') return false;
     const left = item.endTime - at;
     if (left > REFRESH_WITHIN_MS) return false;
     const freshFor = left < SOON_MS ? DETAIL_FRESH_SOON_MS : DETAIL_FRESH_MS;
@@ -232,25 +241,28 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     const index = buildIndex(market);
     const rankOf = (item) => dealOf(item, marketFor(item, index), at).rank;
     // Kèo ngon trước, rồi món sắp hết hạn.
-    const ids = Object.values(items)
+    const wanted = Object.values(items)
       .filter((item) => needsDetail(item, at, index))
-      .map((item) => ({ id: item.id, rank: rankOf(item), endTime: item.endTime }))
-      .sort((a, b) => a.rank - b.rank || a.endTime - b.endTime)
-      .slice(0, MAX_DETAILS_PER_SCAN)
-      .map((item) => item.id);
+      .map((item) => ({ item, rank: rankOf(item) }))
+      .sort((a, b) => a.rank - b.rank || a.item.endTime - b.item.endTime)
+      .map(({ item }) => item);
+    const refreshed = new Set(wanted.filter((item) => item.photosAt).slice(0, MAX_DETAILS_PER_SCAN));
+    const ids = wanted.filter((item) => !item.photosAt || refreshed.has(item)).map((item) => item.id);
     let failed = 0;
-    for (let position = 0; position < ids.length && !stopRequested; position += 1) {
+    let failuresInRow = 0;
+    for (let position = 0; position < ids.length && !stopRequested && failuresInRow < MAX_FAILURES_IN_ROW; position += 1) {
       const id = ids[position];
       setLane('yahoo', `Yahoo: đọc chi tiết ${position + 1}/${ids.length}`);
       try {
         const detail = parseItem(await fetchText(items[id].url));
         updateItems((current) => (current[id] ? { ...current, [id]: mergeDetail(current[id], detail, now()) } : current));
+        failuresInRow = 0;
       } catch (error) {
         if (error.status === NOT_FOUND) {
-          // Trang món không còn: người bán đã gỡ hoặc đã bán (hay gặp ở tin giá cố định hạn rất xa).
-          updateItems((current) => (current[id] ? { ...current, [id]: { ...current[id], ended: true, endTime: now(), detailAt: now() } } : current));
+          markGone(id);
         } else {
           failed += 1;
+          failuresInRow += 1;
           log(`Yahoo: đọc món ${id} lỗi: ${error.message}`);
         }
       }
@@ -290,6 +302,42 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
     );
   }
 
+  const needsPhotos = (item, sourceId, at) =>
+    item.source === sourceId && PHOTO_PAGE_SOURCES.has(sourceId) && !item.photosAt && !isGone(item, at)
+    // Trang hàng của shop trên Mercari để ảnh ở chỗ khác, chưa đọc được.
+    && !String(item.url || '').includes('/shops/');
+
+  /** Trang tìm kiếm của các chợ chỉ cho một ảnh: mở trang món chưa có đủ ảnh. Trả về số trang lỗi. */
+  async function photoPhase(source) {
+    // Không đóng cửa sổ trình duyệt sau mỗi món: làn trình duyệt tự đóng khi đọc xong hết.
+    const reader = createItemReader({ fetchText, browser: browser && { read: browser.read }, now });
+    const ids = Object.values(items).filter((item) => needsPhotos(item, source.id, now())).map((item) => item.id);
+    let failed = 0;
+    let failuresInRow = 0;
+    for (let position = 0; position < ids.length && !stopRequested && failuresInRow < MAX_FAILURES_IN_ROW; position += 1) {
+      const id = ids[position];
+      setLane(source.id, `${source.label}: đọc ảnh ${position + 1}/${ids.length}`, source.label);
+      await pause();
+      if (stopRequested) break;
+      try {
+        const apply = await reader.read(items[id]);
+        updateItems((current) => (current[id] ? { ...current, [id]: apply(current[id]) } : current));
+        failuresInRow = 0;
+      } catch (error) {
+        if (error.status === NOT_FOUND) {
+          markGone(id);
+        } else {
+          failed += 1;
+          failuresInRow += 1;
+          log(`${source.label}: đọc ảnh món ${id} lỗi: ${error.message}`);
+          // Trang đòi xác minh mà người dùng chưa làm: không chờ lại cho từng món.
+          if (error.code === 'VERIFY') break;
+        }
+      }
+    }
+    return failed;
+  }
+
   async function runSource(source) {
     const startedAt = now();
     const step = async (phase) => {
@@ -303,7 +351,8 @@ function createYahooScanner({ storage, fetchImpl = globalThis.fetch, userAgent, 
       if (result.skipped) return { failed: 0 };
       updateItems((current) => mergeShop(current, source.id, result.items, startedAt, !result.stopped && result.failed === 0), { save: true });
       addSamples(result.sold, result.fetched || []);
-      return { failed: result.failed };
+      const photoFailed = result.stopped ? 0 : await photoPhase(source);
+      return { failed: result.failed + photoFailed };
     } catch (error) {
       log(`${source.label}: lỗi: ${error.message}`);
       return { failed: 1 };

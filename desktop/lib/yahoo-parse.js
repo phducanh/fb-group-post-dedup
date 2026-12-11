@@ -6,7 +6,8 @@
 const NEXT_DATA = /<script id="__NEXT_DATA__" type="application\/json"[^>]*>([\s\S]*?)<\/script>/;
 const AUCTION_ID = /^[a-z]?\d{6,12}$/;
 const MAX_DESCRIPTION = 3000;
-const MAX_IMAGES = 6;
+// Đủ ảnh của tin để xem tình trạng; trần này chỉ chặn dữ liệu bất thường.
+const MAX_IMAGES = 20;
 
 function nextData(html) {
   const match = NEXT_DATA.exec(String(html || ''));
