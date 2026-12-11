@@ -219,3 +219,15 @@ test('a repost of an announced deal is announced again only when it got cheaper'
   assert.equal(alertsFor(posted('101', BASE)), 0);
   assert.equal(alertsFor(posted('102', BASE.replace('450k', '400k'))), 1);
 });
+
+test('search finds an item listed inside a multi-item post and the alert names the cheap one', () => {
+  const listings = [listing('1:1')];
+  const items = [{ product: 'Gao Wolf' }, { product: 'Gao Bear' }];
+  const analyses = { '1:1': { isSale: true, verdict: 'good', product: 'Gao Bear', price: 100000, reference: 400000, confidence: 'history', items } };
+
+  const rows = sale.selectRows({ listings, analyses, query: 'wolf' });
+  const { alerts } = sale.saleDealAlerts({ listings, analyses, sent: {}, now: NOW });
+
+  assert.equal(rows.length, 1);
+  assert.match(alerts[0].message, /trong bài 2 món/);
+});

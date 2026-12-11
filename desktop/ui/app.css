@@ -534,5 +534,8 @@ select option, select optgroup { background-color: var(--bg-card); color: var(--
 
 /* Kèo giá hời */
 .row-side .chip { margin-top: 3px; margin-left: auto; width: max-content; }
+.sale-items { list-style: none; margin: 0; padding: 0; }
+.sale-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 6px 0; }
+.sale-item + .sale-item { border-top: 1px solid var(--fill); }
 .sale-text { max-height: 220px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: 12px; }
 .row[aria-selected='true'] .row-side .chip { background: rgba(255, 255, 255, 0.92); }

@@ -211,7 +211,8 @@
   function selectRows({ listings, analyses, hiddenAuthors = [], filter = 'worth', query = '' }) {
     const words = normalize(query).split(/\s+/).filter(Boolean);
     const matches = ({ listing, analysis }) => {
-      const haystack = normalize([listing.title, analysis && analysis.product, listing.groupName, listing.authorName].filter(Boolean).join(' '));
+      const products = ((analysis && analysis.items) || []).map((item) => item.product);
+      const haystack = normalize([listing.title, analysis && analysis.product, ...products, listing.groupName, listing.authorName].filter(Boolean).join(' '));
       return words.every((word) => haystack.includes(word));
     };
     const keeps = { good: (verdict) => verdict === 'good', worth: (verdict) => verdict !== 'high', all: () => true };
@@ -236,12 +237,14 @@
   function alertOf(listing, analysis) {
     const usual = analysis.reference ? ` (thường ${money(analysis.reference)})` : '';
     const note = analysis.confidence === 'ai' ? ' · AI ước lượng' : '';
+    const count = analysis.items ? analysis.items.length : 0;
+    const among = count > 1 ? ` · trong bài ${count} món` : '';
     return {
       key: listing.key,
       url: listing.url,
       price: analysis.price,
       title: `Giá hời: ${analysis.product || listing.title}`,
-      message: `${money(analysis.price)}${usual}${note}`,
+      message: `${money(analysis.price)}${usual}${note}${among}`,
     };
   }
 

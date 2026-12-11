@@ -2,7 +2,8 @@
 
 // Nhờ AI đọc bài đăng bán: món gì, giá bao nhiêu, tình trạng ra sao, có hời không. Mốc giá lấy từ lịch sử
 // giá đấu (auctionHistory): AI chọn đúng loại trong lịch sử thì app tự so giá; không đủ dữ liệu thì dùng
-// đánh giá của AI và ghi rõ là ước lượng. Mỗi bài hỏi một lần, đổi giá thì hỏi lại. Không gửi tên người bán.
+// đánh giá của AI và ghi rõ là ước lượng. Bài bán nhiều món được tách từng món, món hời nhất đại diện cho cả
+// bài. Mỗi bài hỏi một lần, đổi giá thì hỏi lại. Không gửi tên người bán.
 (function (root) {
   const isNode = typeof module !== 'undefined' && module.exports;
   const ai = isNode ? require('./auction-ai-match.js') : root.AuctionAiMatch;
@@ -18,7 +19,9 @@
   const MAX_POSTS_PER_CALL = 8;
   // Giãn cách giữa hai lượt tự chạy cho bài bán (dưới 1 phút để không trượt nhịp báo thức mỗi phút).
   const AUTO_GAP_MS = 50 * 1000;
-  const POST_TEXT_LIMIT = 600;
+  // Bằng phần nội dung được lưu của bài: bài bán nhiều món liệt kê giá tới tận cuối.
+  const POST_TEXT_LIMIT = 1500;
+  const MAX_ITEMS_PER_POST = 15;
   const MAX_KNOWN_TYPES = 150;
   const MAX_REFERENCES = 3;
   const NAME_LIMIT = 100;
@@ -32,6 +35,21 @@
 
   const CONDITIONS = ['new', 'like-new', 'used', 'damaged', 'unknown'];
   const VERDICTS = ['good', 'fair', 'high', 'unknown'];
+  // Chọn món đại diện: món đắt xếp sau món chưa rõ để bài còn món chưa đánh giá được không bị ẩn.
+  const ITEM_RANK = { good: 0, fair: 1, unknown: 2, high: 3 };
+
+  const ITEM_SCHEMA = {
+    type: 'OBJECT',
+    properties: {
+      product: { type: 'STRING' },
+      type: { type: 'STRING' },
+      price: { type: 'INTEGER' },
+      condition: { type: 'STRING' },
+      marketEstimate: { type: 'INTEGER' },
+      verdict: { type: 'STRING' },
+    },
+    required: ['product', 'price', 'condition', 'verdict'],
+  };
 
   const RESPONSE_SCHEMA = {
     type: 'ARRAY',
@@ -50,6 +68,7 @@
         verdict: { type: 'STRING' },
         reason: { type: 'STRING' },
         category: { type: 'STRING', enum: group.BIG_GROUPS },
+        items: { type: 'ARRAY', items: ITEM_SCHEMA },
       },
       required: ['id', 'isSale', 'multiple', 'product', 'type', 'price', 'condition', 'verdict', 'reason'],
     },
@@ -58,14 +77,19 @@
   const squash = (text, limit) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, limit);
   const validPrice = (value) => (Number.isFinite(value) && value >= sale.MIN_PRICE && value <= sale.MAX_PRICE ? Math.round(value) : null);
 
-  /** Bài còn phải hỏi (chưa hỏi, hoặc người bán đã đổi giá): món đang "Săn kèo rẻ" trước, rồi mới thấy trước. */
+  /**
+   * Bài còn phải hỏi (chưa hỏi, người bán đã đổi giá, hoặc bài nhiều món đánh giá từ trước khi tách món):
+   * món đang "Săn kèo rẻ" trước, rồi bài chưa hỏi, rồi mới thấy trước.
+   */
   function pendingListings(listings, analyses, deals = []) {
     const known = sale.carryAnalyses(listings, analyses);
     const wanted = (item) => Number(deals.some((deal) => alerts.matchesDeal(item, deal)));
+    const isOutdated = (analysis) => Boolean(analysis.multiple) && !analysis.items;
+    const isFresh = (item) => Number(!known[item.key] || known[item.key].listedPrice !== item.price);
     return sale
       .uniqueListings(listings)
-      .filter((item) => !known[item.key] || known[item.key].listedPrice !== item.price)
-      .sort((a, b) => wanted(b) - wanted(a) || b.firstSeenAt - a.firstSeenAt);
+      .filter((item) => isFresh(item) || isOutdated(known[item.key]))
+      .sort((a, b) => wanted(b) - wanted(a) || isFresh(b) - isFresh(a) || b.firstSeenAt - a.firstSeenAt);
   }
 
   // Vài loại trong lịch sử có tên gần với bài, kèm giá thường gặp, để AI có mốc.
@@ -87,7 +111,10 @@
       '',
       'Answer per post:',
       '- "isSale": false when the post is not offering an item for sale (looking to buy, already sold, chit-chat).',
-      '- "multiple": true when it sells several different items with separate prices; then describe the first one.',
+      '- "multiple": true when it sells several different items with separate prices.',
+      `- "items": only when "multiple" is true, one entry for each item still for sale that has its own price (at most ${MAX_ITEMS_PER_POST}),`,
+      '  with "product", "type", "price", "condition", "marketEstimate" and "verdict" as described here, for that item alone.',
+      '  For such a post "product", "price" and "verdict" describe the best bargain, "conditionNote" and "reason" the post.',
       '- "product": standard name of the item (line, character, model), from the photo and the text.',
       '- "type": copy exactly one name from "Known types" only when it is the same item including part, edition and real/fake; otherwise empty.',
       '- "price": the asking price in VND (350k = 350000), 0 when unclear.',
@@ -111,6 +138,23 @@
     ].join('\n');
   }
 
+  // Các trường chung của một món, đã làm sạch (dùng cho cả bài một món lẫn từng món trong bài nhiều món).
+  const cleanItem = (entry) => ({
+    product: squash(entry.product, NAME_LIMIT),
+    type: squash(entry.type, NAME_LIMIT),
+    price: validPrice(entry.price),
+    condition: CONDITIONS.includes(entry.condition) ? entry.condition : 'unknown',
+    marketEstimate: validPrice(entry.marketEstimate),
+    verdict: VERDICTS.includes(entry.verdict) ? entry.verdict : 'unknown',
+  });
+
+  const cleanItems = (list) =>
+    (Array.isArray(list) ? list : [])
+      .filter(Boolean)
+      .map(cleanItem)
+      .filter((item) => item.product && item.price)
+      .slice(0, MAX_ITEMS_PER_POST);
+
   /** Đọc trả lời: Map số bài -> câu trả lời đã làm sạch, hoặc null nếu sai dạng. */
   function parseAnswers(text, size) {
     let parsed;
@@ -124,18 +168,16 @@
     parsed.forEach((entry) => {
       const id = entry && entry.id;
       if (!Number.isInteger(id) || id < 0 || id >= size || answers.has(id)) return;
+      const multiple = entry.multiple === true;
       answers.set(id, {
+        ...cleanItem(entry),
         isSale: entry.isSale !== false,
-        multiple: entry.multiple === true,
-        product: squash(entry.product, NAME_LIMIT),
-        type: squash(entry.type, NAME_LIMIT),
-        price: validPrice(entry.price),
-        condition: CONDITIONS.includes(entry.condition) ? entry.condition : 'unknown',
+        multiple,
         conditionNote: squash(entry.conditionNote, NOTE_LIMIT),
-        marketEstimate: validPrice(entry.marketEstimate),
-        verdict: VERDICTS.includes(entry.verdict) ? entry.verdict : 'unknown',
         reason: squash(entry.reason, REASON_LIMIT),
         category: group.BIG_GROUPS.includes(entry.category) ? entry.category : '',
+        // Luôn là mảng khi bài nhiều món, kể cả rỗng, để bài không bị hỏi lại mãi.
+        ...(multiple ? { items: cleanItems(entry.items) } : {}),
       });
     });
     return answers.size > 0 ? answers : null;
@@ -151,19 +193,33 @@
     return { verdict: verdict === 'good' && condition === 'damaged' ? 'fair' : verdict, confidence: 'history', reference: stats.median };
   }
 
+  // So một món với lịch sử giá của đúng loại đó (nếu có); trả về món kèm kết luận và mốc.
+  function judgeItem(item, statsByName) {
+    const { type, verdict: aiVerdict, ...rest } = item;
+    const stats = type ? statsByName.get(type.toLowerCase()) : undefined;
+    const judged = judge({ price: item.price, stats, aiVerdict, marketEstimate: item.marketEstimate, condition: item.condition });
+    const summary = stats && { count: stats.basisCount, median: stats.median, low: stats.low, high: stats.high };
+    return { ...rest, ...judged, type: stats ? stats.group : '', ...(summary ? { stats: summary } : {}) };
+  }
+
+  // Món đại diện: hời trước, mốc từ lịch sử đáng tin hơn AI ước lượng, rồi rẻ hơn mốc nhiều hơn.
+  function bestItem(items) {
+    const isGuess = (item) => Number(item.confidence !== 'history');
+    const ratio = (item) => sale.priceRatio(item) ?? 1;
+    return [...items].sort((a, b) => ITEM_RANK[a.verdict] - ITEM_RANK[b.verdict] || isGuess(a) - isGuess(b) || ratio(a) - ratio(b))[0];
+  }
+
   function analysisOf(listing, answer, statsByName, now, model) {
     const base = { listedPrice: listing.price, analyzedAt: now, model };
     if (!answer) {
       return { ...base, isSale: true, product: '', price: listing.price, condition: 'unknown', verdict: 'unknown', confidence: 'ai', reason: 'AI không trả lời cho bài này' };
     }
-    const { type, multiple, verdict: aiVerdict, ...rest } = answer;
-    const price = answer.price || listing.price;
-    const stats = type ? statsByName.get(type.toLowerCase()) : undefined;
-    const judged = multiple
-      ? { verdict: 'unknown', confidence: 'ai', reference: null }
-      : judge({ price, stats, aiVerdict, marketEstimate: answer.marketEstimate, condition: answer.condition });
-    const summary = stats && { count: stats.basisCount, median: stats.median, low: stats.low, high: stats.high };
-    return { ...base, ...rest, ...judged, price, multiple, type: stats ? stats.group : '', ...(summary && !multiple ? { stats: summary } : {}) };
+    if (!answer.multiple) return { ...base, ...answer, ...judgeItem({ ...answer, price: answer.price || listing.price }, statsByName) };
+    const items = answer.items.map((item) => judgeItem(item, statsByName));
+    const best = bestItem(items);
+    // Không đọc được món nào: giữ mô tả chung của bài, không kết luận giá.
+    const stand = best || { price: answer.price || listing.price, type: '', verdict: 'unknown', confidence: 'ai', reference: null };
+    return { ...base, ...answer, ...stand, items };
   }
 
   async function ask({ batch, history, now, usage, settings, rules, fetchImpl, shrinkImage }) {
