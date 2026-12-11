@@ -70,6 +70,22 @@
     return h('div', { class: `chip ${verdict.tone}`, text: [verdict.label, difference(row.analysis)].filter(Boolean).join(' · ') });
   }
 
+  const itemsOf = (analysis) => (analysis && analysis.items) || [];
+
+  // "5 món, 2 hời"; bài nhiều món chưa tách được thì chỉ ghi "Nhiều món".
+  function itemsNote(analysis) {
+    const items = itemsOf(analysis);
+    if (items.length === 0) return analysis && analysis.multiple ? 'Nhiều món' : '';
+    const good = items.filter((item) => item.verdict === 'good').length;
+    return `${items.length} món${good ? `, ${good} hời` : ''}`;
+  }
+
+  // Bài nhiều món: giá lớn trên đầu là của món đại diện, chỉ gọi là "hời" khi đúng là hời.
+  function priceLabel({ analysis, verdict }) {
+    if (itemsOf(analysis).length < 2) return 'Giá bán';
+    return verdict === 'good' ? 'Giá món hời nhất' : 'Giá một món trong bài';
+  }
+
   // Giao diện ảnh lớn đọc thêm: hạng thẻ theo mức hời, tem giảm giá và tên nhóm.
   function cardData(row) {
     const cheaper = difference(row.analysis);
@@ -84,7 +100,7 @@
       listing.groupName,
       root.AppFormat.formatAgo(ctx.now - listing.firstSeenAt),
       analysis && analysis.confidence === 'ai' && row.verdict !== 'unknown' ? 'AI ước lượng' : '',
-      analysis && analysis.multiple ? 'Nhiều món' : '',
+      itemsNote(analysis),
     ];
     const image = listing.imageUrl ? h('img', { src: listing.imageUrl, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onError: (event) => event.target.remove() }) : null;
     return h(
@@ -166,12 +182,31 @@
     return 'Chưa có mốc giá để so.';
   }
 
+  // Từng món của bài bán nhiều món, mỗi món một kết luận giá.
+  function itemsCard(analysis) {
+    const { h } = root.AppDom;
+    const { formatMoney } = root.AppFormat;
+    const items = itemsOf(analysis);
+    if (items.length === 0) return null;
+    const line = (item) => {
+      const notes = [CONDITIONS[item.condition], item.reference ? `thường ${formatMoney(item.reference)}` : '', item.reference && item.confidence === 'ai' ? 'AI ước lượng' : ''];
+      return h(
+        'li',
+        { class: 'sale-item' },
+        h('div', { class: 'row-main' }, h('div', { text: item.product }), h('div', { class: 'secondary small', text: notes.filter(Boolean).join(' · ') })),
+        h('div', { class: 'row-side' }, h('div', { class: 'row-price', text: formatMoney(item.price) }), chip({ verdict: item.verdict, analysis: item }))
+      );
+    };
+    return h('section', { class: 'card' }, h('h3', { class: 'card-label', text: `Từng món (${items.length})` }), h('ul', { class: 'sale-items' }, items.map(line)));
+  }
+
   function analysisCards(ctx, row) {
     const { h } = root.AppDom;
     const { analysis } = row;
     if (!analysis) return [h('p', { class: 'notice', text: waitingReason(ctx.state.alertSettings.ai) })];
     const condition = [CONDITIONS[analysis.condition] || 'Chưa rõ', analysis.conditionNote].filter(Boolean).join(' · ');
     return [
+      itemsCard(analysis),
       h('section', { class: 'card' }, h('h3', { class: 'card-label', text: 'Tình trạng' }), h('p', { text: condition })),
       h('section', { class: 'card' }, h('h3', { class: 'card-label', text: 'Đánh giá' }), analysis.reason ? h('p', { text: analysis.reason }) : null, h('p', { class: 'secondary small', text: referenceText(analysis) })),
     ];
@@ -191,7 +226,7 @@
       h('h2', { class: 'detail-title', text: nameOf(row) }),
       h('p', { class: 'secondary', text: seller.filter(Boolean).join(' · ') }),
       root.AppDetail.gallery(listing),
-      h('section', { class: 'card' }, h('h3', { class: 'card-label', text: 'Giá bán' }), h('p', { class: 'row-price', text: root.AppFormat.formatMoney(priceOf(row)) })),
+      h('section', { class: 'card' }, h('h3', { class: 'card-label', text: priceLabel(row) }), h('p', { class: 'row-price', text: root.AppFormat.formatMoney(priceOf(row)) })),
       analysisCards(ctx, row),
       h('section', { class: 'card' }, h('h3', { class: 'card-label', text: 'Nội dung bài' }), h('p', { class: 'sale-text', text: listing.text })),
       open ? h('button', { type: 'button', class: 'btn wide', onClick: open }, icon('external', 15), 'Mở trên Facebook') : null,

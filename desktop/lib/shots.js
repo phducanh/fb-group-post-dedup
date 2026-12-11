@@ -88,6 +88,14 @@ function demoSales(now) {
     make(202, 'Loa Marshall Emberton', 2100000, { condition: 'used', verdict: 'fair', confidence: 'ai', reference: 2200000, reason: 'Ngang mặt bằng đồ đã dùng.' }),
     make(203, 'Fuji X100V', 31000000, { condition: 'new', verdict: 'high', confidence: 'ai', reference: 26000000, reason: 'Cao hơn mặt bằng.' }),
     make(204, 'Ống kính Sigma 56mm f1.4 ngàm E', 6200000, null),
+    make(205, 'Thanh lý phụ kiện máy ảnh', 900000, {
+      product: 'Chân máy Benro', price: 900000, multiple: true, condition: 'used', verdict: 'good', confidence: 'history', reference: 1500000, type: 'Chân máy Benro', stats: { count: 3, median: 1500000, low: 1300000, high: 1700000 }, reason: 'Chân máy đang rẻ, đèn flash ngang giá.',
+      items: [
+        { product: 'Chân máy Benro', price: 900000, condition: 'used', verdict: 'good', confidence: 'history', reference: 1500000 },
+        { product: 'Đèn flash Godox V860', price: 2500000, condition: 'like-new', verdict: 'fair', confidence: 'ai', reference: 2600000 },
+        { product: 'Túi máy ảnh', price: 200000, condition: 'unknown', verdict: 'unknown', confidence: 'ai', reference: null },
+      ],
+    }),
   ];
   return {
     saleListings: Object.fromEntries(rows.map(({ listing }) => [listing.key, listing])),

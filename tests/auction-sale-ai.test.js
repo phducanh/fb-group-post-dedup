@@ -182,3 +182,72 @@ test('automatic sale calls stay about a minute apart', async () => {
   assert.equal(later.pass.called, true);
   assert.equal(later.pass.usage.saleAt, NOW);
 });
+
+const itemOf = (extra) => ({ product: 'DX Gao King', type: TYPE, price: 950000, condition: 'used', marketEstimate: 900000, verdict: 'fair', ...extra });
+const multiAnswer = (items) => gemini([answerOf({ multiple: true, type: '', items })]);
+
+test('each item of a multi-item post is judged and the best deal stands for the post', async () => {
+  const items = [itemOf(), itemOf({ price: 600000 }), itemOf({ product: 'Gao Falcon', type: '', price: 100000, verdict: 'unknown' })];
+
+  const { pass } = await run({}, multiAnswer(items));
+  const analysis = pass.analyses['1:1'];
+
+  assert.deepEqual(analysis.items.map((item) => item.verdict), ['fair', 'good', 'unknown']);
+  assert.equal(analysis.verdict, 'good');
+  assert.equal(analysis.price, 600000);
+  assert.equal(analysis.reference, 1000000);
+  assert.equal(analysis.confidence, 'history');
+  assert.equal(analysis.stats.count, 5);
+});
+
+test('a deal backed by price history beats a cheaper looking AI guess', async () => {
+  const guess = itemOf({ product: 'Gao Wolf', type: '', price: 100000, marketEstimate: 900000, verdict: 'good' });
+
+  const { pass } = await run({}, multiAnswer([guess, itemOf({ price: 700000 })]));
+
+  assert.equal(pass.analyses['1:1'].product, 'DX Gao King');
+});
+
+test('one overpriced item does not hide a post whose other items cannot be judged', async () => {
+  const items = [itemOf({ price: 3000000 }), itemOf({ product: 'Gao Bear', type: '', verdict: 'unknown' })];
+
+  const { pass } = await run({}, multiAnswer(items));
+
+  assert.equal(pass.analyses['1:1'].verdict, 'unknown');
+});
+
+test('items without a name or a usable price are dropped', async () => {
+  const items = [itemOf({ price: 0 }), itemOf({ product: '' }), null, itemOf({ price: 600000 })];
+
+  const { pass } = await run({}, multiAnswer(items));
+
+  assert.equal(pass.analyses['1:1'].items.length, 1);
+});
+
+test('a single item post keeps no item list', async () => {
+  const { pass } = await run({}, gemini([answerOf({ items: [itemOf()] })]));
+
+  assert.equal(pass.analyses['1:1'].items, undefined);
+});
+
+test('multi-item posts analysed before items existed are asked again, after the new posts', () => {
+  const listings = [listing('1:old'), listing('1:done', { authorName: 'B' }), listing('1:new', { authorName: 'C', firstSeenAt: NOW - DAY })];
+  const analyses = {
+    '1:old': { listedPrice: 500000, multiple: true },
+    '1:done': { listedPrice: 500000, multiple: true, items: [] },
+  };
+
+  const waiting = saleAi.pendingListings(listings, analyses);
+
+  assert.deepEqual(waiting.map((item) => item.key), ['1:new', '1:old']);
+});
+
+test('the prompt asks for every item and carries the whole stored post', async () => {
+  const text = `Pass ${'x'.repeat(1000)} Gao Tiger 200k`;
+
+  const { requests } = await run({ listings: [listing('1:1', { text })] });
+  const prompt = JSON.parse(requests[0].body).contents[0].parts[0].text;
+
+  assert.match(prompt, /"items"/);
+  assert.match(prompt, /Gao Tiger 200k/);
+});
