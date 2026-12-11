@@ -4,6 +4,7 @@
 #   -RestartOnly : chỉ thoát và mở lại bản đã cài
 param([switch]$SkipBuild, [switch]$RestartOnly)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Set-Location (Join-Path $PSScriptRoot '..')
 
 $Built = 'out\BidWatch-win32-x64'
@@ -26,7 +27,15 @@ function Start-BidWatch {
   foreach ($name in 'ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'VSCODE_INSPECTOR_OPTIONS') {
     Remove-Item "Env:$name" -ErrorAction SilentlyContinue
   }
-  Start-Process -FilePath $Exe -WorkingDirectory $Target
+  try {
+    Start-Process -FilePath $Exe -WorkingDirectory $Target
+  } catch {
+    if ($_.Exception.Message -match 'Application Control') {
+      [Console]::Error.WriteLine("Windows (Smart App Control) chặn $Exe vì file chưa được ký. Đã cài xong nhưng không mở được: cần ký BidWatch.exe hoặc tắt Smart App Control.")
+      exit 1
+    }
+    throw
+  }
 }
 
 if ($RestartOnly) {

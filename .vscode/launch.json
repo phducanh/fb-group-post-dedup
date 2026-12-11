@@ -17,6 +17,7 @@
       "cwd": "${workspaceFolder}/desktop",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "package:win"],
+      "autoAttachChildProcesses": false,
       "console": "integratedTerminal"
     },
     {
@@ -26,6 +27,7 @@
       "cwd": "${workspaceFolder}/desktop",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "install-app:win"],
+      "autoAttachChildProcesses": false,
       "console": "integratedTerminal"
     },
     {
@@ -35,6 +37,7 @@
       "cwd": "${workspaceFolder}/desktop",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "restart-app:win"],
+      "autoAttachChildProcesses": false,
       "console": "integratedTerminal"
     },
     {

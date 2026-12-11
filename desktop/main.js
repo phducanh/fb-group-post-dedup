@@ -64,6 +64,11 @@ const ICON_PNG = path.join(__dirname, 'assets', 'icon.png');
   (name) => app.commandLine.appendSwitch(name)
 );
 
+// Windows tắt "Animation effects" (rất hay gặp: Performance Options, máy ảo, Remote Desktop) thì Chromium báo
+// prefers-reduced-motion: reduce và mọi hiệu ứng của giao diện bị tắt. Trên Windows đó là tuỳ chọn hiệu năng chứ
+// không phải lựa chọn trợ năng như "Reduce motion" của macOS, nên chỉ trên Windows ta bỏ qua nó.
+if (process.platform === 'win32') app.commandLine.appendSwitch('force-prefers-no-reduced-motion');
+
 // desktop/ext do `npm run stage` (tự chạy trước start/smoke/package) chép từ extension.
 const extRoot = path.join(__dirname, 'ext');
 const log = (message) => console.error(`[app] ${message}`);
