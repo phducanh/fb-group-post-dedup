@@ -14,7 +14,8 @@ if ($env:BIDWATCH_SIGN_CERT) { $certs = @($certs | Where-Object { $_.Thumbprint 
 if ($certs.Count -eq 0) {
   # Chưa có chứng chỉ: dùng nguyên electron.exe gốc, chỉ đổi tên. File gốc không ký nhưng Smart App Control
   # cho chạy nhờ uy tín của chính file đó (theo nội dung), nên bản sao không sửa byte nào cũng chạy được.
-  # App vẫn chạy đúng vì Electron nạp code từ resources\ bất kể tên exe; chỉ icon và mô tả trong Task Manager là của Electron.
+  # App vẫn chạy đúng vì Electron nạp code từ resources\ bất kể tên exe; chỉ icon của file exe và mô tả trong Task Manager là của Electron
+  # (icon cửa sổ, taskbar và lối tắt đặt riêng ở lib\win-icon.js).
   Copy-Item 'node_modules\electron\dist\electron.exe' $Exe -Force
   Write-Host 'Chưa có chứng chỉ ký mã: dùng nguyên electron.exe gốc làm BidWatch.exe.'
   exit 0

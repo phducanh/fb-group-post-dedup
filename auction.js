@@ -15,6 +15,7 @@
     parseAuctionPost,
     textKey,
     bodyKey,
+    tidyPostText,
     mergeSkipped,
     pickPostImage,
     pickPostImages,
@@ -210,9 +211,11 @@
   function postText(post) {
     const messages = [...post.querySelectorAll(MESSAGE_SELECTORS)]
       .filter((node) => belongsTo(node, post))
+      // Các khối nội dung có thể lồng nhau: chỉ đọc khối ngoài cùng, không thì bài bị lặp đôi.
+      .filter((node, _index, all) => !all.some((other) => other !== node && other.contains(node)))
       .map((node) => node.innerText.trim())
       .filter(Boolean);
-    if (messages.length > 0) return messages.join('\n');
+    if (messages.length > 0) return tidyPostText(messages.join('\n'));
 
     let longest = '';
     post.querySelectorAll('div[dir="auto"]').forEach((node) => {
@@ -220,7 +223,7 @@
       const text = node.innerText || '';
       if (text.length > longest.length) longest = text;
     });
-    return longest;
+    return tidyPostText(longest);
   }
 
   function imageCandidates(post) {
@@ -526,6 +529,15 @@
     return true;
   }
 
+  // Bản đọc mới có đủ bằng bản đã lưu? Bản lưu cũ có thể dài hơn chỉ vì bị lặp đôi hoặc dính nút "Ẩn bớt".
+  function isAtLeastAsFull(text, old) {
+    if (!old || text.length >= (old.textLength || 0)) return true;
+    const stored = String(old.text || '');
+    const tidied = tidyPostText(stored);
+    if (tidied !== stored) return text.length >= tidied.length;
+    return Boolean(old.bodyKey) && [bodyKey(text), bodyKey(`${text}\n${text}`)].includes(old.bodyKey);
+  }
+
   function mergeRecord(old, next, now) {
     const firstSeenAt = (old && old.firstSeenAt) || now;
     const merged = {
@@ -553,7 +565,7 @@
       lots: mergeLots(old && old.lots, next.lots),
     };
     // Bản bị cắt "Xem thêm" ngắn hơn: chỉ cập nhật khi đọc được nội dung dài bằng/hơn trước.
-    if (!old || next.text.length >= (old.textLength || 0)) {
+    if (isAtLeastAsFull(next.text, old)) {
       const parsed = parseAuctionPost(next.text, firstSeenAt);
       Object.assign(merged, {
         title: parsed.title,

@@ -1,5 +1,6 @@
-"""Vẽ icon app BidWatch (đồng hồ bấm giờ đang đếm ngược): assets/icon.png (1024px) và assets/icon.icns."""
+"""Vẽ icon app BidWatch (đồng hồ bấm giờ đang đếm ngược): assets/icon.png (1024px), assets/icon.ico (Windows) và assets/icon.icns (chỉ tạo được trên macOS)."""
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -14,6 +15,7 @@ TOP = (251, 146, 60)
 BOTTOM = (220, 38, 38)
 WHITE = (255, 255, 255, 255)
 ICONSET_SIZES = (16, 32, 64, 128, 256, 512, 1024)
+ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 OUT_DIR = Path(__file__).resolve().parent.parent / "assets"
 # Vẽ hình ở độ phân giải gấp chừng này lần rồi thu nhỏ để viền mượt (ImageDraw không khử răng cưa).
 SUPERSAMPLE = 4
@@ -66,11 +68,14 @@ def stopwatch() -> Image.Image:
     return layer.resize((BODY, BODY), Image.LANCZOS)
 
 
-def draw_master() -> Image.Image:
+def draw_body() -> Image.Image:
     body = gradient()
     body.alpha_composite(stopwatch())
     body.putalpha(ImageChops.multiply(body.getchannel("A"), squircle_mask()))
+    return body
 
+
+def draw_master(body: Image.Image) -> Image.Image:
     canvas = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
     shadow = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
     shadow.paste((0, 0, 0, 90), (MARGIN, MARGIN + 14), squircle_mask())
@@ -81,8 +86,14 @@ def draw_master() -> Image.Image:
 
 def main() -> None:
     OUT_DIR.mkdir(exist_ok=True)
-    master = draw_master()
+    body = draw_body()
+    master = draw_master(body)
     master.save(OUT_DIR / "icon.png")
+    # Windows không chừa lề như macOS: dùng hình bo góc tràn khung để icon không bị nhỏ trên taskbar.
+    body.save(OUT_DIR / "icon.ico", sizes=[(size, size) for size in ICO_SIZES])
+    if sys.platform != "darwin":
+        print("Bỏ qua icon.icns: cần iconutil của macOS.")
+        return
     with tempfile.TemporaryDirectory() as tmp:
         iconset = Path(tmp) / "icon.iconset"
         iconset.mkdir()

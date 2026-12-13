@@ -74,6 +74,8 @@ $Shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\BidWat
 $Link = (New-Object -ComObject WScript.Shell).CreateShortcut($Shortcut)
 $Link.TargetPath = $Exe
 $Link.WorkingDirectory = $Target
+# BidWatch.exe có thể mang icon Electron (xem sign-win.ps1) nên lối tắt trỏ tới icon riêng của app.
+$Link.IconLocation = (Join-Path $Target 'resources\app\assets\icon.ico') + ',0'
 $Link.Save()
 
 Start-BidWatch

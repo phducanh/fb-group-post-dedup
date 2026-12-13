@@ -16,6 +16,7 @@ const { createThumbStore } = require('./lib/thumb-store.js');
 const { createPhotoSearch } = require('./lib/photo-search.js');
 const { createHost } = require('./lib/host-electron.js');
 const { createTray } = require('./lib/tray.js');
+const { APP_ID, useWindowIcon, repairShortcuts } = require('./lib/win-icon.js');
 const { createBackups } = require('./lib/backups.js');
 const { createBrowsers } = require('./lib/browsers.js');
 const { createCommentPoster } = require('./lib/comment-poster.js');
@@ -58,6 +59,7 @@ const THUMB_SIZE = { maxEdge: 320, quality: 70 };
 const TRAY_KEYS = ['auctions', 'auctionWatch', 'auctionMyBids'];
 const NOTIFICATION_SETTINGS_URL = 'x-apple.systempreferences:com.apple.Notifications-Settings.extension';
 const ICON_PNG = path.join(__dirname, 'assets', 'icon.png');
+const ICON_ICO = path.join(__dirname, 'assets', 'icon.ico');
 
 // Cửa sổ quét ẩn vẫn phải chạy timer và vẽ như bình thường.
 ['disable-renderer-backgrounding', 'disable-backgrounding-occluded-windows', 'disable-background-timer-throttling'].forEach(
@@ -68,6 +70,14 @@ const ICON_PNG = path.join(__dirname, 'assets', 'icon.png');
 // prefers-reduced-motion: reduce và mọi hiệu ứng của giao diện bị tắt. Trên Windows đó là tuỳ chọn hiệu năng chứ
 // không phải lựa chọn trợ năng như "Reduce motion" của macOS, nên chỉ trên Windows ta bỏ qua nó.
 if (process.platform === 'win32') app.commandLine.appendSwitch('force-prefers-no-reduced-motion');
+
+// Scrollbar của Windows luôn hiện và chiếm chỗ (macOS thì tự ẩn): ẩn ở mọi cửa sổ, vẫn cuộn được bằng chuột/phím.
+if (process.platform === 'win32') app.commandLine.appendSwitch('hide-scrollbars');
+
+if (process.platform === 'win32') {
+  useWindowIcon({ app, iconPath: ICON_ICO });
+  if (app.isPackaged) app.setAppUserModelId(APP_ID);
+}
 
 // desktop/ext do `npm run stage` (tự chạy trước start/smoke/package) chép từ extension.
 const extRoot = path.join(__dirname, 'ext');
@@ -465,6 +475,10 @@ async function boot() {
   refreshTray();
   if (!IS_DEV) keepThumbnails();
   if (app.dock && fs.existsSync(ICON_PNG)) app.dock.setIcon(ICON_PNG);
+  if (process.platform === 'win32' && app.isPackaged) {
+    const startMenu = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+    repairShortcuts({ shell, folders: [startMenu, app.getPath('desktop')], exePath: process.execPath, iconPath: ICON_ICO, log });
+  }
   // Mở cùng macOS thì chỉ chạy nền, không bật cửa sổ.
   if (!app.getLoginItemSettings().wasOpenedAtLogin) showDashboard();
 }

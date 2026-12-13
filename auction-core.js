@@ -39,7 +39,7 @@
     /^(?:[^a-z0-9#]+|(?:phien\s+)?(?:dau\s*gia|auction|auc|bidding|bid|dg|thanh ly|pass|sale)(?![a-z])|(?:phien|so|lan|#)\s*\d+(?![\d.,]*\s*(?:k|tr|trieu|cu|m)(?![a-z]))|#[a-z_]+|mo phien(?![a-z])|(?:ne|nhe)(?![a-z]))/;
   // Dòng chỉ có thông tin phiên, không phải tên món.
   const PRODUCT_META_LINE_PATTERN =
-    /^(chi chot|chot don|chu y|vui long|doc ki|nha em|cam ket|cam on|da duoc ad|ad cap phep|gia|buoc|nhay|ket thuc|end|start|deadline|het|chot|luu y|note|ai|ib|inbox|ship|phi|moi|quy dinh|luat|thoi gian|time|kt|stk|tk|lien he|sdt|zalo|cod|bao hanh|tinh trang|mo ta|size|khoi diem|gkd|min|mua ngay|mua dut|dut|bin|hien tai|cao nhat|bank)(?![a-z])/;
+    /^(neu|bat ke|giao hang|giao dich|van chuyen|gia han|chi chot|chot don|chu y|vui long|doc ki|nha em|cam ket|cam on|da duoc ad|ad cap phep|gia|buoc|nhay|ket thuc|end|start|deadline|het|chot|luu y|note|ai|ib|inbox|ship|phi|moi|quy dinh|luat|thoi gian|time|kt|stk|tk|lien he|sdt|zalo|cod|bao hanh|tinh trang|mo ta|size|khoi diem|gkd|min|mua ngay|mua dut|dut|bin|hien tai|cao nhat|bank)(?![a-z])/;
   // Phần thông tin phiên viết liền sau tên món trên cùng một dòng.
   const PRODUCT_META_PATTERN =
     /(?:^|[^a-z])(gia khoi diem|gia khoi dau|khoi diem|gkd|gia start|buoc gia|buoc nhay|buoc|nhay|ket thuc|het gio|end|deadline|start|gia mua ngay|mua ngay|mua dut|dau 0|dau gia tu)(?![a-z])/;
@@ -51,6 +51,8 @@
   // Câu miễn trách nhiệm ghi sau tình trạng ở mọi bài của nhóm: không phải tình trạng của món.
   const CONDITION_BOILERPLATE_PATTERN =
     /(?:co bao hanh hu|hu gay do van chuyen|do dac nhu hinh|tinh trang so bo|\(co the thieu|sau khi het gio|toi da \d+\s*p|(?<![a-z])tia(?![a-z]))/;
+  // Mẫu bài mở đầu bằng câu nội quy này ghi các gạch đầu dòng không nhãn: tên món, rồi tình trạng, rồi giá.
+  const RULES_TEMPLATE_PATTERN = /^[^a-z0-9]*neu (?:san pham|sp|hang) khong dung mo ta/;
   const CONDITION_WORDING_PATTERN =
     /(?:^|[^a-z0-9])((?:new|moi)\s*\d{2,3}\s*%|like\s*new|likenew|new\s*seal|nguyen\s*seal|sealed|da qua su dung|hang cu|second\s*hand)(?![a-z])/;
   // Đoạn đầu bài đủ ổn định giữa bản bị cắt "Xem thêm" và bản đầy đủ.
@@ -603,6 +605,21 @@
     return folded;
   }
 
+  // Các gạch đầu dòng giữa câu nội quy của mẫu bài và thông tin phiên: [tên món, tình trạng, ...].
+  // Dòng không có gạch là phần xuống dòng của gạch phía trên.
+  function templateBullets(lines) {
+    const rules = lines.findIndex((line) => RULES_TEMPLATE_PATTERN.test(foldSameLength(line)));
+    const bullets = [];
+    if (rules < 0) return bullets;
+    for (const line of lines.slice(rules + 1)) {
+      const bullet = line.replace(CONDITION_BULLET_PATTERN, '');
+      if (PRODUCT_META_LINE_PATTERN.test(foldSameLength(bullet))) break;
+      if (bullet !== line) bullets.push(bullet);
+      else if (bullets.length > 0) bullets[bullets.length - 1] += ` ${line}`;
+    }
+    return bullets;
+  }
+
   /**
    * Tên sản phẩm đem bid. Ưu tiên dòng có nhãn ("Tên SP: ...", "Sản phẩm: ..."); không có thì
    * lấy dòng đầu tiên còn chữ sau khi bỏ nhãn đấu giá ("Bid", "[ĐẤU GIÁ]", "Phiên 3") và cắt
@@ -622,6 +639,12 @@
         const value = cleanProduct(line.slice(match[0].length));
         if (value) return value;
       }
+    }
+
+    const [templateName = ''] = templateBullets(lines);
+    if (templateName && !LOT_LINE_PATTERN.test(normalize(templateName))) {
+      const value = cleanProduct(templateName);
+      if (value) return value;
     }
 
     for (const line of lines.slice(0, PRODUCT_SEARCH_LINES)) {
@@ -694,6 +717,16 @@
     return bullets;
   }
 
+  // Mẫu "Nếu sản phẩm không đúng mô tả...": sau tên món, các gạch đầu dòng còn lại là tình trạng.
+  function templateConditions(lines) {
+    return templateBullets(lines)
+      .slice(1)
+      .filter((bullet) => !LOT_LINE_PATTERN.test(normalize(bullet)))
+      .map(cleanCondition)
+      .filter(Boolean)
+      .map((value) => ({ value, folded: foldSameLength(value) }));
+  }
+
   /**
    * Mọi tình trạng hàng ghi trong bài (mới/cũ, % mới, ...), theo thứ tự xuất hiện, không lặp.
    * Dòng có nhãn ("Tình trạng: ...", cả khi nhãn nằm giữa dòng của một suất) lấy nguyên giá trị;
@@ -705,10 +738,11 @@
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
-    const labelled = lines.flatMap((line, index) => [
+    const withLabel = lines.flatMap((line, index) => [
       ...labelledConditions(line),
       ...preliminaryConditions(lines, index),
     ]);
+    const labelled = withLabel.length > 0 ? withLabel : templateConditions(lines);
     const found = [];
     const add = (entry) => {
       if (!found.some((other) => other.folded === entry.folded)) found.push(entry);
@@ -811,6 +845,28 @@
   // Dấu vân tay của cả nội dung, để phân biệt các bài mở đầu giống nhau (shop dùng chung một mẫu).
   function bodyKey(text) {
     return hashOf(comparableText(text));
+  }
+
+  // Nội dung lưu nguyên văn nên có thể ở cả hai dạng Unicode (dựng sẵn / tổ hợp).
+  const COLLAPSE_BUTTON_PATTERN = new RegExp(
+    String.raw`\s*(?:${'Ẩn bớt'.normalize('NFC')}|${'Ẩn bớt'.normalize('NFD')}|See less)\s*$`, 'i'
+  );
+
+  /**
+   * Bỏ nút "Ẩn bớt" và bản lặp lại của cả bài (Facebook lồng hai khối nội dung vào nhau). Bản lặp có thể bị
+   * cắt giữa chừng vì nội dung lưu có giới hạn, khi đó phải đủ dài mới coi là lặp. Không có gì để bỏ thì trả
+   * lại nguyên văn.
+   */
+  function tidyPostText(text) {
+    const source = String(text || '');
+    const original = source.split('\n');
+    const lines = original.map((line) => line.replace(COLLAPSE_BUTTON_PATTERN, (found) => (found.trim() ? '' : found)));
+    for (let at = lines.indexOf(lines[0], 1); at > 0; at = lines.indexOf(lines[0], at + 1)) {
+      const head = lines.slice(0, at).join('\n').trim();
+      const tail = lines.slice(at).join('\n').trim();
+      if (tail && (tail === head || (tail.length >= TEXT_KEY_LENGTH && head.startsWith(tail)))) return head;
+    }
+    return lines.some((line, index) => line !== original[index]) ? lines.join('\n').trim() : source;
   }
 
   // Nội dung để so hai bản đọc của một bài: bỏ dấu, ký tự đặc biệt và nút "Xem thêm" / "Ẩn bớt".
@@ -982,6 +1038,7 @@
     highestPrice,
     textKey,
     bodyKey,
+    tidyPostText,
     comparableText,
     pickPostImage,
     pickPostImages,

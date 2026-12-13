@@ -6,7 +6,7 @@
 (function (root) {
   const isNode = typeof module !== 'undefined' && module.exports;
   const core = isNode ? require('./auction-core.js') : root.AuctionCore;
-  const { normalize, parseAmount, parseDeadline, isAuctionPost, productName, textKey, bodyKey, comparableText, compareNewest, DEFAULT_MAX_POSTS } = core;
+  const { normalize, parseAmount, parseDeadline, isAuctionPost, productName, textKey, bodyKey, comparableText, tidyPostText, compareNewest, DEFAULT_MAX_POSTS } = core;
   // Cách so bài trùng của bảng tin (cụm 3 từ).
   const { buildFingerprint, similarity } = isNode ? require('./core.js') : root.DedupCore;
 
@@ -103,7 +103,7 @@
   // Đọc lại một bài: giữ lần thấy đầu, bản đầy đủ của nội dung (bài đã sửa thì lấy bản mới) và ảnh đã có.
   function combine(old, next) {
     if (!old) return next;
-    const fuller = isCutCopy(next.text, old.text) ? old : next;
+    const fuller = isCutCopy(next.text, tidyPostText(old.text)) ? old : next;
     const images = next.imageUrls && next.imageUrls.length > 0 ? next : old;
     return {
       ...old,

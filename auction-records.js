@@ -407,8 +407,14 @@
     return result;
   }
 
+  // Bài lưu từ bản đọc cũ có thể bị lặp đôi hoặc dính nút "Ẩn bớt".
+  function tidyStored(record) {
+    const text = core.tidyPostText(record.text);
+    return !record.text || text === record.text ? record : { ...record, text, textLength: text.length };
+  }
+
   function reparse(stored, sample) {
-    const record = rereadStored(stored);
+    const record = rereadStored(tidyStored(stored));
     // Tên sản phẩm luôn tính lại bằng bộ đọc hiện tại, từ nội dung đầy đủ nhất đang có.
     // Bài mới đọc được phần đầu thì phần đó thường là nội quy, không đoán tên món từ đó.
     const source = record.text || (sample && sample.text) || '';

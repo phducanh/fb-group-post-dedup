@@ -1023,3 +1023,43 @@ test('"Thời gian: 21h ngày 5/11" is a deadline when no end keyword is present
   assert.equal(parseDeadline('Thời gian: 21h ngày 5/11/2024 tỉa 5p vô hạn', REFERENCE).at, at(2024, 11, 5, 21));
   assert.equal(parseDeadline('Thời gian bảo hành 3 tháng\nKết thúc 22h 6/11/2024', REFERENCE).at, at(2024, 11, 6, 22));
 });
+
+const { tidyPostText } = require('../auction-core.js');
+const RULES_POST = [
+  'ĐẤU GIÁ',
+  'Nếu sản phẩm không đúng mô tả, thì sẽ bù đắp hợp lý hoặc thu hồi sản phẩm. Giao hàng trong vòng 24h từ khi thanh toán.',
+  '- Dx cung kiếm',
+  'Gao',
+  '- Hàng Nhật, cung hỏng âm',
+  'Khá đẹp',
+  '- Khởi điểm: 300k',
+  '- Bước giá tối thiểu: 50k',
+  '- Mua đứt: 1300k',
+  '- Kết thúc: 21h00 ngày 14.12.2026',
+  '- Giao dịch: ship COD, chuyển khoản.',
+].join('\n');
+
+test('a post opening with the house rules takes its name and condition from the bullets below', () => {
+  assert.equal(productName(RULES_POST), 'Dx cung kiếm Gao');
+  assert.deepEqual(conditionsOf(RULES_POST), ['Hàng Nhật, cung hỏng âm Khá đẹp']);
+});
+
+test('tidyPostText drops the collapse button and the repeated copy, even a cut one', () => {
+  const doubled = `${RULES_POST} Ẩn bớt\n${RULES_POST} Ẩn bớt`;
+  assert.equal(tidyPostText(doubled), RULES_POST);
+  assert.equal(tidyPostText(doubled.normalize('NFD')), RULES_POST.normalize('NFD'));
+  assert.equal(tidyPostText(doubled.slice(0, RULES_POST.length + 150)), RULES_POST);
+});
+
+test('tidyPostText leaves other posts untouched', () => {
+  for (const text of ['', 'Gao \n 100k ', 'Bid\nGao cọp\nBid\nGao gấu']) assert.equal(tidyPostText(text), text);
+});
+
+test('reparseFromSample cleans a post stored twice over', () => {
+  const text = `${RULES_POST} Ẩn bớt\n${RULES_POST} Ẩn bớt`;
+  const record = { key: 'g:rules', firstSeenAt: REFERENCE, text, textLength: text.length, product: 'Nếu sản phẩm', condition: '' };
+  const result = reparseFromSample(record, undefined);
+  assert.equal(result.text, RULES_POST);
+  assert.equal(result.product, 'Dx cung kiếm Gao');
+  assert.equal(result.startPrice, 300000);
+});
