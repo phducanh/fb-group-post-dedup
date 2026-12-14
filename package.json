@@ -1,0 +1,9 @@
+{
+  "name": "group-post-dedup",
+  "version": "1.4.0",
+  "private": true,
+  "description": "Extension Chrome lọc bài trùng ở nhóm Facebook, cùng app BidWatch (desktop, Android) theo dõi đấu giá.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

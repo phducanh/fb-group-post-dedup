@@ -13,10 +13,41 @@ function clone(value) {
   return value === undefined ? undefined : structuredClone(value);
 }
 
-function readFile(file) {
+const ENCRYPTED_MARK = '__enc';
+
+// Khoá bí mật chỉ được mã hoá ở lớp file: trong bộ nhớ vẫn là chữ rõ nên phần còn lại của app không đổi.
+function isEncrypted(value) {
+  return Boolean(value) && typeof value === 'object' && typeof value[ENCRYPTED_MARK] === 'string';
+}
+
+function decryptBucket(bucket, secrets) {
+  const entries = Object.entries(bucket).flatMap(([key, value]) => {
+    if (!isEncrypted(value)) return [[key, value]];
+    if (!secrets) return [];
+    try {
+      return [[key, secrets.decrypt(value[ENCRYPTED_MARK])]];
+    } catch {
+      // Không giải mã được (đổi máy/khoá hệ thống): bỏ riêng khoá này, giữ phần dữ liệu còn lại.
+      return [];
+    }
+  });
+  return Object.fromEntries(entries);
+}
+
+function encryptBucket(bucket, secrets) {
+  if (!secrets) return bucket;
+  const secretKeys = new Set(secrets.keys);
+  return Object.fromEntries(
+    Object.entries(bucket).map(([key, value]) => [key, secretKeys.has(key) && typeof value === 'string' && value ? { [ENCRYPTED_MARK]: secrets.encrypt(value) } : value])
+  );
+}
+
+function readFile(file, secrets) {
   try {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return Object.fromEntries(PERSISTENT_AREAS.map((name) => [name, data && typeof data[name] === 'object' ? data[name] : {}]));
+    return Object.fromEntries(
+      PERSISTENT_AREAS.map((name) => [name, data && data[name] && typeof data[name] === 'object' ? decryptBucket(data[name], secrets) : {}])
+    );
   } catch (error) {
     if (error.code === 'ENOENT') return { local: {}, sync: {} };
     // File hỏng: giữ lại bản cũ để cứu dữ liệu rồi bắt đầu lại, không ghi đè im lặng.
@@ -25,15 +56,19 @@ function readFile(file) {
   }
 }
 
-function createStorage({ file, onChanged = () => {}, schedule = setTimeout, cancel = clearTimeout }) {
-  const data = { ...readFile(file), session: {} };
+/**
+ * secrets (tuỳ chọn): { keys, encrypt(text) -> chuỗi, decrypt(chuỗi) -> text }. Các khoá trong `keys` được mã hoá khi
+ * ghi file; file cũ lưu chữ rõ vẫn đọc được và được mã hoá ở lần ghi kế tiếp. Bỏ qua thì giữ chữ rõ như trước.
+ */
+function createStorage({ file, secrets = null, onChanged = () => {}, schedule = setTimeout, cancel = clearTimeout }) {
+  const data = { ...readFile(file, secrets), session: {} };
   let timer = null;
 
   function writeNow() {
     timer = null;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const temp = `${file}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify({ local: data.local, sync: data.sync }));
+    fs.writeFileSync(temp, JSON.stringify({ local: encryptBucket(data.local, secrets), sync: encryptBucket(data.sync, secrets) }));
     fs.renameSync(temp, file);
   }
 

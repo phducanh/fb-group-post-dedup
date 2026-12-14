@@ -43,4 +43,22 @@ function trayInfo({ records, watch = {}, myBids = {}, now }) {
   };
 }
 
-module.exports = { trayInfo, deriveRecords, compactRemaining };
+function clockTime(timestamp) {
+  const date = new Date(timestamp);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Trạng thái giám sát để người dùng biết khi nào sự im lặng là bình thường: { isPaused, text }.
+ * Thứ tự ưu tiên: phiên Facebook hỏng, khoá tài khoản, giờ yên lặng, rồi tới chế độ tự quét nền.
+ */
+function monitorStatus({ session, lock, quiet, backgroundMode, now }) {
+  const { isQuietNow, readQuietHours } = requireExt('auction-alerts.js');
+  if (session) return { isPaused: true, text: 'Tạm dừng: cần đăng nhập lại Facebook' };
+  if (lock && lock.until > now) return { isPaused: true, text: `Tạm dừng: Facebook cảnh báo tài khoản, quét lại từ ${clockTime(lock.until)}` };
+  if (isQuietNow(quiet, now)) return { isPaused: true, text: `Tạm nghỉ giờ yên lặng, quét lại lúc ${readQuietHours(quiet).to}` };
+  if (backgroundMode === 'off') return { isPaused: false, text: 'Đang nhắc giờ (không tự quét nền)' };
+  return { isPaused: false, text: 'Đang giám sát bình thường' };
+}
+
+module.exports = { trayInfo, deriveRecords, compactRemaining, monitorStatus };

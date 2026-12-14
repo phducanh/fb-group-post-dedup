@@ -174,7 +174,9 @@
         h('p', { class: 'secondary', text: loggedIn ? 'Bấm Quét để app mở các nhóm đã chọn và lấy bài đấu giá, thời hạn và giá cao nhất.' : 'Đăng nhập Facebook một lần trong app, sau đó app tự quét các nhóm bạn theo dõi mà không cần mở Chrome.' }),
         loggedIn
           ? h('button', { type: 'button', class: 'btn primary', onClick: () => ctx.toggleScan() }, 'Quét ngay')
-          : h('button', { type: 'button', class: 'btn primary', onClick: () => root.desktopApp.openLogin() }, 'Đăng nhập Facebook')
+          : h('button', { type: 'button', class: 'btn primary', onClick: () => root.desktopApp.openLogin() }, 'Đăng nhập Facebook'),
+        h('p', { class: 'secondary small', text: `Sẽ quét ${state.groups.length} nhóm theo dõi.` }),
+        h('button', { type: 'button', class: 'btn', onClick: () => ctx.go({ page: 'settings' }) }, 'Xem hoặc đổi nhóm')
       );
     }
     const filtered = ui.query.trim() || ui.minPrice !== null || ui.maxPrice !== null;

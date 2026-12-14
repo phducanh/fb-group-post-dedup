@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const electron = require('electron');
 const { createStorage } = require('./lib/storage.js');
+const { createSecrets } = require('./lib/secrets.js');
 const { createAlarms } = require('./lib/alarms.js');
 const { createChrome } = require('./lib/chrome-shim.js');
 const { startBackground } = require('./lib/background-host.js');
@@ -21,7 +22,7 @@ const { createBackups } = require('./lib/backups.js');
 const { createBrowsers } = require('./lib/browsers.js');
 const { createCommentPoster } = require('./lib/comment-poster.js');
 const { sessionProblem, MESSAGES } = require('./lib/facebook-session.js');
-const { trayInfo, deriveRecords } = require('./lib/tray-info.js');
+const { trayInfo, deriveRecords, monitorStatus } = require('./lib/tray-info.js');
 const { DEV_DATA_DIR, seedDevData, blockAutoSweep } = require('./lib/dev-mode.js');
 const { createYahooScanner } = require('./lib/yahoo-scanner.js');
 const { createShopBrowser } = require('./lib/shop-browser.js');
@@ -56,7 +57,8 @@ const WATCH_TICK_MS = 60 * 1000;
 const WATCH_PHOTO_SIZE = { maxEdge: 768 };
 // Ảnh lưu để so sau này: đủ nhận ra món mà một yêu cầu chứa được vài chục ảnh.
 const THUMB_SIZE = { maxEdge: 320, quality: 70 };
-const TRAY_KEYS = ['auctions', 'auctionWatch', 'auctionMyBids'];
+const TRAY_KEYS = ['auctions', 'auctionWatch', 'auctionMyBids', SESSION_KEY, 'auctionAccountLock'];
+const TRAY_SYNC_KEYS = ['auctionQuietHours', 'auctionBackgroundSweep'];
 const NOTIFICATION_SETTINGS_URL = 'x-apple.systempreferences:com.apple.Notifications-Settings.extension';
 const ICON_PNG = path.join(__dirname, 'assets', 'icon.png');
 const ICON_ICO = path.join(__dirname, 'assets', 'icon.ico');
@@ -263,10 +265,20 @@ function handleSessionOk() {
 // Đếm ngược phiên sắp hết trên menu bar và badge Dock.
 function refreshTray() {
   if (!tray) return;
-  const local = storage.area('local').get(['auctions', 'auctionWatch', 'auctionMyBids']);
+  const local = storage.area('local').get(['auctions', 'auctionWatch', 'auctionMyBids', SESSION_KEY, 'auctionAccountLock']);
+  const sync = storage.area('sync').get(TRAY_SYNC_KEYS);
   const info = trayInfo({ records: deriveRecords(local.auctions), watch: local.auctionWatch, myBids: local.auctionMyBids, now: Date.now() });
-  tray.setTitle(IS_DEV ? `DEV ${info.title}`.trim() : info.title);
-  tray.setToolTip(IS_DEV ? `${APP_TITLE}\n${info.tooltip}` : info.tooltip);
+  const status = monitorStatus({
+    session: local[SESSION_KEY],
+    lock: local.auctionAccountLock,
+    quiet: sync.auctionQuietHours,
+    backgroundMode: sync.auctionBackgroundSweep,
+    now: Date.now(),
+  });
+  const title = status.isPaused ? `⏸ ${info.title}`.trim() : info.title;
+  const tooltip = `${status.text}\n${info.tooltip}`;
+  tray.setTitle(IS_DEV ? `DEV ${title}`.trim() : title);
+  tray.setToolTip(IS_DEV ? `${APP_TITLE}\n${tooltip}` : tooltip);
   if (app.dock) app.dock.setBadge(info.badge);
 }
 
@@ -376,10 +388,12 @@ async function boot() {
   }
   storage = createStorage({
     file: dataFile,
+    secrets: createSecrets(electron.safeStorage),
     onChanged: (changes, areaName) => {
       if (dispatch) dispatch.storageChanged(changes, areaName);
       if (areaName !== 'session') broadcast('chrome:storage-changed', changes, areaName);
       if (areaName === 'local' && TRAY_KEYS.some((key) => changes[key])) scheduleTrayRefresh();
+      if (areaName === 'sync' && TRAY_SYNC_KEYS.some((key) => changes[key])) scheduleTrayRefresh();
     },
   });
   hostApi = createHost({

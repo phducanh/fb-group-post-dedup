@@ -470,6 +470,7 @@
     priceAlerts,
     outbidAlerts,
     isQuietNow,
+    readQuietHours,
     stepDelayMs,
     keywordAlerts,
     pruneByKeys,
