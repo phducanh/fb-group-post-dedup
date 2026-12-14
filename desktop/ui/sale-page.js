@@ -5,6 +5,7 @@
 (function (root) {
   const SHOWN = 200;
   const FILTERS = [['worth', 'Đáng xem'], ['good', 'Chỉ hời'], ['all', 'Tất cả']];
+  const SORTS = [['newest', 'Mới nhất'], ['best', 'Hời nhất']];
   // Nhãn và màu (dùng lại các lớp .chip sẵn có).
   const VERDICTS = {
     good: { label: 'Hời', tone: 'live' },
@@ -20,8 +21,8 @@
   // Nhớ giữa các lần vẽ để nút không bấm được hai lần trong lúc chờ AI.
   let busyKey = '';
 
-  const rowsOf = (state, filter, query) =>
-    root.AuctionSale.selectRows({ listings: state.sales, analyses: state.saleAnalyses, hiddenAuthors: state.hiddenAuthors, filter, query });
+  const rowsOf = (state, filter, query, sort = 'newest') =>
+    root.AuctionSale.selectRows({ listings: state.sales, analyses: state.saleAnalyses, hiddenAuthors: state.hiddenAuthors, filter, query, sort });
 
   const inCategory = (rows, name) => (name ? rows.filter((row) => root.AppSaleCategory.categoryOf(row) === name) : rows);
 
@@ -45,7 +46,7 @@
   }
 
   function subtitle(state, ui) {
-    const rows = inCategory(rowsOf(state, ui.salesFilter, ui.salesQuery), ui.salesCategory);
+    const rows = inCategory(rowsOf(state, ui.salesFilter, ui.salesQuery, ui.salesSort), ui.salesCategory);
     const deals = rows.filter((row) => row.verdict === 'good').length;
     return `${rows.length} bài${deals ? ` · ${deals} hời` : ''}`;
   }
@@ -134,12 +135,15 @@
 
   function render(container, ctx) {
     const { h, icon, swapIfChanged } = root.AppDom;
-    const matching = rowsOf(ctx.state, ctx.ui.salesFilter, ctx.ui.salesQuery);
+    const matching = rowsOf(ctx.state, ctx.ui.salesFilter, ctx.ui.salesQuery, ctx.ui.salesSort);
     const rows = inCategory(matching, ctx.ui.salesCategory);
     const search = h('input', { type: 'search', class: 'search-input', placeholder: 'Tìm trong bài bán', 'aria-label': 'Tìm trong bài bán', autocomplete: 'off', value: ctx.ui.salesQuery });
     search.addEventListener('input', () => ctx.patch({ salesQuery: search.value }, { keepFocus: true }));
     const segments = FILTERS.map(([filter, label]) =>
       h('button', { type: 'button', class: 'segment', 'aria-pressed': String(ctx.ui.salesFilter === filter), onClick: () => ctx.patch({ salesFilter: filter }) }, label)
+    );
+    const sorts = SORTS.map(([sort, label]) =>
+      h('button', { type: 'button', class: 'segment', 'aria-pressed': String((ctx.ui.salesSort || 'newest') === sort), onClick: () => ctx.patch({ salesSort: sort }) }, label)
     );
     const { ai } = ctx.state.alertSettings;
     const notice = ai.enabled && ai.apiKey && ai.sales ? null : h('div', { class: 'history-tools' }, h('p', { class: 'notice', text: waitingReason(ai) }));
@@ -152,7 +156,7 @@
         { class: 'list-scroll' },
         h('div', { class: 'page-search' }, h('div', { class: 'search' }, icon('search', 14), search)),
         categoryBar(ctx, matching),
-        h('div', { class: 'history-tools' }, h('div', { class: 'segmented', role: 'group', 'aria-label': 'Lọc theo đánh giá' }, segments)),
+        h('div', { class: 'history-tools' }, h('div', { class: 'segmented', role: 'group', 'aria-label': 'Lọc theo đánh giá' }, segments), h('div', { class: 'segmented', role: 'group', 'aria-label': 'Sắp xếp' }, sorts)),
         notice,
         body
       ),

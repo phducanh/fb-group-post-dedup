@@ -201,13 +201,18 @@
   /** Giá so với giá tham khảo (0.7 = rẻ hơn 30%); null khi không có mốc. */
   const priceRatio = (analysis) => (analysis && analysis.price && analysis.reference ? analysis.price / analysis.reference : null);
 
-  // Thứ tự hiển thị: bài thấy sau cùng lên đầu; 'pending' = chưa hỏi AI.
+  // Thứ tự hiển thị: 'newest' = bài thấy sau cùng lên đầu (mặc định); 'best' = hời trước, đắt cuối
+  // ('pending' = chưa hỏi AI), cùng mức thì rẻ hơn giá tham khảo trước, rồi mới hơn trước.
+  const VERDICT_RANK = { good: 0, fair: 1, pending: 2, unknown: 3, high: 4 };
+  const byNewest = (a, b) => b.listing.firstSeenAt - a.listing.firstSeenAt;
+  const byBest = (a, b) =>
+    VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict] || (priceRatio(a.analysis) ?? 1) - (priceRatio(b.analysis) ?? 1) || byNewest(a, b);
 
   /**
-   * Các dòng của trang "Kèo giá hời": [{ listing, analysis, verdict }]. filter: 'good' (chỉ hời),
+   * Các dòng của trang "Kèo giá hời": [{ listing, analysis, verdict }]. sort: 'newest' | 'best'. filter: 'good' (chỉ hời),
    * 'worth' (mọi thứ trừ đắt) hoặc 'all'. Bài AI bảo không phải bài bán và người bán đã ẩn không hiện.
    */
-  function selectRows({ listings, analyses, hiddenAuthors = [], filter = 'worth', query = '' }) {
+  function selectRows({ listings, analyses, hiddenAuthors = [], filter = 'worth', query = '', sort = 'newest' }) {
     const words = normalize(query).split(/\s+/).filter(Boolean);
     const matches = ({ listing, analysis }) => {
       const products = ((analysis && analysis.items) || []).map((item) => item.product);
@@ -223,7 +228,7 @@
         return { listing, memberKeys: members.map((member) => member.key), analysis, verdict: analysis ? analysis.verdict : 'pending' };
       })
       .filter((row) => !(row.analysis && row.analysis.isSale === false) && (keeps[filter] || keeps.worth)(row.verdict) && matches(row))
-      .sort((a, b) => b.listing.firstSeenAt - a.listing.firstSeenAt);
+      .sort(sort === 'best' ? byBest : byNewest);
   }
 
   const money = (amount) => `${new Intl.NumberFormat('vi-VN').format(amount)} ₫`;

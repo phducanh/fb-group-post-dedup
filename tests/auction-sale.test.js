@@ -155,6 +155,7 @@ test('rows hide non-sales and hidden sellers, sort newest first and filter by ve
 
   assert.deepEqual(keys({ filter: 'all' }), ['1:waiting', '1:high', '1:good']);
   assert.deepEqual(keys({ filter: 'worth' }), ['1:waiting', '1:good']);
+  assert.deepEqual(keys({ filter: 'all', sort: 'best' }), ['1:good', '1:waiting', '1:high']);
   assert.deepEqual(keys({ filter: 'good' }), ['1:good']);
   assert.deepEqual(keys({ filter: 'all', query: 'dai decade' }), ['1:good']);
 });

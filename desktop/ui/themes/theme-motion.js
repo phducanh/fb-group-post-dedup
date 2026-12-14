@@ -68,7 +68,7 @@
   // Những gì người dùng đổi thì nội dung "xuất hiện lại". Không tính ô tìm kiếm để gõ không bị nháy.
   const NAV_KEYS = [
     'theme', 'page', 'view', 'group', 'category', 'sort', 'minPrice', 'maxPrice', 'historyMode', 'historyBig', 'historyGroup',
-    'salesFilter', 'salesCategory', 'yahooSeries', 'yahooKinds', 'yahooSource', 'yahooSort', 'yahooDealsOnly', 'yahooShowEnded',
+    'salesFilter', 'salesSort', 'salesCategory', 'yahooSeries', 'yahooKinds', 'yahooSource', 'yahooSort', 'yahooDealsOnly', 'yahooShowEnded',
   ];
   const navSignature = (ui) => JSON.stringify(NAV_KEYS.map((key) => ui[key] ?? null));
 
