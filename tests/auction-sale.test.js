@@ -138,11 +138,11 @@ test('fair, old and non-sale listings are not announced', () => {
   assert.deepEqual(sale.saleDealAlerts({ listings, analyses, sent: {}, now: NOW }).alerts, []);
 });
 
-test('rows hide non-sales and hidden sellers, put deals first and filter by verdict and search', () => {
+test('rows hide non-sales and hidden sellers, sort newest first and filter by verdict and search', () => {
   const listings = [
-    listing('1:high'),
+    listing('1:high', { firstSeenAt: NOW - 500 }),
     listing('1:waiting', { firstSeenAt: NOW }),
-    listing('1:good', { title: 'Đai Decade' }),
+    listing('1:good', { title: 'Đai Decade', firstSeenAt: NOW - 1000 }),
     listing('1:chat'),
     listing('1:hidden', { authorName: 'Ẩn' }),
   ];
@@ -153,8 +153,8 @@ test('rows hide non-sales and hidden sellers, put deals first and filter by verd
   };
   const keys = (extra) => sale.selectRows({ listings, analyses, hiddenAuthors: ['Ẩn'], ...extra }).map((row) => row.listing.key);
 
-  assert.deepEqual(keys({ filter: 'all' }), ['1:good', '1:waiting', '1:high']);
-  assert.deepEqual(keys({ filter: 'worth' }), ['1:good', '1:waiting']);
+  assert.deepEqual(keys({ filter: 'all' }), ['1:waiting', '1:high', '1:good']);
+  assert.deepEqual(keys({ filter: 'worth' }), ['1:waiting', '1:good']);
   assert.deepEqual(keys({ filter: 'good' }), ['1:good']);
   assert.deepEqual(keys({ filter: 'all', query: 'dai decade' }), ['1:good']);
 });
