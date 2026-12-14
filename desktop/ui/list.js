@@ -89,7 +89,8 @@
     const bidTag = bidStatus && status.kind !== 'ended' ? BID_TAGS[bidStatus] : null;
     const price = priceParts(record);
     const scanning = Boolean(ctx.state.sweep.running) && ctx.state.sweep.currentKey === record.key;
-    const byline = [record.authorName, record.groupName || record.groupKey].filter(Boolean).join(' · ');
+    const scannedAgo = record.updatedAt ? `quét ${root.AppFormat.formatAgo(Math.max(0, ctx.now - record.updatedAt))}` : '';
+    const byline = [record.authorName, record.groupName || record.groupKey, scannedAgo].filter(Boolean).join(' · ');
     const energy = root.AppThemeModel.energyLevel(status.kind === 'ended' ? undefined : status.remainingMs);
 
     const star = h(

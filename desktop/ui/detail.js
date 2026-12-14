@@ -233,12 +233,13 @@
         chartCard(record, state),
         similarCard(record, ctx),
         root.AppPhotoSearch.card(ctx, ctx.peeked ? ctx.peeked.key : record.key),
-        conditions.length > 0 || record.postedAt || record.deepScannedAt
+        conditions.length > 0 || record.postedAt || record.deepScannedAt || record.updatedAt
           ? h(
               'dl',
               { class: 'facts' },
               ...conditions.map((condition) => fact('Tình trạng', condition)),
               fact('Đăng', record.postedAt ? formatAgo(now - record.postedAt) : ''),
+              fact('Quét gần nhất', record.updatedAt ? formatAgo(Math.max(0, now - record.updatedAt)) : ''),
               fact('Kiểm tra qua link', record.deepScannedAt ? formatAgo(now - record.deepScannedAt) : 'Chưa mở link bài')
             )
           : null,

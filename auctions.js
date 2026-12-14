@@ -229,6 +229,7 @@
     if (record.buyNowPrice) td.append(sub(`Mua ngay: ${formatMoney(record.buyNowPrice)}`));
     const similar = globalThis.AuctionsExtras.similarNote(record);
     if (similar) td.append(similar);
+    if (record.updatedAt) td.append(sub(`Quét gần nhất ${formatAgo(Math.max(0, Date.now() - record.updatedAt))}`));
     td.append(
       sub(
         record.deepScannedAt
